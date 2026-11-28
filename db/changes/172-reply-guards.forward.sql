@@ -40,7 +40,7 @@ BEGIN
     -- a. a client waiting for an answer that only Ahmed can give
     SELECT 'waiting' AS kind, w.id, w.company_id, w.route_key, coalesce(nullif(c.name, ''), nullif(w.customer_name, ''), 'عميل') AS who, w.customer_phone,
            round(extract(epoch FROM now() - w.last_inbound_at) / 60)::int AS mins, w.handoff_reason AS why,
-           'waiting:' || w.id || ':' || to_char(w.last_inbound_at AT TIME ZONE 'Asia/Muscat', 'YYYY-MM-DD') AS ekey
+           'waiting:' || w.id || ':' || to_char(now() AT TIME ZONE 'Asia/Muscat', 'YYYY-MM-DD HH24') AS ekey  -- Ahmed 28 Nov: remind every hour until answered
       FROM public.whatsapp_conversations w LEFT JOIN public.clients c ON c.id = w.client_id
      WHERE w.route_key IN ('barka', 'muscat') AND w.human_handoff_required
        AND w.last_inbound_at BETWEEN now() - interval '12 hours' AND now() - interval '60 minutes'
