@@ -17,7 +17,7 @@ test('the studies screen shows the grade and what is missing',()=>{
   assert(ui.includes('+gradeLine(i)+outreachLine(i)'));
   assert(read('index.html').includes('crm-price-studies.js?v=20261121-grade1'));
 });
-test('R132 (28 Nov, replaces R112): one specifications message for buildings before the price study, answer noted for the grade',()=>{
+test('R133 (28 Nov, replaces R112): one specifications message for buildings before the price study, answer noted for the grade',()=>{
   assert(brain.includes('"عشان نسعر عقارك صح ونجاوب المشترين بمعلومات دقيقة، اذا ما عليك امر تخبرنا:'));
   assert(brain.includes('9. في ضمان على البناء أو العزل ؟ وكم مدته ؟'));
   assert(brain.includes('"(جاوب كامل)" أو "(جاوب ناقص)" أو "(ما جاوب)" أو "(ما يعرف)"'));
