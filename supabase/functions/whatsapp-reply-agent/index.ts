@@ -129,6 +129,67 @@ function meetingYes(history: any[]): string | null {
   if (!said.trim() || !MEETING_YES.test(said) || MEETING_NO.test(said)) return null;
   return /اونلاين|أونلاين/.test(invite) ? "online" : /المطور|مكتبهم|العذيبة|صبور/.test(invite) ? "developer" : "office";
 }
+// <final-send-guard>
+// R132 (Ahmed 28 Nov 2026: «أنا ما أريد هذه الأغلاط تصير، أريد لازم يكون في شيء يوقف هذه الأغلاط»): one last check on the reply
+// that is about to go out, whatever rule or model wrote it. Each check comes from a mistake really sent (27-28 Nov):
+//  1. «تمام ان شاء الله» + «ان شاء الله برسلك الموقع» went as «ان شاء الله» twice (96930764, 95505576, 77341712)
+//  2. the same line twice in one reply, or a line we already sent in the last 15 minutes (74774769: sold notice + alternative
+//     twice within a minute, once for the link and once for his «السلام عليكم»)
+//  3. «برسلك الموقع» with no location going out is a promise nobody keeps (Sana waited at the area): it becomes the question
+//     «متى بتروح ؟ عشان ارسلك اللوكيشن على طول», so his answer brings the location (R130 / R131)
+// It only takes words out or swaps the promise for the question; it never adds a fact.
+const FG_LOC_PROMISE = /(برسل|ارسل|أرسل|نرسل|بنرسل|برسلك|ارسلك)\s*(لك|ل[كج])?\s*(ال)?(موقع|لوكيشن|اللوكيشن)/;
+const FG_LOC_WHEN = "متى بتروح ؟ عشان ارسلك اللوكيشن على طول";
+const FG_INSHA = "ان\\s*شاء\\s*الله|إن\\s*شاء\\s*الله|انشالله|انشاءالله";
+// recent = our messages of the last 15 minutes in this chat, read again just before sending (the agent's history stops at the
+// customer's message, so a reply sent after it to an earlier message of the same burst is not in it: 74774769)
+//  4. an hour the client never said: «اليوم العصر» got «تقدر تشوفه اليوم الساعة 4» (dry run 96930764); «الساعة N» stays only when
+//     he wrote a number himself (said = his last messages)
+export function finalSendGuard(out: any, recent: any[], nowMs: number, said = "") {
+  const fixes: string[] = [];
+  const norm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  let t: string[] = (out.reply_messages || []).map((x: any) => String(x || ""));
+  // 1. «ان شاء الله» twice in a row, inside one line or across two lines
+  const twice = new RegExp(`(${FG_INSHA})((?:[\\s،,.!]|\\n)*(?:${FG_INSHA}))+`, "g");
+  t = t.map((x) => { const y = x.replace(twice, "$1"); if (y !== x) fixes.push("insha_twice"); return y; });
+  for (let i = 0; i + 1 < t.length; i++) {
+    if (new RegExp(`(${FG_INSHA})\\s*[.!]?\\s*$`).test(t[i]) && new RegExp(`^\\s*(${FG_INSHA})`).test(t[i + 1])) {
+      const cut = t[i].replace(new RegExp(`\\s*(${FG_INSHA})\\s*[.!]?\\s*$`), "").trim();
+      t[i] = cut; fixes.push("insha_twice");
+    }
+  }
+  t = t.map((x) => x.trim()).filter((x) => x.replace(/[^ء-يA-Za-z0-9٠-٩]/g, "").length > 0);
+  // 2. the same line twice, or a line (20+ letters) we sent in the last 15 minutes
+  const recentOut = (recent || []).filter((h: any) => h.direction === "outbound" && nowMs - new Date(h.message_timestamp || h.created_at || 0).getTime() <= 15 * 60 * 1000)
+    .flatMap((h: any) => String(h.body || "").split(/\n+/)).map(norm).filter((x: string) => x.length >= 20);
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const x of t) {
+    const n = norm(x);
+    if (seen.has(n)) { fixes.push("dup_line"); continue; }
+    if (n.length >= 20 && !/https?:\/\//.test(x) && recentOut.includes(n)) { fixes.push("sent_15min"); continue; }
+    seen.add(n); kept.push(x);
+  }
+  t = kept;
+  // 3. a location promise with no location going out
+  if (!["send_location", "send_lockbox", "send_owner_number"].includes(String(out.action || "")) && t.some((x) => x.length <= 200 && FG_LOC_PROMISE.test(x))) {
+    t = t.flatMap((x) => {
+      if (x.length > 200 || !FG_LOC_PROMISE.test(x)) return [x];
+      const rest = x.split(/\n+/).filter((l) => !FG_LOC_PROMISE.test(l)).join("\n").trim();
+      return rest ? [rest] : [];
+    }).filter((x) => !(x.length <= 90 && /متى\s*يناسب|(تزور|تزورون|تزورين)\s*؟|الساع[ةه]\s*كم|كم\s*الساع/.test(x)));
+    if (!t.some((x) => x.includes(FG_LOC_WHEN))) t.push(FG_LOC_WHEN);
+    fixes.push("loc_promise");
+  }
+  // 4. «الساعة 4» when he named no hour
+  if (said && !/[0-9٠-٩]/.test(said) && t.some((x) => x.length <= 200 && /(ال)?ساع[ةه]\s*[0-9٠-٩]/.test(x))) {
+    t = t.map((x) => (x.length <= 200 ? x.replace(/\s*(في\s*|على\s*|ع\s*)?(ال)?ساع[ةه]\s*[0-9٠-٩]{1,2}([:٫.][0-9٠-٩]{2})?(\s*(العصر|الصبح|المغرب|الظهر|المسا|الليل|ص|م)(?=\s|$))?/g, "").trim() : x));
+    fixes.push("hour_not_said");
+  }
+  if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
+  return out;
+}
+// </final-send-guard>
 function ownerDecisions(out: any, lines: string[], c: any) {
   let texts = [...lines];
   const body = (h: any) => String(h.transcript || h.body || "");
@@ -489,7 +550,10 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // rule. A client who is on his way, near, has arrived or is waiting for the location, or who asks for it after we promised it,
   // gets the location now and the visit is recorded at this time. Ahmed is alerted when nobody can open the house alone.
   const lastOutsR130 = c.history.filter((h: any) => h.direction === "outbound").slice(-3).map(body).join(" ");
-  const saidR130 = String(c.burstSaid || "");
+  // R132 (dry run on Ammar 96956265 «أنا رايح البنك مستفسر خبروني نعطيك لين ٦٨ الف»): going to the bank, work or the market is not
+  // going to the house; those words are taken out before the «on his way» test
+  const ELSEWHERE_R132 = /(رايح|رايحين|رحت|رحنا|طالع|طالعين|نروح|بنروح|[اأ]روح|بروح|جاي|جايين)\s*(من\s*|على\s*|ع\s*|الى\s*|إلى\s*|ل)?(ال)?(بنك|بنوك|دوام|شغل|عمل|مستشفى|سوق|مول|مدرس[ةه]|جامع[ةه]|مسجد|صلا[ةه]?|مطار|عزا[ءء]?|عرس|سفر)/g;
+  const saidR130 = String(c.burstSaid || "").replace(ELSEWHERE_R132, " ");
   const LOC_WHEN_Q = "متى بتروح ؟ عشان ارسلك اللوكيشن على طول";
   const PROMISED_LOC = /(برسل|ارسل|أرسل|نرسل|بنرسل|برسلك|ارسلك)\s*(لك|ل[كج])?\s*(ال)?(موقع|لوكيشن|اللوكيشن)|برسلك\s*الموقع/;
   const COMING_NOW = /(^|[\s،,.])(وصلت|وصلنا|واصل|واصلين|واصله|واصلة|([اأ]نا|احنا|صرت|صرنا)\s*قريب(ه|ة|ين)?|قريبين|بالطريق|في\s*الطريق|ع\s*الطريق|على\s*الطريق|جاي|جايه|جاية|جايين|نروح|بنروح|رايح|رايحين|طالع|طالعين|متحرك|متحركين|بعد\s*شوي[اهة]?|الحين|ال[اآ]ن|ا?ليوم|حالي[اًا]*\s*(ف|في|ب)\s*[ء-ي]+|عند\s*(ال)?(بيت|فيلا|فل[ةه]|موقع|منطق[ةه]))($|[\s،,.؟?!])|انتظر\s*(ال)?(لوكيشن|موقع)|وين\s*(ال)?(لوكيشن|موقع)/;
@@ -796,7 +860,8 @@ const RESIDENCY_WORK_RE = /حق\s*العمل|الشغل|وزارة\s*العمل|
 const promisesResidency = (t: string) => RESIDENCY_WORD_RE.test(t) && RESIDENCY_PROMISE_RE.test(t) && !RESIDENCY_WORK_RE.test(t);
 // R17: a residency answer that opens with a denial («ما في عقار يضمن إقامة», «ما في إقامة», «ما في قيمة عقار تضمن...»)
 const NEG_RESIDENCY_RE = /^\s*(ما\s*(في|فيه)\s*(عقار|قيمة|شي)[^\n]{0,30}(يضمن|تضمن|يعطي|تعطي)[^\n]{0,20}(إقامة|اقامة)|ما\s*(في|فيه)\s*(إقامة|اقامة)|(لا\s*يوجد|ما\s*عندنا)\s*(عقار)?[^\n]{0,20}(يضمن|تضمن)[^\n]{0,20}(إقامة|اقامة))/;
-const SAID_VISITED = /(?<!(?:ما|مب|مو|لسا|لسه|بعدني|بعدنا)\s{0,2})(مشيت شفت|مريت عليه|مريت عليها|زرت|زرنا|زرناه|زرناها|عاينت|عاينا|شفت البيت|شفت الفيلا|شفنا البيت|شفنا الفيلا|شفناه|شفناها|رحت شفت|رحنا شفنا|دخلت البيت|دخلنا)/;
+const SAID_VISITED = /(?<!(?:ما|مب|مو|لسا|لسه|بعدني|بعدنا)\s{0,2})(مشيت شفت|مريت عليه|مريت عليها|زرت|زرنا|زرناه|زرناها|عاينت|عاينا|شفت البيت|شفت الفيلا|شفنا البيت|شفنا الفيلا|شفناه|شفناها|رحت شفت|رحنا شفنا|دخلت البيت|دخلنا|(?:[اأ]نا|احنا|الحين|حالي[اًا]*)\s*(?:عند|عنده|عندها|داخل|قدام)\s*(?:ال)?(?:بيت|فيلا|ڤيلا|فل[ةه]))/;
+// (R132: 99685443 «الحين انا عنده البيت» then «طيب السعر كم اخرك» was told «شوف العقار أول»: standing at the house counts as seen)
 // R16 (9 Nov): our after-visit question («كيف لقيت…» / «قدرت تشوفه ؟» / «قدرتي تشوفينه ؟»), not a question about a video or photos
 const AFTER_VISIT_Q = /كيف\s*لقي|كيف\s*شفت|قدرت[يوا]*\s*تشوف/;
 // R29 (Ahmed 11 Nov): «مبروك» only when the customer says they bought, reserved or paid. «ايوه لقيناها الفيلا» after our
@@ -2279,7 +2344,7 @@ Deno.serve(async (req) => {
     // R2 / R42: before a visit the agent does not talk about the price being fixed or negotiable, and a discount question gets
     // «شوف العقار أول» + the visit question. The price itself stays; only the negotiation words are taken out.
     const NEGO_SAID = /قابل\s*للتفاوض|غير\s*قابل|يتفاوض|نتفاوض|ننزل|ينزل\s*(السعر|شوي)|نخصم|خصم|(آخر|اخر)\s*سعر|السعر\s*النهائي|(السعر\s*)?(وهو\s*|وهي\s*)?ثابت/;
-    const NEGO_ASK = /قابل\s*للتفاوض|تفاوض|ينزل|تنزل|خصم|(آخر|اخر)\s*سعر|السعر\s*النهائي|نهائي|في(ه)?\s*مجال/;
+    const NEGO_ASK = /قابل\s*للتفاوض|تفاوض|ينزل|تنزل|خصم|(آخر|اخر)\s*سعر|السعر\s*النهائي|نهائي|في(ه)?\s*مجال|(^|\s)(كم\s*)?([اآ]خرك|[اآ]خره|[اآ]خرها)(\s|$|؟)/;
     // decision 27 (Ahmed 18 Nov 2026): a buyer still sorting out his bank is not asked when he visits
     const bankWait = /بنك|تمويل|قرض|سقف/.test(history.filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.transcript || h.body || "")).join(" "));
     // decision 24 (Ahmed 18 Nov 2026: «إلا إذا كان العقار غير قابل للتفاوض نقوله من بداية السعر ثابت»): a client who has not
@@ -2308,13 +2373,18 @@ Deno.serve(async (req) => {
     }
     // R11: the location, the lockbox or the owner's number never goes out before the client said when he is coming
     if (["send_location", "send_owner_number", "send_lockbox"].includes(out.action)) {
-      const TIME_SAID = /ا?ليوم|الحين|الان|الآن|بكر|باكر|بعد|العصر|الصبح|الصباح|المغرب|الظهر|الليل|المسا|الساع|طالع|جاي|في الطريق|وصلت|وصلنا|السبت|ال[اأ]حد|ال[اإ]ثنين|الثلاثاء|ال[اأ]ربعاء|الخميس|الجمعة|[0-9٠-٩]/;
+      // R132 (Ammar 96956265, 28 Nov: «راتبي حدود ٧٠٠», «نعطيك لين ٦٨ الف» counted as a time, the location went before he said
+      // when, the visit was noted and 1.5 h later he was asked «كيف شفت فيلا الرميس» though he had said «بشوف وقت»): a number
+      // is a time only as an hour (1 to 12, or 13-24 with «:»), not money, a salary, rooms or metres
+      const TIME_SAID = /ا?ليوم|الحين|الان|الآن|بكر|باكر|بعد\s*(شوي|ساع|الظهر|العصر|المغرب|العشا|الدوام|صلا)|العصر|الصبح|الصباح|المغرب|الظهر|الليل|المسا|الساع|طالع|جاي|في الطريق|وصلت|وصلنا|السبت|ال[اأ]حد|ال[اإ]ثنين|الثلاثاء|ال[اأ]ربعاء|الخميس|الجمعة|(^|[\sس])([0-9٠-٩]{1,2}([:٫.][0-9٠-٩]{2})?)(?![0-9٠-٩]|\s*(الف|ألف|ريال|ر\.ع|غرف|غرفة|متر|م²|م2|سن|شهر|يوم|ايام|أيام|%|دور|حمام))/;
       const recentIn = history.filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.transcript || h.body || "")).join(" ");
       const booked = visits.some((v: any) => (!prop || v.property_id === prop.id) && ["scheduled", "confirmed", "postponed"].includes(v.status));
       if (!out.viewing_date && !out.viewing_time && !booked && !TIME_SAID.test(recentIn) && !out.guard_location_on_day) {
         out.action = "none"; out.guard_location_before_time = true;
         texts = texts.filter((t) => !/تقدر\s*تشوف|مفتوح|المفتاح|الرمز/.test(t));
-        if (!texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t))) texts = [...texts.slice(0, 1), "ان شاء الله برسلك الموقع", "متى يناسبك تزور ؟"];
+        // R132: no «برسلك الموقع» promise here; the question tells him the location comes as soon as he says when
+        texts = texts.filter((t) => !(t.length <= 200 && FG_LOC_PROMISE.test(t)));
+        if (!texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t))) texts = [...texts.slice(0, 1), LOCATION_ASK.test(recentIn) ? FG_LOC_WHEN : "متى يناسبك تزور ؟"];
       }
     }
     // R45: the agent never asks for or proposes a day or an hour for a meeting, and never confirms one; the invitation ends with «يناسبك ؟»
@@ -2671,6 +2741,13 @@ Deno.serve(async (req) => {
       out.action = "handoff";
       out.handoff_reason = /^\s*طلب اتصال/.test(String(out.handoff_reason || "")) ? out.handoff_reason : `طلب اتصال: ${short(out.intent || out.crm_note, 280)}`;
     }
+    // R132: the last check before anything goes out (finalSendGuard above)
+    const saidRecent = history.filter((h: any) => h.direction === "inbound").slice(-4).map((h: any) => String(h.transcript || h.body || "")).join(" ");
+    try {
+      const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
+      finalSendGuard(out, ro.data || [], Date.now(), saidRecent);
+    } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent); }
     const autoSend = !review && rt.reply_agent_mode === "approval" && !!rule && out.reply_messages.length > 0 && !staleNone
       && ["none", "handoff"].includes(out.action) && (ruleAuto || (rt.auto_send_categories || []).includes(out.category));
     const analysis: any = { ...out, property_id: prop?.id || null, model: OPENAI_MODEL, dry_run: dry, images_seen: seenImages.length, covers_seen: coversSeen, docs_seen: docsSeen, auto_sent: autoSend, transcribed: pendingAudio.filter((a: any) => a.transcript).length,
