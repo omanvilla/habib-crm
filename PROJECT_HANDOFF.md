@@ -681,3 +681,11 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - SQL172: missed-call plan skips `chat_active` (wrote / got a message in 30 min); `crm_repair_private.reply_watch(p_send)` cron `reply_watch` every 15 min 8 AM-10 PM Oman → WhatsApp to Ahmed once per chat/day: client waiting 60+ min on a handoff, or «برسلك الموقع» 20+ min with no location. `reply_watch(false)` = list only.
 - Decision (Ahmed 28 Nov card): unanswered «سؤال ما عندي جوابه» stays silent (R41 unchanged); reply_watch reminds Ahmed every hour until he answers (event_key per hour).
 - Not done: the new-listing alert for a Barka property still goes from the Muscat line when that is the client's chat (then R48 sends him to Barka: 3 messages, two numbers).
+
+## R133: أسئلة مواصفات البناء للملاك (28 نوفمبر 2026)
+- أحمد: المواصفات تنسأل للمالك قبل العقد والتسعير، تدخل في التسعير وتبين جدية المالك (A/B/C).
+- brain.ts خطوة 4ب: رسالة المواصفات (9 بنود) بدل سؤال العمر والضمان، مرة وحدة للمباني؛ جوابه في handoff_reason «المواصفات: … (جاوب كامل/ناقص/ما جاوب/ما يعرف)»؛ ما توقف الدراسة لو ما جاوب.
+- docs/ربط-التسعير-الآلي.md: التسعير يستخدم الأجوبة في ورقة التكلفة، و«ما جاوب/ناقص» = ما تكون A.
+- ناصر المشيفري: انرسلت له الأسئلة يدوي 28 نوفمبر 12:00Z (draft 6f8edad5، analysis.manual_by=ahmed_owner_specs_20261128)، والعقل باقي موقوف عنده.
+- تجربة بدون إرسال (dryrun v126 + brain_sha 937637a): مالك عند سؤال المفتاح ← المفتاح + المواصفات؛ رده بعدها ← دراسة سعر مكتوب فيها «مواصفات… ما جاوب».
+- النشر على العقل الحي ينتظر موافقة أحمد (مع R131؛ رقم R132 أخذه ثريد ثاني للفحص الأخير قبل الإرسال).
