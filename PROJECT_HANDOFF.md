@@ -696,5 +696,5 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 
 ## 28 Nov 2026 — Pricing playbook: Ahmed's own valuation method
 - From Ahmed's interview (thread «قيّم فيديوهات بناء الأجنت», idea from a «playbook not agents» reel). New section «دليل أحمد في تقدير السعر» at the top of `docs/ربط-التسعير-الآلي.md`: order cost → same-spec listings → actual sales → owner price last; listing discount 5–10%+ judged per listing (replaces fixed 5–8%); market is a ceiling only for *same-spec* properties (better finish/materials may price above, with the reason written); finish/materials raise most, age then cheap finish/defects lower most; owner >10% above our asking = recommend telling him frankly and not taking it (10% is an assumption); sanity check: Barka 50–70k villa at the right price sells in 2 weeks–1 month.
-- The cloud building-pricing routine (`trig_01DMUTjPVToK8z6oimA444Us`) already reads this doc from the repo; its prompt got one line pointing at the section.
+- The cloud building-pricing routine (`trig_01DMUTjPVToK8z6oimA444Us`) already reads this doc from the repo each run (step 3), so no prompt change; its 21 Nov cost-first rule already matches. Prompt still says 5–8% discount; the doc section says it overrides.
 - Rule: when Ahmed rejects a study for method reasons, add the lesson to that section (fix the guide, not the chat).
