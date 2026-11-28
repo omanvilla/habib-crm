@@ -89,3 +89,20 @@ SELECT cron.schedule('reply_watch', '7-59/15 4-17 * * *', $$ select crm_repair_p
 CREATE TABLE IF NOT EXISTS crm_repair_private.reply_watch_snooze (conversation_id uuid PRIMARY KEY, until timestamptz NOT NULL, reason text, created_at timestamptz NOT NULL DEFAULT now());
 REVOKE ALL ON crm_repair_private.reply_watch_snooze FROM PUBLIC, anon, authenticated;
 -- (reply_watch waiting branch: AND NOT EXISTS snooze until > now() AND NOT EXISTS owner_notify 'waiting:<conv>:%' in the last 55 minutes)
+
+-- 28 Nov evening (Ahmed: «أكثر من مرة توصلني رسالة … ليش توصلني واجد»): at most 2 reminders per chat per day (after 1 h, then 3 h
+-- later), and a chat waiting on something already in hand is snoozed (بوشهم waits for the Nasser specs Ahmed is approving).
+DO $do$
+DECLARE d text; n text;
+BEGIN
+  d := pg_get_functiondef('crm_repair_private.reply_watch(boolean)'::regprocedure);
+  n := replace(d, $a$AND e.created_at > now() - interval '55 minutes')$a$,
+    $b$AND (e.created_at > now() - interval '175 minutes' OR e.created_at > date_trunc('day', now() AT TIME ZONE 'Asia/Muscat') AT TIME ZONE 'Asia/Muscat'
+                             AND (SELECT count(*) FROM public.whatsapp_automation_events e2 WHERE e2.company_id = w.company_id AND e2.action_type = 'owner_notify'
+                                   AND e2.status = 'applied' AND e2.payload->>'event_key' LIKE 'waiting:' || w.id || ':%'
+                                   AND e2.created_at > date_trunc('day', now() AT TIME ZONE 'Asia/Muscat') AT TIME ZONE 'Asia/Muscat') >= 2))$b$);
+  IF n = d THEN RAISE EXCEPTION 'anchor'; END IF;
+  EXECUTE n;
+END $do$;
+INSERT INTO crm_repair_private.reply_watch_snooze VALUES ('e95b52bc-748a-45c0-82f1-f43a7f29832e', '2026-11-30 20:00:00+00', 'ينتظر رسالة مواصفات فلل ناصر (موافقة أحمد)')
+  ON CONFLICT (conversation_id) DO UPDATE SET until = excluded.until, reason = excluded.reason;
