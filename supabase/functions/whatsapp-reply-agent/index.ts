@@ -1678,10 +1678,13 @@ Deno.serve(async (req) => {
     // becomes told_by_agent (the status stays skipped: the queue's status check has no other value for it).
     let soldUntold: any[] = [];
     try {
-      const sq = await db.from("whatsapp_outreach_queue").select("id,property_id,messages").eq("conversation_id", conv.id).eq("kind", "property_sold")
+      const sq = await db.from("whatsapp_outreach_queue").select("id,property_id,messages,created_at").eq("conversation_id", conv.id).eq("kind", "property_sold")
         .eq("status", "skipped").in("reason", ["sold_client_wrote_after", "client_wrote_after"]).order("created_at", { ascending: false }).limit(5);
       soldUntold = ((sq.data || []) as any[]).filter((r: any) => r.property_id && !props.some((p: any) => p.id === r.property_id)
-        && Array.isArray(r.messages) && /انحجز|انباع/.test(String(r.messages[0] || "")));
+        && Array.isArray(r.messages) && /انحجز|انباع/.test(String(r.messages[0] || ""))
+        // R132 (Hamza 98272287, 28 Nov: told «الفيلا اللي سألت عنها انحجزت» on 18 Nov, and the notice opened his reply again 10 days
+        // later, before the new villa, so it read as if the new one was reserved): a notice already said in the chat is not said again
+        && !history.some((h: any) => h.direction === "outbound" && /انحجز|انباع|ابتاع/.test(String(h.body || "")) && (!r.created_at || new Date(h.message_timestamp || 0).getTime() >= new Date(r.created_at).getTime() - 60000)));
     } catch (_) { /* the notice queue could not be read: nothing is added */ }
     const soldLine = soldUntold.length ? String(soldUntold[0].messages[0]).trim() : "";
     // R2: the customer's visits, so the agent knows whether a price talk can start (only after a visit).
