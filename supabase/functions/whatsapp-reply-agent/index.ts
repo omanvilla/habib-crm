@@ -143,7 +143,9 @@ const FG_LOC_WHEN = "متى بتروح ؟ عشان ارسلك اللوكيشن �
 const FG_INSHA = "ان\\s*شاء\\s*الله|إن\\s*شاء\\s*الله|انشالله|انشاءالله";
 // recent = our messages of the last 15 minutes in this chat, read again just before sending (the agent's history stops at the
 // customer's message, so a reply sent after it to an earlier message of the same burst is not in it: 74774769)
-export function finalSendGuard(out: any, recent: any[], nowMs: number) {
+//  4. an hour the client never said: «اليوم العصر» got «تقدر تشوفه اليوم الساعة 4» (dry run 96930764); «الساعة N» stays only when
+//     he wrote a number himself (said = his last messages)
+export function finalSendGuard(out: any, recent: any[], nowMs: number, said = "") {
   const fixes: string[] = [];
   const norm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   let t: string[] = (out.reply_messages || []).map((x: any) => String(x || ""));
@@ -178,6 +180,11 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number) {
     }).filter((x) => !(x.length <= 90 && /متى\s*يناسب|(تزور|تزورون|تزورين)\s*؟|الساع[ةه]\s*كم|كم\s*الساع/.test(x)));
     if (!t.some((x) => x.includes(FG_LOC_WHEN))) t.push(FG_LOC_WHEN);
     fixes.push("loc_promise");
+  }
+  // 4. «الساعة 4» when he named no hour
+  if (said && !/[0-9٠-٩]/.test(said) && t.some((x) => x.length <= 200 && /(ال)?ساع[ةه]\s*[0-9٠-٩]/.test(x))) {
+    t = t.map((x) => (x.length <= 200 ? x.replace(/\s*(في\s*|على\s*|ع\s*)?(ال)?ساع[ةه]\s*[0-9٠-٩]{1,2}([:٫.][0-9٠-٩]{2})?(\s*(العصر|الصبح|المغرب|الظهر|المسا|الليل|ص|م)(?=\s|$))?/g, "").trim() : x));
+    fixes.push("hour_not_said");
   }
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
   return out;
@@ -543,7 +550,10 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // rule. A client who is on his way, near, has arrived or is waiting for the location, or who asks for it after we promised it,
   // gets the location now and the visit is recorded at this time. Ahmed is alerted when nobody can open the house alone.
   const lastOutsR130 = c.history.filter((h: any) => h.direction === "outbound").slice(-3).map(body).join(" ");
-  const saidR130 = String(c.burstSaid || "");
+  // R132 (dry run on Ammar 96956265 «أنا رايح البنك مستفسر خبروني نعطيك لين ٦٨ الف»): going to the bank, work or the market is not
+  // going to the house; those words are taken out before the «on his way» test
+  const ELSEWHERE_R132 = /(رايح|رايحين|رحت|رحنا|طالع|طالعين|نروح|بنروح|[اأ]روح|بروح|جاي|جايين)\s*(من\s*|على\s*|ع\s*|الى\s*|إلى\s*|ل)?(ال)?(بنك|بنوك|دوام|شغل|عمل|مستشفى|سوق|مول|مدرس[ةه]|جامع[ةه]|مسجد|صلا[ةه]?|مطار|عزا[ءء]?|عرس|سفر)/g;
+  const saidR130 = String(c.burstSaid || "").replace(ELSEWHERE_R132, " ");
   const LOC_WHEN_Q = "متى بتروح ؟ عشان ارسلك اللوكيشن على طول";
   const PROMISED_LOC = /(برسل|ارسل|أرسل|نرسل|بنرسل|برسلك|ارسلك)\s*(لك|ل[كج])?\s*(ال)?(موقع|لوكيشن|اللوكيشن)|برسلك\s*الموقع/;
   const COMING_NOW = /(^|[\s،,.])(وصلت|وصلنا|واصل|واصلين|واصله|واصلة|([اأ]نا|احنا|صرت|صرنا)\s*قريب(ه|ة|ين)?|قريبين|بالطريق|في\s*الطريق|ع\s*الطريق|على\s*الطريق|جاي|جايه|جاية|جايين|نروح|بنروح|رايح|رايحين|طالع|طالعين|متحرك|متحركين|بعد\s*شوي[اهة]?|الحين|ال[اآ]ن|ا?ليوم|حالي[اًا]*\s*(ف|في|ب)\s*[ء-ي]+|عند\s*(ال)?(بيت|فيلا|فل[ةه]|موقع|منطق[ةه]))($|[\s،,.؟?!])|انتظر\s*(ال)?(لوكيشن|موقع)|وين\s*(ال)?(لوكيشن|موقع)/;
@@ -2732,11 +2742,12 @@ Deno.serve(async (req) => {
       out.handoff_reason = /^\s*طلب اتصال/.test(String(out.handoff_reason || "")) ? out.handoff_reason : `طلب اتصال: ${short(out.intent || out.crm_note, 280)}`;
     }
     // R132: the last check before anything goes out (finalSendGuard above)
+    const saidRecent = history.filter((h: any) => h.direction === "inbound").slice(-4).map((h: any) => String(h.transcript || h.body || "")).join(" ");
     try {
       const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
-      finalSendGuard(out, ro.data || [], Date.now());
-    } catch (_) { finalSendGuard(out, history, Date.now()); }
+      finalSendGuard(out, ro.data || [], Date.now(), saidRecent);
+    } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent); }
     const autoSend = !review && rt.reply_agent_mode === "approval" && !!rule && out.reply_messages.length > 0 && !staleNone
       && ["none", "handoff"].includes(out.action) && (ruleAuto || (rt.auto_send_categories || []).includes(out.category));
     const analysis: any = { ...out, property_id: prop?.id || null, model: OPENAI_MODEL, dry_run: dry, images_seen: seenImages.length, covers_seen: coversSeen, docs_seen: docsSeen, auto_sent: autoSend, transcribed: pendingAudio.filter((a: any) => a.transcript).length,

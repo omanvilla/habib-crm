@@ -40,7 +40,7 @@ test('R132 a clean reply is left exactly as it is', () => {
   assert.strictEqual(out.final_guard, undefined);
 });
 test('R132 the guard runs just before sending, on the messages of the last 15 minutes', () => {
-  assert.match(idx, /finalSendGuard\(out, ro\.data \|\| \[\], Date\.now\(\)\)/);
+  assert.match(idx, /finalSendGuard\(out, ro\.data \|\| \[\], Date\.now\(\), saidRecent\)/);
   assert.ok(idx.indexOf('finalSendGuard(out, ro.data') < idx.indexOf('const autoSend = !review'));
 });
 test('R132 money, salary and rooms are not a visit time (Ammar 96956265)', () => {
@@ -70,4 +70,16 @@ test('R132 database guards: missed call skips a live chat, the reply watch alert
   assert.match(sql, /cron\.schedule\('reply_watch'/);
   const out = fs.readFileSync(path.join(__dirname, '../supabase/functions/whatsapp-outreach/index.ts'), 'utf8');
   assert.match(out, /body\.ilike\.%\$\{k\}%/);
+});
+test('R132 no hour the client never said (dry run 96930764 «اليوم العصر»)', () => {
+  const g = (reply, said) => finalSendGuard({ reply_messages: reply, action: 'send_location' }, [], Date.now(), said).reply_messages;
+  assert.deepStrictEqual(g(['تفضل هذا الموقع', 'تمام البيت مفتوح تقدر تشوفه اليوم الساعة 4'], 'اليوم العصر'), ['تفضل هذا الموقع', 'تمام البيت مفتوح تقدر تشوفه اليوم']);
+  assert.deepStrictEqual(g(['البيت مفتوح تقدر تشوفه اليوم الساعة 5'], 'اليوم ف حدود س ٥'), ['البيت مفتوح تقدر تشوفه اليوم الساعة 5']);
+});
+test('R132 going to the bank is not going to the house (dry run Ammar)', () => {
+  const m = idx.match(/const ELSEWHERE_R132 = (\/.+\/g);/); assert.ok(m); const E = eval(m[1]);
+  const NOW = re('COMING_NOW');
+  assert.ok(!NOW.test('أنا رايح البنك مستفسر خبروني نعطيك لين ٦٨ الف'.replace(E, ' ')));
+  assert.ok(NOW.test('الحين أنا رايح صوب هناك'.replace(E, ' ')));
+  assert.ok(NOW.test('بعد شويا نروح'.replace(E, ' ')));
 });
