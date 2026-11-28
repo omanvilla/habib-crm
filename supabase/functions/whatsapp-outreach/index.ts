@@ -256,6 +256,12 @@ async function queueListing(propertyId: string, dry: boolean, preview = false, p
     ...(((await db.from("whatsapp_messages").select("client_id").in("matched_property_id", group)).data || []).map((m: any) => m.client_id)),
     ...(reelKeys.length ? ((await db.from("whatsapp_messages").select("client_id").in("property_link_key", reelKeys)).data || []).map((m: any) => m.client_id) : []),
   ]);
+  // R132 (28 Nov, 97167111): we had sent him this rest house's reel and price the day before («فيها حوضين سباحة والسعر 109 الف» +
+  // the reel, no area word in it), and the next morning he got «نزل عندنا استراحة في الرميس» as news. A reel of the property we
+  // already sent in his chat counts as asked.
+  const codes = reelKeys.map((k: string) => String(k).split(":").pop() || "").filter((k: string) => /^[A-Za-z0-9_-]{6,}$/.test(k));
+  if (codes.length) for (const m of ((await db.from("whatsapp_messages").select("client_id").eq("company_id", prop.company_id).eq("direction", "outbound")
+    .or(codes.map((k: string) => `body.ilike.%${k}%`).join(",")).limit(5000)).data || [])) if (m.client_id) asked.add(m.client_id);
   // and people the office already wrote to about this area (the ad, the details, "متوفر"): for them it is not news.
   // Their open request is followed up weekly instead ("بخصوص طلبك ... لين الحين تبحث ؟").
   const tok = String(prop.area || prop.wilayat || "").replace(/^(بركاء|بركا|مسقط)\s+/, "").split(/\s+/)

@@ -192,7 +192,8 @@ test('14 Nov guards, batch 2: price talk before a visit, location before a time,
  const block=agent.slice(at('    // ---- 14 Nov 2026, batch 2 ----'),at('    // ---- 14 Nov 2026, batch 3 ----'))
   .replace(/\((\w+): (?:string|any|number)\)/g,'($1)').replace(/\((\w+): any, (\w+): number\)/g,'($1, $2)').replace('const bad: boolean[]','const bad');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const guards=new AsyncFunction('out','texts','history','visitedIds','SAID_VISITED','SEE_FIRST','r16Seen','prop','visits','conv','msg','mentionsProject',block+'\nreturn {out,texts};');
+ const pre=`const FG_LOC_PROMISE=${agent.match(/const FG_LOC_PROMISE = (\/.+\/);/)[1]};const FG_LOC_WHEN=${agent.match(/const FG_LOC_WHEN = (".+");/)[1]};const LOCATION_ASK=${agent.match(/const LOCATION_ASK = (\/.+\/[a-z]*);/)[1]};`;
+ const guards=new AsyncFunction('out','texts','history','visitedIds','SAID_VISITED','SEE_FIRST','r16Seen','prop','visits','conv','msg','mentionsProject',pre+block+'\nreturn {out,texts};');
  const PROJECT=/مدينة السلطان هيثم|عايدة|اليزن/,SEE_FIRST=/شوف[يوا]{0,2}\s*(العقار|البيت|الفيلا|الشقة|المكان)\s*(أول|اول)/;
  const run=(texts,o={})=>guards({action:'none',handoff_reason:null,category:'buyer',property_id:null,viewing_date:null,viewing_time:null,...(o.out||{})},texts,
   o.history||[{direction:'outbound',body:'وعليكم السلام'},{direction:'inbound',body:o.said||'كم السعر'}],new Set(o.visited||[]),re('SAID_VISITED'),SEE_FIRST,async()=>o.r16||null,
@@ -210,7 +211,7 @@ test('14 Nov guards, batch 2: price talk before a visit, location before a time,
  r=await run(['السعر 59 الف',ASK]);assert.deepEqual(r.texts,['السعر 59 الف',ASK]);assert.equal(r.out.guard_price_before_visit,undefined);
  // R11: no location before the client said when; a day, an hour, «الحين» or a booked visit is enough
  r=await run(['البيت مفتوح تقدر تشوفه'],{out:{action:'send_location'},said:'ارسل اللوكيشن لو سمحت'});
- assert.equal(r.out.action,'none');assert.deepEqual(r.texts,['ان شاء الله برسلك الموقع',ASK]);
+ assert.equal(r.out.action,'none');assert.deepEqual(r.texts,['متى بتروح ؟ عشان ارسلك اللوكيشن على طول']); // R132: no promise, the question
  for(const o of [{said:'بجي بكره الصبح'},{said:'انا طالع الحين'},{out:{action:'send_location',viewing_date:'2026-11-15'}},{visits:[{property_id:'p',status:'scheduled'}]}]){
   r=await run(['البيت مفتوح تقدر تشوفه'],{said:'ارسل اللوكيشن',...o,out:{action:'send_location',...(o.out||{})}});
   assert.equal(r.out.action,'send_location');assert.deepEqual(r.texts,['البيت مفتوح تقدر تشوفه']);
