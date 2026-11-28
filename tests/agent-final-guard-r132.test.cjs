@@ -83,3 +83,7 @@ test('R132 going to the bank is not going to the house (dry run Ammar)', () => {
   assert.ok(NOW.test('الحين أنا رايح صوب هناك'.replace(E, ' ')));
   assert.ok(NOW.test('بعد شويا نروح'.replace(E, ' ')));
 });
+test('R132 a sold notice already said in the chat is not said again (Hamza 98272287)', () => {
+  assert.match(idx, /select\("id,property_id,messages,created_at"\)/);
+  assert.match(idx, /!history\.some\(\(h: any\) => h\.direction === "outbound" && \/انحجز\|انباع\|ابتاع\/\.test/);
+});

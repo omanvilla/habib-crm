@@ -82,3 +82,10 @@ REVOKE ALL ON FUNCTION crm_repair_private.reply_watch(boolean) FROM PUBLIC, anon
 
 SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'reply_watch';
 SELECT cron.schedule('reply_watch', '7-59/15 4-17 * * *', $$ select crm_repair_private.reply_watch(true); $$);
+
+-- 28 Nov (Ahmed: «انرسل لي مرتين»): the hour bucket sent two reminders 15 minutes apart (15:52 day key, 16:07 hour key). Now one an
+-- hour per chat counted from the last one, and a chat can be snoozed (Ahmed calls the land buyer tomorrow). Applied live as a
+-- replace on the function; table:
+CREATE TABLE IF NOT EXISTS crm_repair_private.reply_watch_snooze (conversation_id uuid PRIMARY KEY, until timestamptz NOT NULL, reason text, created_at timestamptz NOT NULL DEFAULT now());
+REVOKE ALL ON crm_repair_private.reply_watch_snooze FROM PUBLIC, anon, authenticated;
+-- (reply_watch waiting branch: AND NOT EXISTS snooze until > now() AND NOT EXISTS owner_notify 'waiting:<conv>:%' in the last 55 minutes)
