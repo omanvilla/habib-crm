@@ -1,0 +1,252 @@
+/* «مهامي اليوم» (29 Nov 2026, SQL173). Ahmed: «مهام مرام أريدها من تفتح السي ار ام تشوف مهامها إيش اليوم، تضغط عليه يطلع لها …
+ * تتواصل مع من … إيش موضوعه بالضبط، إيش اللي تقول له … كأنه حال شخص عمره 10 سنوات … واريد اشوف ايش اللي خلصته».
+ *  - Staff (agent): her own list for the day. Each card opens: who (name, number, call / WhatsApp buttons), the topic, what happened
+ *    last, the goal, the words to say (copy), «if he says … you say …», a ready WhatsApp text, and result buttons + «خلصت».
+ *  - Owner / manager: the same cards for everyone, a progress line per person, the result each one chose with the time, and the
+ *    owner's private note (never sent to staff by crm_day_tasks).
+ *  - Home: a big tile on top of the home page. Staff land on this page once a day when they open the CRM.
+ *  - The phone bar's «المهام» button opens this page (the old tasks page stays in the side menu).
+ * One read: crm_day_tasks(p_date). Writes: crm_day_task_done / crm_day_task_undo. No money of any kind reaches this page. */
+(function(){
+  'use strict';
+  const byId=id=>document.getElementById(id);
+  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const toast=(m,t)=>{if(typeof showToast==='function')showToast(m,t);};
+  const role=()=>typeof currentProfile!=='undefined'&&currentProfile?currentProfile.role:'';
+  const allowed=()=>['owner','manager','agent'].includes(role());
+  const isBoss=()=>['owner','manager'].includes(role());
+  const muscatToday=()=>new Date(Date.now()+4*3600000).toISOString().slice(0,10);
+  let day=null,data=null,loading=false,openId=null;const picked=new Map(),notes=new Map();
+  const ERR={not_your_task:'هذي المهمة مب لك',result_required:'اختاري وش صار أول',day_task_not_found:'المهمة ما عادت موجودة',not_authorized:'ما عندك صلاحية'};
+  const errText=e=>{const raw=String(e&&(e.message||e.error)||e||'');for(const k of Object.keys(ERR))if(raw.includes(k))return ERR[k];return 'ما انحفظ: '+raw;};
+
+  const digits=p=>{let d=String(p||'').replace(/\D/g,'');if(d.length===8)d='968'+d;return d;};
+  const telLink=p=>{const d=digits(p);return d?'tel:+'+d:'';};
+  // work numbers are on WhatsApp Business (same rule as the follow-ups list)
+  function waLink(phone,text){
+    const d=digits(phone),t=encodeURIComponent(text||''),ua=(typeof navigator!=='undefined'&&navigator.userAgent)||'';if(!d)return '';
+    const plain='https://wa.me/'+d+(text?'?text='+t:'');
+    if(/Android/i.test(ua))return 'intent://send?phone='+d+'&text='+t+'#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url='+encodeURIComponent(plain)+';end';
+    if(/iPhone|iPad|iPod/i.test(ua))return 'whatsapp-smb://send?phone='+d+'&text='+t;
+    return plain;
+  }
+  const showPhone=p=>{const d=digits(p);return d.startsWith('968')&&d.length===11?d.slice(3,7)+' '+d.slice(7):String(p||'');};
+  const fmtDay=d=>{try{return new Date(d+'T12:00:00Z').toLocaleDateString('ar-OM-u-nu-latn',{weekday:'long',day:'numeric',month:'long'});}catch(_){return d;}};
+  const fmtTime=v=>{if(!v)return '';try{return new Date(v).toLocaleTimeString('ar-OM-u-nu-latn',{timeZone:'Asia/Muscat',hour:'numeric',minute:'2-digit'});}catch(_){return '';}};
+  const shiftDay=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
+
+  function ensurePage(){
+    if(!allowed())return;
+    const content=document.querySelector('.content');
+    if(content&&!byId('page-mytasks')){
+      const page=document.createElement('div');page.className='page';page.id='page-mytasks';
+      page.innerHTML='<div class="page-header"><div><div class="page-title" id="dtTitle">مهامي اليوم</div><div class="page-sub" id="dtSub"></div></div>'
+        +'<div class="dt-days"><button type="button" class="btn-secondary" data-dt="prev" aria-label="اليوم اللي قبل">→ أمس</button>'
+        +'<button type="button" class="btn-secondary" data-dt="today">اليوم</button>'
+        +'<button type="button" class="btn-secondary" data-dt="next" aria-label="اليوم اللي بعد">بكره ←</button></div></div><div id="dtBody"></div>';
+      content.append(page);
+    }
+    const nav=document.querySelector('#sidebar .nav-area');
+    if(nav&&!byId('navMyTasks')){
+      const link=document.createElement('div');link.className='nav-link';link.id='navMyTasks';link.setAttribute('onclick',"navigate('mytasks',this)");
+      link.innerHTML='<div class="nav-icon">📋</div><span class="nav-text">مهامي اليوم</span>';
+      nav.prepend(link);
+    }
+    phoneButton();syncLabel();
+  }
+  function syncLabel(){
+    const l=byId('navMyTasks');if(!l)return;l.style.display=allowed()?'':'none';
+    const t=l.querySelector('.nav-text');if(t)t.textContent=isBoss()?'مهام اليوم':'مهامي اليوم';
+  }
+  // the phone bar's «المهام» opens this page
+  function phoneButton(){
+    const nav=byId('mobileBottomNav');if(!nav||!allowed())return;
+    const old=nav.querySelector('.mobile-nav-btn[data-page="daily"]');if(!old)return;
+    const b=old.cloneNode(true);b.dataset.page='mytasks';b.removeAttribute('onclick');
+    const label=b.querySelectorAll('span')[1];if(label)label.textContent=isBoss()?'المهام':'مهامي';
+    b.addEventListener('click',()=>{if(typeof navigate==='function')navigate('mytasks',null);});
+    old.replaceWith(b);
+  }
+
+  const RES_HOT=(it,k)=>(it.results||[]).some(r=>r.key===k&&r.hot);
+  function card(it,n,boss){
+    const done=it.status==='done',open=openId===it.id;
+    const badge=it.priority==='close'?'<span class="dt-badge dt-close">🔥 أهم شي اليوم</span>':it.priority==='hot'?'<span class="dt-badge dt-hot">⚡ مستعجل</span>':'';
+    let h='<article class="dt-card'+(done?' dt-done':'')+(open?' dt-open':'')+'" data-id="'+esc(it.id)+'">'
+      +'<button type="button" class="dt-head" data-dt="toggle" data-id="'+esc(it.id)+'" aria-expanded="'+open+'">'
+      +'<span class="dt-num">'+(done?'✓':n)+'</span><span class="dt-main"><b>'+esc(it.person_name)+'</b>'+badge
+      +'<span class="dt-title">'+esc(it.title)+'</span>'
+      +(done?'<span class="dt-res'+(RES_HOT(it,it.result_key)?' dt-res-hot':'')+'">'+esc(it.result_label||'خلصت')+' · '+esc(fmtTime(it.done_at))+(it.result_note?' · '+esc(it.result_note):'')+'</span>'
+            :(it.time_hint?'<span class="dt-when">🕐 '+esc(it.time_hint)+'</span>':''))
+      +'</span><span class="dt-arrow">'+(open?'▲':'▼')+'</span></button>';
+    if(open)h+=detail(it,boss);
+    return h+'</article>';
+  }
+  const block=(icon,label,text,cls)=>text?'<div class="dt-sec '+(cls||'')+'"><div class="dt-lab">'+icon+' '+esc(label)+'</div><div class="dt-txt" dir="auto">'+esc(text)+'</div></div>':'';
+  function detail(it,boss){
+    const tel=telLink(it.phone),wa=waLink(it.phone,it.wa_text||'');
+    let h='<div class="dt-body">';
+    h+='<div class="dt-who"><div><div class="dt-lab">👤 مين</div><b>'+esc(it.person_name)+'</b>'+(it.phone?' · <span dir="ltr">'+esc(showPhone(it.phone))+'</span>':'')
+      +(it.property_label?'<div class="dt-prop">🏠 '+esc(it.property_label)+'</div>':'')+'</div>'
+      +'<div class="dt-acts">'+(tel?'<a class="btn-primary dt-btn" href="'+esc(tel)+'">📞 اتصلي</a>':'')
+      +(wa?'<a class="btn-secondary dt-btn" href="'+esc(wa)+'" target="_blank" rel="noopener">💬 واتساب</a>':'')+'</div></div>';
+    if(boss&&it.owner_note)h+=block('🔒','لك بس (الموظفة ما تشوفه)',it.owner_note,'dt-owner');
+    h+=block('📌','موضوعه بالضبط',it.topic);
+    h+=block('🕐','آخر شي صار معه',it.last_happened);
+    h+=block('🎯','هدفك من التواصل',it.goal,'dt-goal');
+    if(it.say_text)h+='<div class="dt-sec dt-say"><div class="dt-lab">🗣️ قولي له بالحرف</div><div class="dt-txt" dir="auto">'+esc(it.say_text)+'</div>'
+      +'<button type="button" class="dt-copy" data-dt="copy" data-k="say" data-id="'+esc(it.id)+'">📋 نسخ</button></div>';
+    const ift=Array.isArray(it.if_then)?it.if_then:[];
+    if(ift.length)h+='<div class="dt-sec"><div class="dt-lab">❓ لو قال كذا… قولي كذا</div>'+ift.map(x=>'<div class="dt-if"><b>'+esc(x.if)+'</b><span>'+esc(x.then)+'</span></div>').join('')+'</div>';
+    if(it.wa_text)h+='<div class="dt-sec dt-wa"><div class="dt-lab">💬 لو ما رد على الاتصال: أرسلي له هالرسالة</div><div class="dt-txt" dir="auto">'+esc(it.wa_text)+'</div>'
+      +'<div class="dt-acts">'+(wa?'<a class="btn-secondary dt-btn" href="'+esc(wa)+'" target="_blank" rel="noopener">💬 افتحي الواتساب بالرسالة</a>':'')
+      +'<button type="button" class="dt-copy" data-dt="copy" data-k="wa" data-id="'+esc(it.id)+'">📋 نسخ</button></div></div>';
+    const canClose=boss||it.assignee===(data&&data.me);
+    if(it.status==='done'){
+      h+='<div class="dt-sec dt-fin"><div class="dt-lab">✅ خلصت</div><div class="dt-txt">'+esc(it.result_label||'')+(it.result_note?'<br>📝 '+esc(it.result_note):'')
+        +'<br><small>'+esc(fmtTime(it.done_at))+(it.done_by_name?' · '+esc(it.done_by_name):'')+'</small></div>'
+        +(canClose?'<button type="button" class="dt-link" data-dt="undo" data-id="'+esc(it.id)+'">ضغطت بالغلط؟ رجّعيها «باقي»</button>':'')+'</div>';
+    }else if(canClose){
+      const sel=picked.get(it.id)||'';
+      h+='<div class="dt-sec dt-close-box"><div class="dt-lab">✅ وش صار؟ اختاري وحدة</div><div class="dt-results">'
+        +(it.results||[]).map(r=>'<button type="button" class="dt-r'+(sel===r.key?' on':'')+'" data-dt="pick" data-id="'+esc(it.id)+'" data-k="'+esc(r.key)+'">'+esc(r.label)+'</button>').join('')+'</div>'
+        +'<label class="dt-lab" for="dtN-'+esc(it.id)+'">📝 ملاحظة (مثلاً الساعة، أو وش قال بالضبط)</label>'
+        +'<textarea id="dtN-'+esc(it.id)+'" class="fta dt-note" rows="2" dir="auto" data-id="'+esc(it.id)+'">'+esc(notes.get(it.id)||'')+'</textarea>'
+        +'<button type="button" class="btn-primary dt-done-btn" data-dt="done" data-id="'+esc(it.id)+'"'+(sel?'':' disabled')+'>✅ خلصت</button>'
+        +(sel&&RES_HOT(it,sel)?'<small class="dt-hint">🔥 أحمد بيوصله واتساب على طول</small>':'')+'</div>';
+    }
+    return h+'</div>';
+  }
+  function bar(p){
+    const pct=p.total?Math.round(p.done/p.total*100):0;
+    return '<div class="dt-prog"><div class="dt-prog-top"><b>'+esc(p.name)+'</b><span>خلصت '+p.done+' من '+p.total+(p.hot?' · 🔥 '+p.hot+' حارة':'')
+      +(p.last_done_at?' · آخر وحدة '+esc(fmtTime(p.last_done_at)):'')+'</span></div><div class="dt-bar"><i style="width:'+pct+'%"></i></div></div>';
+  }
+  const HELP='<details class="dt-help"><summary>❔ كيف أشتغل على هالصفحة؟</summary><ol>'
+    +'<li>ابدي من فوق. الأهم دايماً أول (عليه 🔥).</li><li>اضغطي على الاسم، تطلع لك كل القصة: مين هو، وش يبي، وش صار معه أمس.</li>'
+    +'<li>اضغطي «📞 اتصلي» وقولي الكلام اللي في المربع الأخضر، بنفس الكلمات.</li><li>لو قال شي ثاني، شوفي «لو قال كذا… قولي كذا».</li>'
+    +'<li>لو ما رد: اضغطي «💬 افتحي الواتساب بالرسالة» وأرسليها.</li><li>بعدها اختاري وش صار، واكتبي ملاحظة قصيرة، واضغطي «✅ خلصت».</li>'
+    +'<li>لو العميل قال يبي يقابل أحمد أو يتفاوض: اختاري الزر اللي عليه 🔥، وأحمد يوصله واتساب على طول.</li>'
+    +'<li>ما تعطين أي سعر غير السعر المعروض، ولا تاخذين عربون بالتلفون: هذا يصير مع أحمد وجهاً لوجه.</li></ol></details>';
+
+  function render(){
+    const body=byId('dtBody'),sub=byId('dtSub'),title=byId('dtTitle');if(!body||!data)return;
+    const boss=isBoss(),items=data.items||[],people=data.people||[],me=data.me;
+    const isToday=data.date===data.today;
+    if(title)title.textContent=boss?'مهام اليوم':(isToday?'مهامي اليوم':'مهامي');
+    if(sub)sub.textContent=fmtDay(data.date)+(isToday?' (اليوم)':'');
+    let h='';
+    if(!items.length){
+      h='<div class="dt-empty">'+(isToday?(boss?'ما في مهام لليوم لين الحين. القائمة تنكتب كل صبح الساعة 7.':'ما في مهام لك اليوم لين الحين 🌷 القائمة تجهز كل صبح.'):'ما في مهام في هاليوم.')+'</div>';
+      body.innerHTML=h;return;
+    }
+    if(boss){
+      // staff first, then the owner's own decisions
+      const others=people.filter(p=>p.id!==me),mine=people.filter(p=>p.id===me);
+      h+='<div class="dt-progs">'+others.concat(mine).map(p=>bar(p.id===me?Object.assign({},p,{name:'أنت'}):p)).join('')+'</div>';
+      for(const p of others.concat(mine)){
+        const list=items.filter(i=>i.assignee===p.id);
+        h+='<h3 class="dt-h">'+(p.id===me?'🧑‍💼 قراراتك أنت':'👩‍💼 مهام '+esc(p.name))+' <small>('+list.filter(i=>i.status==='done').length+' من '+list.length+')</small></h3>';
+        h+=list.map((it,i)=>card(it,i+1,true)).join('');
+      }
+    }else{
+      const p=people[0]||{done:0,total:items.length};
+      const left=p.total-p.done;
+      h+='<div class="dt-hero"><div class="dt-hero-n">'+p.done+' من '+p.total+'</div><div><b>'+(left===0?'خلصتي كل مهام اليوم 🌟 ما قصرتي!':'باقي لك '+left+' '+(left===1?'مهمة':'مهام'))+'</b>'
+        +'<small>اضغطي على أي اسم عشان تشوفين كل شي عنه</small></div></div><div class="dt-bar dt-bar-big"><i style="width:'+(p.total?Math.round(p.done/p.total*100):0)+'%"></i></div>';
+      h+=HELP;
+      const todo=items.filter(i=>i.status!=='done'),fin=items.filter(i=>i.status==='done');
+      h+=todo.map((it,i)=>card(it,i+1,false)).join('');
+      if(fin.length)h+='<h3 class="dt-h">✅ اللي خلصتيه ('+fin.length+')</h3>'+fin.map(it=>card(it,0,false)).join('');
+    }
+    if(boss)h+='<p class="dt-foot">القائمة تنكتب كل صبح من المحادثات الحقيقية (8–15 تواصل، اللي أقرب للصفقة أول). أي زر عليه 🔥 يوصلك واتساب على طول. الصافي والعمولة ما يطلعون للموظفة.</p>';
+    body.innerHTML=h;
+  }
+
+  async function load(quiet){
+    if(loading||!allowed())return;loading=true;
+    const body=byId('dtBody');if(body&&!quiet&&!data)body.innerHTML='<div class="dt-empty">جاري التحميل…</div>';
+    try{
+      const r=await supa.rpc('crm_day_tasks',{p_date:day||muscatToday()});if(r.error)throw r.error;
+      data=r.data||{items:[],people:[]};if(!day)day=data.date;render();homeTile();
+    }catch(e){if(body&&!quiet)body.innerHTML='<div class="dt-empty dt-err">تعذر تحميل المهام: '+esc(e.message||e)+'</div>';}
+    finally{loading=false;}
+  }
+  async function done(id){
+    const k=picked.get(id);if(!k){toast('اختاري وش صار أول','error');return;}
+    const btn=document.querySelector('.dt-done-btn[data-id="'+id+'"]');if(btn){btn.disabled=true;btn.textContent='جاري الحفظ…';}
+    try{
+      const r=await supa.rpc('crm_day_task_done',{p_id:id,p_result:k,p_note:notes.get(id)||null});if(r.error)throw r.error;
+      picked.delete(id);notes.delete(id);openId=null;
+      toast(r.data&&r.data.hot?'انحفظت 🔥 وأحمد وصله خبر':'انحفظت ✅','success');await load(true);
+    }catch(e){toast(errText(e),'error');if(btn){btn.disabled=false;btn.textContent='✅ خلصت';}}
+  }
+  async function undo(id){
+    try{const r=await supa.rpc('crm_day_task_undo',{p_id:id});if(r.error)throw r.error;toast('رجعت «باقي»');await load(true);}
+    catch(e){toast(errText(e),'error');}
+  }
+  async function copy(id,k){
+    const it=(data&&data.items||[]).find(i=>i.id===id);const text=it&&(k==='wa'?it.wa_text:it.say_text);if(!text)return;
+    try{await navigator.clipboard.writeText(text);toast('انتسخ ✅');}catch(_){toast('ما قدرت أنسخ، انسخيه بيدك','error');}
+  }
+
+  // big tile on top of the home page (owner and staff)
+  async function homeTile(){
+    if(!allowed())return;
+    const page=byId('page-dash');if(!page)return;
+    let tile=byId('dtHomeTile');
+    if(!tile){tile=document.createElement('button');tile.type='button';tile.id='dtHomeTile';tile.className='dt-tile';
+      tile.addEventListener('click',()=>{day=null;if(typeof navigate==='function')navigate('mytasks',byId('navMyTasks'));});}
+    const home=byId('crmOwnerHome'),header=page.querySelector('.page-header');
+    if(home&&!home.hidden){if(home.firstChild!==tile)home.prepend(tile);}else if(header&&tile.previousElementSibling!==header)header.after(tile);
+    let d=data&&data.date===data.today?data:null;
+    if(!d){try{const r=await supa.rpc('crm_day_tasks',{p_date:muscatToday()});if(r.error)throw r.error;d=r.data;}catch(_){tile.hidden=true;return;}}
+    const boss=isBoss(),people=(d.people||[]);
+    const staff=boss?people.filter(p=>p.id!==d.me):people;
+    if(!staff.length){tile.hidden=!boss;tile.innerHTML='<span class="dt-tile-i">📋</span><span><b>مهام اليوم</b><small>ما انكتبت قائمة لليوم لين الحين</small></span>';return;}
+    tile.hidden=false;
+    tile.innerHTML='<span class="dt-tile-i">📋</span><span><b>'+(boss?staff.map(p=>'مهام '+esc(p.name)+': خلصت '+p.done+' من '+p.total).join(' · '):'مهامك اليوم: خلصتي '+staff[0].done+' من '+staff[0].total)+'</b>'
+      +'<small>'+(boss?(staff.reduce((n,p)=>n+p.hot,0)?'🔥 '+staff.reduce((n,p)=>n+p.hot,0)+' نتيجة حارة · ':'')+'اضغط تشوف كل وحدة وش صار فيها':'اضغطي هنا وابدي من فوق 👆')+'</small></span><span class="dt-tile-go">←</span>';
+  }
+
+  if(typeof document!=='undefined'&&document.addEventListener){
+    document.addEventListener('click',e=>{
+      const b=e.target.closest('[data-dt]');if(!b||!b.closest('#page-mytasks'))return;
+      const a=b.dataset.dt,id=b.dataset.id;
+      if(a==='toggle'){openId=openId===id?null:id;render();const el=document.querySelector('.dt-card[data-id="'+id+'"]');if(el&&openId)el.scrollIntoView({block:'start',behavior:'smooth'});}
+      else if(a==='pick'){picked.set(id,b.dataset.k);render();}
+      else if(a==='done')done(id);
+      else if(a==='undo')undo(id);
+      else if(a==='copy')copy(id,b.dataset.k);
+      else if(a==='prev'||a==='next'){day=shiftDay(day||muscatToday(),a==='prev'?-1:1);openId=null;data=null;load();}
+      else if(a==='today'){day=muscatToday();openId=null;data=null;load();}
+    });
+    document.addEventListener('input',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('dt-note'))notes.set(t.dataset.id,t.value);});
+  }
+  const nav=typeof window!=='undefined'?window.navigate:null;
+  if(typeof nav==='function')window.navigate=function(id){
+    if(id==='mytasks'&&!allowed()){if(typeof showPermissionDenied==='function')showPermissionDenied();return;}
+    ensurePage();
+    const r=nav.apply(this,arguments);
+    if(id==='mytasks'){const t=byId('tbTitle');if(t)t.innerHTML='<em>'+(isBoss()?'مهام اليوم':'مهامي اليوم')+'</em>';if(typeof syncMobileNav==='function')syncMobileNav('mytasks');load();}
+    return r;
+  };
+  // staff land on «مهامي اليوم» the first time they open the CRM each day (Ahmed: «من تفتح السي ار ام تشوف مهامها»)
+  function landOnce(){
+    if(role()!=='agent')return;
+    const k='crmDayTasksLanded:'+(typeof currentUser!=='undefined'&&currentUser?currentUser.id:'')+':'+muscatToday();
+    try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1');}catch(_){return;}
+    if(location.hash&&location.hash.length>1)return;
+    const active=document.querySelector('.page.active');if(active&&active.id!=='page-dash')return;
+    if(typeof navigate==='function')navigate('mytasks',byId('navMyTasks'));
+  }
+  const loadDash=typeof window!=='undefined'?window.loadDashboard:null;
+  if(typeof loadDash==='function')window.loadDashboard=function(){
+    const r=loadDash.apply(this,arguments);ensurePage();
+    setTimeout(()=>{homeTile();landOnce();},1200);return r;
+  };
+  // the owner watches progress: refresh every 2 minutes while the page is open
+  setInterval(()=>{const p=byId('page-mytasks');if(p&&p.classList.contains('active')&&document.visibilityState!=='hidden'&&!openId)load(true);},120000);
+  if(typeof document!=='undefined'&&document.querySelector)ensurePage();
+  window.crmDayTasks={load,render,homeTile,waLink,telLink,digits};
+})();

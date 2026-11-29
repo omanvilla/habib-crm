@@ -217,6 +217,19 @@ function fixtureBranchGoal(branch,month){
 }
 // 17 Nov 2026: home, calls, follow-up and owner-tool RPCs added since 30 Sep. Shapes copied from the live functions
 // (keys only, read as the test accounts in a rolled-back transaction); every value below is synthetic.
+const fixtureDayTaskStore={};
+function fixtureDayTasks(d){
+ if(d!==today)return [];
+ if(fixtureDayTaskStore[d])return fixtureDayTaskStore[d];
+ const R=[{key:'meet',label:'✅ حدد موعد يقابل المالك',hot:true},{key:'think',label:'🤔 بيفكر ويرد'},{key:'no_answer',label:'📵 ما رد (أرسلت الواتساب)'},{key:'no',label:'❌ ما يبيها'}];
+ const T=(n,assignee,extra)=>({id:uuid(2300+n),assignee,sort:n*10,priority:'normal',kind:'call',time_hint:'9:'+(10+n),person_name:'عميل اصطناعي '+n,phone:'+9680000009'+n,
+  title:'زار العقار الاصطناعي ويسأل عن السعر',topic:'عقار اصطناعي في الصومحان (بيانات اختبار).',last_happened:'أمس كتب رسالة اصطناعية.',goal:'تحجزين موعد مع المالك التجريبي.',
+  say_text:'السلام عليكم، معك موظفة المكتب التجريبي. يناسبك تلتقي فينا اليوم؟',if_then:[{if:'لو قال قول لي السعر',then:'قولي: السعر المعروض، والتفاوض وجهاً لوجه.'}],
+  wa_text:'السلام عليكم، يناسبك تلتقي فينا اليوم؟',results:R,property_label:'عقار اصطناعي',client_id:null,conversation_id:null,owner_note:'ملاحظة للمالك بس (اصطناعية)',
+  status:'todo',result_key:null,result_label:null,result_note:null,done_at:null,done_by_name:null,...extra});
+ return fixtureDayTaskStore[d]=[T(1,barka,{priority:'close'}),T(2,barka,{priority:'hot',status:'done',result_key:'think',result_label:'🤔 بيفكر ويرد',done_at:relative(0)+'T05:20:00Z',done_by_name:'موظفة بركاء التجريبية'}),
+  T(3,barka,{}),T(4,muscat,{priority:'close'}),T(5,muscat,{}),T(6,owner,{kind:'owner',title:'قرار المالك على عرض اصطناعي',say_text:null,wa_text:null,results:[{key:'done',label:'✅ قررت'}]})];
+}
 function fixtureExtraRpc(name,args){
  const ok=data=>({data,error:null}),isOwner=profile.role==='owner',staff=profile.role==='agent';
  const branchName=b=>({muscat:'مسقط',barka:'بركاء'}[b]||b);
@@ -311,6 +324,26 @@ function fixtureExtraRpc(name,args){
     W('matcher','مطابقة عروض الملاك','🏠','green',120,'2256 مطابقة'),W('alerts','تنبيهات العقارات','🔔','green',9,null),
     W('voice','مفرّغ الرسائل الصوتية','🎙️','green',5,null),W('instagram','متابع إنستغرام','📸','red',300,null),
     {key:'referrals',name:'مسؤول الإحالات',icon:'🤝',status:'soon',last_run:null,last_output:null,did:'0 طلب إحالة هالشهر'}]:[]});
+  }
+  // SQL173 «مهامي اليوم» (29 Nov 2026): staff get only their own rows and never owner_note; synthetic rows, kept in memory
+  case 'crm_day_tasks':{
+   if(!['owner','manager','agent'].includes(profile.role))return {data:null,error:{message:'not_authorized',code:'42501'}};
+   const boss=['owner','manager'].includes(profile.role),d=args.p_date||today;
+   const rows=fixtureDayTasks(d).filter(t=>boss||t.assignee===profile.id).map(t=>{const x={...t,assignee_name:profiles.find(p=>p.id===t.assignee)?.full_name};if(!boss)delete x.owner_note;return x;});
+   const people=[...new Set(rows.map(r=>r.assignee))].map(id=>{const l=rows.filter(r=>r.assignee===id);return {id,name:profiles.find(p=>p.id===id)?.full_name,total:l.length,done:l.filter(r=>r.status==='done').length,
+    hot:l.filter(r=>r.status==='done'&&(r.results||[]).some(x=>x.key===r.result_key&&x.hot)).length,last_done_at:l.map(r=>r.done_at).filter(Boolean).sort().pop()||null};});
+   return ok({date:d,today,role:profile.role,me:profile.id,items:rows,people});
+  }
+  case 'crm_day_task_done':{
+   const t=fixtureDayTasks(today).find(x=>x.id===args.p_id);if(!t)return {data:null,error:{message:'day_task_not_found'}};
+   if(t.assignee!==profile.id&&!['owner','manager'].includes(profile.role))return {data:null,error:{message:'not_your_task',code:'42501'}};
+   const r=(t.results||[]).find(x=>x.key===args.p_result);if(!r)return {data:null,error:{message:'result_required'}};
+   Object.assign(t,{status:'done',result_key:r.key,result_label:r.label,result_note:args.p_note||null,done_at:new Date().toISOString(),done_by_name:profile.full_name});
+   return ok({ok:true,id:t.id,result:r.key,label:r.label,hot:!!r.hot});
+  }
+  case 'crm_day_task_undo':{
+   const t=fixtureDayTasks(today).find(x=>x.id===args.p_id);if(!t)return {data:null,error:{message:'day_task_not_found'}};
+   Object.assign(t,{status:'todo',result_key:null,result_label:null,done_at:null,done_by_name:null});return ok({ok:true,id:t.id});
   }
   case 'crm_visits_unasked':return ok([]);
   // synthetic studies (19 Nov 2026): three waiting for approval, one waiting for the owner, one sent from the phone

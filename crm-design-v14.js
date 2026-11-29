@@ -39,7 +39,7 @@
   const icon = name => '<svg class="ui-symbol" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="'+(paths[name]||paths.info)+'"/></svg>';
   window.CRMDesign = Object.freeze({icon});
   const el=id=>document.getElementById(id);
-  const navIcons={dash:'home',daily:'checklist',clients:'users',properties:'building',whatsapp:'message',deals:'deal',calendar:'calendar',viewings:'eye',deposits:'wallet',reports:'chart',owners:'owner',expenses:'wallet',activityLog:'activity',team:'users',backup:'shield',settings:'settings',instagram:'chart'};
+  const navIcons={mytasks:'checklist',dash:'home',daily:'checklist',clients:'users',properties:'building',whatsapp:'message',deals:'deal',calendar:'calendar',viewings:'eye',deposits:'wallet',reports:'chart',owners:'owner',expenses:'wallet',activityLog:'activity',team:'users',backup:'shield',settings:'settings',instagram:'chart'};
   const emojiIcon={'📊':'chart','📈':'chart','👥':'users','👤':'users','🏠':'building','🏢':'building','🏛':'owner','🏗':'building','💬':'message','📅':'calendar','📆':'calendar','⏰':'clock','⏳':'clock','🤝':'deal','👁':'eye','💰':'wallet','💸':'wallet','📜':'activity','🔍':'search','🔎':'search','➕':'plus','✏':'edit','📤':'download','📦':'archive','📋':'checklist','🔄':'refresh','🛡':'shield','⚙':'settings','🔔':'bell','🚪':'logout','✅':'check','❌':'close','✖':'close','💡':'info','⚠':'info','💼':'owner','🛒':'users','🔑':'owner','🟢':'check','🔴':'info','🔥':'star','📥':'download','📩':'message','🗑':'trash','⚪':'info','🟡':'info','📞':'message','📧':'message','📝':'edit','⭐':'star','♻':'refresh','🔐':'shield','✨':'plus','🎯':'chart'};
   const leading=/^\s*([\p{Extended_Pictographic}\u2714\u2716\u2715\u2713\u2795])\uFE0F?\s*/u;
   const adapters=[];let scheduled=false;
