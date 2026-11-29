@@ -10,6 +10,12 @@
 //  - the report goes every time, also with nothing wrong: how many replies, who got them, system health
 // Ahmed decides in the Claude chat (crm_reply_audit_open / _decide / _apply). Nothing here changes what customers receive,
 // except muting the agent on a chat with a critical mistake.
+// R134 (29 Nov 2026, Ahmed: «ليش دايما تتكرر؟ … من جذوره»): the auditor judged replies against its own picture of the data, not
+// what the agent was given: it never saw Ahmed's saved answers (agent_saved_answers), so his approved «30 كم» and «جاهزة خلال
+// شهر» were called invented and two real chats were muted (97469080, 92048959), and «الأثاث غير شامل» from his saved answer
+// muted a third (97766257). Now each draft carries what the agent saw about its property (analysis.facts_seen), the property list
+// carries the saved answers and the computed distances (property_distances, SQL174), and an «invented» fact found in what the
+// agent saw is dropped before anything is muted. A fact taken from another property's line is still a mistake.
 // Calls: x-crm-agent secret. Body: {trigger?, hours?, dry?, wait?}. dry = judge and return the report, write and send nothing.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { RULES_DIGEST } from "./rules.ts";
@@ -47,7 +53,8 @@ export const RELEASES: { at: string; rules: string[] }[] = [
   { at: "2026-11-22T07:31:00Z", rules: ["R45", "R22", "R9", "R14", "R114"] }, // v106 94c4ac1 (reply audit 22 Nov guards)
   { at: "2026-11-26T09:08:20Z", rules: ["R126", "R127"] }, // v112 25899bb (branch line alone, market price question)
   { at: "2026-11-25T07:56:30Z", rules: ["R120", "R121", "R122", "R123", "R124", "R125"] }, // v111 3cb9019 (reply audit 23-25 Nov)
-  { at: "2026-11-23T02:39:15Z", rules: ["R118", "R38"] }, // v110 438bcfb (unsupported attachment asked again; «عارض… كم مطلوب» buyer) + SQL154 «انباعت وحدة منها»
+  { at: "2026-11-23T02:39:15Z", rules: ["R118", "R38"] },
+  { at: "2026-11-29T06:00:00Z", rules: ["R134"] }, // fact guard + distances (29 Nov); the exact deploy time is in PROJECT_HANDOFF // v110 438bcfb (unsupported attachment asked again; «عارض… كم مطلوب» buyer) + SQL154 «انباعت وحدة منها»
 ];
 const releasedAfter = (rule: string, at: string) => RELEASES.some((r) => r.rules.includes(rule) && new Date(at).getTime() < new Date(r.at).getTime());
 const MODEL_TYPES = Object.keys(TYPES).filter((k) => !["send_failed", "unanswered"].includes(k));
@@ -62,7 +69,7 @@ export const KNOWN_MISTAKES: string[] = [
   "وعد برد أو اتصال «بشوف وارد عليك» «بتصل عليك» (R5 / R12 / R53): ممنوع، المسموح بالاسم بس",
   "قال «انباعت» عن عقار متوفر سمّاه العميل، أو عرض عقار انباع / انحجز كأنه متوفر (R6، guard_named_price_available)",
   "ريل كابشنه «تم البيع» انرسل كإعلان لعقار متاح (17 نوفمبر)",
-  "اللوكيشن أو صندوق المفتاح أو رقم المالك انرسل قبل ما العميل يحدد يوم الزيارة (R11)، أو ما انرسل لما حدد اليوم",
+  "اللوكيشن أو صندوق المفتاح أو رقم المالك انرسل قبل ما العميل يحدد يوم الزيارة (R11)، أو ما انرسل لما حدد اليوم. مو غلط: اللوكيشن للي يبي يشوف المنطقة أول أو واصل المنطقة الحين (R130 / R131، المسودة فيها guard_location_for_area أو location_now)",
   "سؤال الرأي «كيف شفت…» أو «ايش اللي ما ناسبك في اللي شفته» لعميل ما زار، أو لعميل واصل البيت الحين (R78، guard_arrived)",
   "«اسمك الكريم ؟» لاصق في نص سطر ثاني («انباعت» أو قبل التفاصيل): ينتقل سطر لحاله قبل آخر سؤال (guard_name_last، 16 نوفمبر)",
   "نفس السؤال («اي فيلا بالضبط ؟» / «اكتب لي السعر والمنطقة») انسأل مرتين: المرة الثانية تروح لأحمد بدون رد (guard_which_twice)",
@@ -83,6 +90,7 @@ export const KNOWN_MISTAKES: string[] = [
   "عرض أقرب بيت فوق ميزانية العميل بدون «تقدر تزيد شوي ؟» أو أي سؤال (R22، فحص 22 نوفمبر)",
   "«كيف الحال ؟» بدون «الحمدلله»، أو «الفيلا اللي سألت عنها انحجزت» لعميل يدور بشكل عام وما سمّى فيلا (فحص 22 نوفمبر)",
   "سطر «عقارات … يتابعها رقم فرع مسقط» تحت سطر الاستثمار على رقم بركاء (R9)، أو سطر الفرع نفسه مرتين خلال 15 دقيقة (R14)",
+  "جواب محفوظ أو مسافة عقار انقال عن عقار ثاني (فحص 29 نوفمبر: مسافة فلل الصومحان «30 كم» انقالت لمشتري فيلا الرميس، R134)",
 ];
 
 async function ai(instructions: string, input: string, sch: any, name: string) {
@@ -136,6 +144,9 @@ certain=true بس إذا الغلط واضح أكيد. خاصة الأنواع �
 لا تحكم على شي سواه المكتب بيده (المكتب) ولا على رسائل المتابعة الآلية، بس على مسودات العقل المرقمة.
 سطر «(المكتب رجّع المحادثة للعقل بالزر)» يعني العقل يحق له يرد بعده: رده بعد رسالة المكتب مو مخالفة R1. وإرسال الموقع مرة ثانية لأن العميل طلبه مو تكرار. والوحدة اللي تبدأ من 57 الف في مدينة السلطان هيثم هي استوديو الآيكونيك تاور، فـ«أرخص شقة من 57 الف» مو مخترعة. ومطور أو شركة داخل عمان تعزم الوسطاء على عرض مشروع مو من المتجاهلين (R40)، وتحويلها لأحمد صح. (فحص 22 نوفمبر)
 المعلومة المكتوبة في نص الإعلان أو الوصف أو كابشن الريل أو طريقة الزيارة أو معرفة المشاريع مو مخترعة، ورابط الريل المكتوب تحت العقار مو مخترع.
+أجوبة أحمد المحفوظة (تحت كل عقار، والعامة) والمسافة المحسوبة من لوكيشن العقار معلومات معتمدة مو مخترعة. وتحت كل مسودة سطر «اللي كان قدام العقل عن العقار وقت الرد»: هذا بالضبط اللي العقل شافه وقتها، فأي معلومة مكتوبة فيه مو مخترعة ولو تغيرت بعدين. invented_info بس لمعلومة مو موجودة لا فيه ولا في القائمة، أو مأخوذة من سطر عقار ثاني (مثلاً مسافة أو جواب محفوظ لعقار ثاني انقال عن هذا العقار): هذي اكتب في explanation إنها من عقار ثاني.
+سطر «تعديلات النظام» تحت المسودة يعني الكود عدّل الرد عمداً حسب قاعدة (مثل R130: اللوكيشن للي يبي يشوف المنطقة)، فلا تحكم عليه كغلط العقل.
+إذا قاعدة في «قواعد أحمد الثابتة» أو «الأغلاط اللي سبق صلّحناها» تعارضت مع «تعليمات العقل نفسه»، تعليمات العقل هي الأحدث وهي اللي تمشي.
 المؤنث صح لاسم أنثوي واضح أو «أم فلان» أو إذا العميل كتب بالمؤنث (R15)، ولا تحكم إنه غلط إلا إذا ما في أي واحد منها في المحادثة. والعقار اللي ما له تفاصيل في القائمة (مباع أو مؤرشف) لا تحكم على تفاصيله إلا إذا تخالف القائمة.
 كل قاعدة R جنبها تاريخها: إذا تاريخ القاعدة بعد يوم الرد، الغلط انصلح بعدين، اكتب before_fix=true.
 الاقتراحات (options): 2 أو 3 ردود كاملة صحيحة يقدر أحمد يختار منها، باللهجة العمانية البيضاء وعلى طريقة كتابة المكتب بالضبط (رسائل قصيرة، كل رسالة في سطر، بدون نقطة آخر السطر، « ؟» بمسافة)، وبدون أي معلومة مو مكتوبة في القائمة أو المعرفة. إذا الصح إن العقل ما يرد ويحوّل لأحمد، اكتب في الاقتراح: «(بدون رد، تحويل لأحمد: …)».
@@ -162,6 +173,13 @@ ${brain}`;
 const ROUTE = (k: unknown) => (k === "barka" ? "بركاء" : k === "muscat" ? "مسقط" : String(k || ""));
 const omanTime = (iso: string) => new Date(new Date(iso).getTime() + 4 * 3600000).toISOString().slice(5, 16).replace("T", " ");
 
+// what a code guard changed on purpose, so the auditor does not call it the agent's mistake
+const GUARD_AR: Record<string, string> = {
+  guard_location_for_area: "اللوكيشن انرسل لأن العميل يبي يشوف المنطقة أول (R130)", location_for_area: "اللوكيشن للمنطقة (R130)",
+  location_now: "العميل في المنطقة الحين فانرسل اللوكيشن (R131)", guard_area_question: "سؤال عن المنطقة جوابه «شوف المنطقة بنفسك» (R129)",
+  guard_distance: "المسافة من الخريطة المحسوبة لهذا العقار (R134)", final_guard: "الفحص الأخير شال تكرار أو وعد (R132)",
+  fact_guard: "فحص المعلومات شال معلومة مو مكتوبة لهذا العقار (R134)",
+};
 async function chatBlock(n: number, conv: any, drafts: any[], start: string) {
   const first = drafts[0].created_at;
   const [msgs, visits] = await Promise.all([
@@ -188,7 +206,9 @@ async function chatBlock(n: number, conv: any, drafts: any[], start: string) {
     const meta = [a.category && `الفئة: ${a.category}`, a.intent && `النية: ${short(a.intent, 80)}`, a.action && `الإجراء: ${a.action}`,
       a.property_id && `العقار: ${id8(a.property_id)}`, a.handoff_reason && `سبب التحويل: ${short(a.handoff_reason, 160)}`,
       a.matched_rule_id && `رد مثبت: ${id8(a.matched_rule_id)}`, d.error && `السبب: ${d.error}`].filter(Boolean).join(" | ");
-    return `${head}\n${meta}${text ? `\n${short(text, 900)}` : ""}`;
+    const guards = Object.keys(a).filter((k) => (k.startsWith("guard_") || ["location_for_area", "location_now", "final_guard", "fact_guard"].includes(k)) && a[k]).map((k) => GUARD_AR[k] || k);
+    const seen = a.facts_seen ? `\nاللي كان قدام العقل عن العقار وقت الرد: ${short(a.facts_seen, 1800).replace(/\n+/g, " / ")}` : "";
+    return `${head}\n${meta}${guards.length ? `\nتعديلات النظام: ${guards.join("، ")}` : ""}${text ? `\n${short(text, 900)}` : ""}${seen}`;
   });
   return [
     `## محادثة ${n} · ${ROUTE(conv.route_key)} · ${conv.name || "عميل"}`,
@@ -218,6 +238,15 @@ async function audit(companyId: string, opts: { hours?: number; dry?: boolean; t
     db.from("whatsapp_automation_events").select("id").eq("company_id", companyId).eq("action_type", "owner_notify").eq("status", "failed").gte("created_at", S),
   ]);
   // the reels of each property: the agent sends their link as the video and may take the ad text from the caption
+  // R134: Ahmed's saved answers and the computed distances are facts the agent may say (on their own property only)
+  const [savedR, distR] = await Promise.all([
+    db.from("agent_saved_answers").select("property_id,question,answer").eq("company_id", companyId).eq("status", "active").limit(200),
+    db.from("property_distances").select("property_id,items"),
+  ]);
+  const saved: Record<string, any[]> = {}; const generalSaved: any[] = [];
+  for (const a of savedR.data || []) a.property_id ? (saved[a.property_id] ||= []).push(a) : generalSaved.push(a);
+  const dist: Record<string, any[]> = {};
+  for (const d of distR.data || []) if ((d as any).items?.length) dist[(d as any).property_id] = (d as any).items;
   const reelsR = await db.from("instagram_media_catalog").select("property_id,permalink,caption,published_at").eq("company_id", companyId)
     .not("property_id", "is", null).order("published_at", { ascending: false }).limit(300);
   const reels: Record<string, any[]> = {};
@@ -257,11 +286,17 @@ async function audit(companyId: string, opts: { hours?: number; dry?: boolean; t
       p.rental_terms ? `  شروط الإيجار: ${short(typeof p.rental_terms === "string" ? p.rental_terms : JSON.stringify(p.rental_terms), 200)}` : "",
       p.public_details ? `  نص الإعلان: ${short(p.public_details, 1200).replace(/\n+/g, " / ")}` : "",
       p.description ? `  وصف: ${short(p.description, 500).replace(/\n+/g, " / ")}` : "",
-      ...(reels[p.id] || []).slice(0, 4).map((r: any, i: number) => `  ريل ${i + 1}: ${r.permalink || ""}${r.caption ? ` · الكابشن: ${short(r.caption, i ? 200 : 900).replace(/\n+/g, " / ")}` : ""}`)].filter(Boolean).join("\n");
-  }).join("\n");
+      ...(reels[p.id] || []).slice(0, 4).map((r: any, i: number) => `  ريل ${i + 1}: ${r.permalink || ""}${r.caption ? ` · الكابشن: ${short(r.caption, i ? 200 : 900).replace(/\n+/g, " / ")}` : ""}`),
+      ...(saved[p.id] || []).slice(0, 8).map((a: any) => `  جواب أحمد المحفوظ (لهذا العقار بس): س: ${short(a.question, 160)} ج: ${short(a.answer, 300).replace(/\n+/g, " / ")}`),
+      dist[p.id] ? `  المسافة المحسوبة من لوكيشن العقار: ${dist[p.id].map((d: any) => `${d.name} ${d.km} كم ${d.min} دقيقة`).join(" · ")}` : ""].filter(Boolean).join("\n");
+  }).join("\n") + (generalSaved.length ? `\n# أجوبة أحمد المحفوظة العامة (مو عن عقار واحد)\n${generalSaved.slice(0, 25).map((a: any) => `- س: ${short(a.question, 160)} ج: ${short(a.answer, 300).replace(/\n+/g, " / ")}`).join("\n")}` : "");
   const instructions = INSTRUCTIONS(String(brainR.data?.content || ""), String(knowR.data?.content || ""), pinned, props);
   // every word the agent may take from: ads, descriptions, visit lines, all reel captions in full, the project knowledge
-  const corpus = normAr([...(propsR.data || []).flatMap((p: any) => [p.title, p.public_details, p.description, p.visit_instructions]), ...(reelsR.data || []).map((r: any) => r.caption), knowR.data?.content].filter(Boolean).join(" "));
+  const corpus = normAr([...(propsR.data || []).flatMap((p: any) => [p.title, p.public_details, p.description, p.visit_instructions]), ...(reelsR.data || []).map((r: any) => r.caption), knowR.data?.content,
+    ...generalSaved.map((a: any) => a.answer)].filter(Boolean).join(" "));
+  // per property: what may be said about that property only (its saved answers and distances, its ad)
+  const propCorpus = (pid: string) => normAr([...(saved[pid] || []).map((a: any) => a.answer), ...(dist[pid] || []).map((d: any) => `${d.name} حوالي ${d.km} كم تقريبا ${d.min} دقيقه`)].join(" "));
+  const allSavedCorpus = normAr([...Object.values(saved).flat().map((a: any) => a.answer), ...Object.values(dist).flat().map((d: any) => `${d.km} كم ${d.min} دقيقه`)].join(" "));
   let notInvented = 0;
   const problems: any[] = [];
   const errors: string[] = [];
@@ -285,6 +320,13 @@ async function audit(companyId: string, opts: { hours?: number; dry?: boolean; t
           // knowledge are not invented. Such a problem is dropped, never a reason to mute a chat.
           if (p.error_type === "invented_info") {
             const q = normAr(p.quote);
+            // R134: found in what the agent saw at reply time (its property's line with the saved answers) = not invented.
+            // Found in another property's saved answer but not in this one's = a fact carried from another property: kept.
+            const seen = normAr(d?.analysis?.facts_seen || "");
+            const pid = d?.analysis?.property_id || "";
+            const fromOther = !!q && q.length >= 3 && allSavedCorpus.includes(q) && !(pid && propCorpus(pid).includes(q)) && !seen.includes(q);
+            if (q && q.length >= 3 && seen && seen.includes(q)) { notInvented++; continue; }
+            if (fromOther) { p.explanation = `${short(p.explanation, 400)}\n(المعلومة مكتوبة لعقار ثاني، مو لهذا العقار)`; p.certain = true; problems.push({ ...p, conv: c.conv, draft: d }); continue; }
             if (!q || q.length < 3) { p.certain = false; }
             // (a price or any figure must be found as written; short wordings without a figure may be found word by word)
             else if (corpus.includes(q) || (!/\d/.test(q) && q.split(" ").length <= 3 && q.split(" ").filter((w: string) => w.length > 2).every((w: string) => corpus.includes(w)))) { notInvented++; continue; }
