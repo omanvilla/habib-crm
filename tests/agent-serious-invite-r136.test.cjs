@@ -49,3 +49,9 @@ test('R136 the invitation passes the R135 negotiation line check (no number, all
   const out = factGuard({ reply_messages: [R136_PRICE, R136_INVITE], action: 'none' }, '', '', 'تمام');
   assert.deepStrictEqual(out.reply_messages, [R136_PRICE, R136_INVITE]);
 });
+test('R136 he already gave a time or place (Hamza 29 Nov) → no second invitation, a person confirms', () => {
+  const out = seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [], false, 'افضل عند الڤيلا فترة العصر في حدود هذا الوقت من 4 ونص لحد 5');
+  assert.strictEqual(out.action, 'handoff');
+  const ok = seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [], false, 'بشوف الاهل وبشاورهم اليوم علي طول كم اخر سعر');
+  assert.strictEqual(ok.action, 'none');
+});
