@@ -1470,7 +1470,7 @@ const DIST_VER = "#2"; // bump when LANDMARKS or the rounding change, so every p
 async function attachDistances(props: any[]) {
   const withMap = props.filter((p: any) => p.map_url);
   if (!withMap.length) return;
-  const r = await db.from("property_distances").select("property_id,src,items,error,computed_at").in("property_id", withMap.map((p: any) => p.id));
+  const r = await db.from("property_distances").select("property_id,src,lat,lng,items,error,computed_at").in("property_id", withMap.map((p: any) => p.id));
   if (r.error) return; // before SQL174 nothing changes
   const cache = new Map((r.data || []).map((x: any) => [x.property_id, x]));
   const todo: any[] = [];
