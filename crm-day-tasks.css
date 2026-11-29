@@ -61,3 +61,7 @@
 .dt-tab.on{border-color:#0f766e;background:#f0fdfa;color:#0f766e}
 .dt-tabnote{font-size:13px;color:var(--muted,#6b7280);margin:6px 0 10px;line-height:1.7}
 .dt-time{display:block;font-size:12.5px;color:#1d4ed8;margin-top:3px}
+/* SQL176: where/when of a meeting before saving a hot result */
+.dt-meet{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:8px 10px;margin-bottom:10px}
+.dt-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.dt-chip{flex:1 1 120px;text-align:center}
+.dt-meet-time{width:100%;box-sizing:border-box}

@@ -33,3 +33,20 @@ test('SQL175: start time only by the assignee, owner tabs, owner tasks in his ow
   assert(ui.includes('if(isBoss())return;')&&ui.includes('a[data-start]'),'only her own action starts the clock');
   assert(!ui.includes('if(openId)start(id)'),'reading a task does not start it');
 });
+
+test('SQL176: a meeting needs where+when, Ahmed gets one delayed WhatsApp, undo cancels a waiting alert',()=>{
+  const f=read('db/changes/176-day-task-meet-alert.forward.sql');
+  assert.strictEqual(f,read('supabase/migrations/20261129100000_day_task_meet_alert.sql'));
+  assert(f.includes("RAISE EXCEPTION 'meet_details_required'"));
+  assert(f.includes("clock_timestamp() + interval '3 minutes'"));
+  const doneBody=f.split('CREATE OR REPLACE FUNCTION public.crm_day_task_done')[1].split('CREATE OR REPLACE FUNCTION public.crm_day_task_undo')[0];
+  assert(!doneBody.includes('net.http_post')&&!doneBody.includes('INSERT INTO public.notifications'),'no instant send from the tap');
+  assert(f.includes('IF t.alert_sent_sig IS NOT DISTINCT FROM sig THEN'),'same place/time never sent twice');
+  assert(f.includes('meet_place = NULL, meet_when = NULL,')&&f.includes("'❌ انلغى الموعد"),'undo cancels a waiting alert, or tells Ahmed it is off');
+  assert(f.includes('EXCEPTION WHEN others THEN'),'one bad row never blocks the others');
+  assert(f.includes("REVOKE ALL ON FUNCTION crm_repair_private.day_task_alerts_tick() FROM PUBLIC, anon, authenticated;"));
+  assert(f.includes("REVOKE ALL ON FUNCTION public.crm_day_task_done(uuid, text, text, text, text) FROM PUBLIC, anon;"));
+  const ui=read('crm-day-tasks.js');
+  assert(ui.includes('p_place:')&&ui.includes('p_when:')&&ui.includes('data-dt="meet"'));
+  assert(!ui.includes('واتساب على طول'),'no promise of an instant alert');
+});
