@@ -71,7 +71,7 @@ export const KNOWN_MISTAKES: string[] = [
   "ريل كابشنه «تم البيع» انرسل كإعلان لعقار متاح (17 نوفمبر)",
   "اللوكيشن أو صندوق المفتاح أو رقم المالك انرسل قبل ما العميل يحدد يوم الزيارة (R11)، أو ما انرسل لما حدد اليوم. مو غلط: اللوكيشن للي يبي يشوف المنطقة أول أو واصل المنطقة الحين (R130 / R131، المسودة فيها guard_location_for_area أو location_now)",
   "سؤال الرأي «كيف شفت…» أو «ايش اللي ما ناسبك في اللي شفته» لعميل ما زار، أو لعميل واصل البيت الحين (R78، guard_arrived)",
-  "«اسمك الكريم ؟» لاصق في نص سطر ثاني («انباعت» أو قبل التفاصيل): ينتقل سطر لحاله قبل آخر سؤال (guard_name_last، 16 نوفمبر)",
+  "«اسمك الكريم ؟» لاصق في نص سطر ثاني («انباعت» أو قبل التفاصيل) لازم يكون سطر لحاله (guard_name_last، 16 نوفمبر). مو غلط: «متى يناسبك تزور ؟» وبعدها «اسمك الكريم ؟» سطرين أو رسالتين منفصلين، هذا اختيار أحمد (R116)",
   "نفس السؤال («اي فيلا بالضبط ؟» / «اكتب لي السعر والمنطقة») انسأل مرتين: المرة الثانية تروح لأحمد بدون رد (guard_which_twice)",
   "«بكم تعرض البيت ؟» من مشتري انفهم إنه مالك يعرض: هذا مشتري يسأل عن سعرنا",
   "مذكر / مؤنث غلط: المؤنث بس لاسم أنثوي واضح أو «أم فلان» أو كتابة بالمؤنث (R15)",
@@ -254,6 +254,18 @@ async function audit(companyId: string, opts: { hours?: number; dry?: boolean; t
     .not("property_id", "is", null).order("published_at", { ascending: false }).limit(300);
   const reels: Record<string, any[]> = {};
   for (const r of reelsR.data || []) (reels[r.property_id] ||= []).push(r);
+  // R135: twin units (same location link, type, price, land and built area) share reels and saved answers in the agent, so the
+  // audit reads them the same way (92474220 got the Sumhan «-2» reel for the «-3» unit: judged invented, it was right)
+  {
+    const all = (propsR.data || []) as any[];
+    const key = (p: any) => p.map_url ? [p.map_url, p.type, Number(p.price || 0), Number(p.land_size || 0), Number(p.built_size || 0)].join("|") : "";
+    const groups: Record<string, string[]> = {};
+    for (const p of all) { const k = key(p); if (k && !p.archived && ["available", "reserved"].includes(p.status)) (groups[k] ||= []).push(p.id); }
+    for (const ids of Object.values(groups)) if (ids.length > 1) {
+      const rs = ids.flatMap((id) => reels[id] || []), ss = ids.flatMap((id) => saved[id] || []), ds = ids.map((id) => dist[id]).find(Boolean);
+      for (const id of ids) { if (rs.length) reels[id] = rs; if (ss.length) saved[id] = ss; if (ds && !dist[id]) dist[id] = ds; }
+    }
+  }
   const drafts = draftsR.data || [];
   const sent = drafts.filter((d: any) => d.status === "sent"), failed = drafts.filter((d: any) => d.status === "failed");
   const skipped = drafts.filter((d: any) => d.status === "skipped");

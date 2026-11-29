@@ -709,6 +709,16 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - The cloud building-pricing routine (`trig_01DMUTjPVToK8z6oimA444Us`) already reads this doc from the repo each run (step 3), so no prompt change; its 21 Nov cost-first rule already matches. Prompt still says 5–8% discount; the doc section says it overrides.
 - Rule: when Ahmed rejects a study for method reasons, add the lesson to that section (fix the guide, not the chat).
 
+## 29 Nov 2026 — R135: التفاوض ما ينذكر في الواتساب + مراجعة كل أغلاط الردود
+
+- Ahmed (04:18Z): negotiation / final price only at the office or at the property; review every reply problem and test where the agent can still go wrong; fix and publish (approved).
+- `factGuard` (`// <fact-guard>`): a line about negotiation room, a lower/last/final price, a discount or «المالك يقبل بـ» goes (only R2 «شوف العقار أول…», R42 «نعم ثابت», or «نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب», never with a figure); a client who says he saw it and asks the last price → «مشتري جاد:» handoff even if the model wrote «شوف العقار أول» (98272287); a video link not given to the model goes; the «شوف العقار أول» line moves before the questions.
+- Twin units (same map_url, type, price, land, built: Sumhan 69 «-2»/«-3») share saved answers (agent) and reels/answers/distances (audit).
+- Client location: the drive from the location the client sent (last 6 inbound) to each property is added to «المسافة بالسيارة» (one OSRM table call; property coords come from `property_distances`, only good rows inside Oman).
+- Audit: R116 name order is not a mistake.
+- Dry runs: inline `probe_text` adds one made-up client message after the real chat. 30+ dry runs (real messages of the 23 open findings + crafted negotiation/delivery/materials/distance/unknown-area/owner-number probes).
+- 23 open findings: real ones fixed (Hamza visited + last price, Abu Faris distance, Abu Alin), most others false alarms (Sumhan twin reel, R116 name order, R130/R131 location, unknown reel asked twice by design).
+
 ## 29 Nov 2026 — R134: أغلاط الردود من جذورها (fact guard, distances SQL174, audit sees what the agent saw)
 - Ahmed (photo of two «فحص الردود: غلط خطير» alerts 7:31): «ليش دايما تتكرر؟ … عالجوها من جذورها، جربوا، وبعدها انشروا وصححوا للعملاء». His message is the explicit OK to publish the reply agent after the dry run.
 - Root causes found: (1) saved answers are per property but the model carried the Sumhan villas' «30 كم / نص ساعة» to a Rumais 64 buyer (97469080); (2) no distance of its own existed for any property; (3) the auditor rebuilt its own picture of the data: it never saw `agent_saved_answers` or the sibling-unit reel, judged against today's data (the small Nasser villa answer said «خلال شهر» at 14:12Z and was corrected at 14:49Z), and judged 11 messages Claude sent by hand (`analysis.manual_by`) as the agent's — so real chats were muted on false alarms (92048959, 97766257, Sultan 92474220); (4) the office writes internal notes in `properties.description` and the agent used the longest text as «the ad»: «هامش التفاوض 1000 فقط» went to 95899468 and «جنب الفيلا الكبيرة لنفس المالك» to 77341712 / 91118155 on 28 Nov.

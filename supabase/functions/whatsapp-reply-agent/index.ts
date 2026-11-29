@@ -223,20 +223,52 @@ const FX_MONEY = /(\d+(?:\.\d+)?)\s*(الف|ألف|آلاف|الاف|ريال|ر
 const FX_AREA_LINE = "الافضل تشوف المنطقة بنفسك لما تزور عشان تتأكد اذا تناسبك";
 // an office note that reached a reply (95899468: «هامش التفاوض 1000 فقط»)
 const FX_OFFICE = /هامش\s*(ال)?تفاوض|صافي\s*(ال)?مالك|لنفس\s*المالك|المشتري\s*الثاني|ملكي[ةه]\s*باسم|سند\s*(ال)?ملكي|قطع[ةه]\s*(رقم\s*)?\d{3,}|عمول[ةه][^\n]{0,20}\d/;
+// R135 (Ahmed 29 Nov 2026: «التفاوض … ما يصير نذكر للزبون الا لما يجينا المكتب او نلتقي معاه عند العقار»): no reply line talks
+// about negotiation room, a lower / last / final price or a discount. Only the fixed wordings pass (R2 «شوف العقار أول واذا ناسبك
+// نتكلم في السعر», R42 «بالنسبة للسعر نعم ثابت», the meeting / office / property line), and never with a figure in them.
+const FX_NEGO = /تفاوض|نتفاوض|مفاوض|ينزل\s*(السعر|المالك|شوي|شي|لك|ل?\d)|المالك\s*(ينزل|يقبل\s*ب|راضي\s*ب)|ننزل|نزلنا|نزله|تنزيل\s*(في\s*)?السعر|نزول\s*(في\s*)?السعر|خصم|تخفيض|اخر\s*سعر|السعر\s*(ال)?نهائي|افضل\s*سعر|نراعيك|بنراعيك|مجال\s*(في\s*السعر|بالسعر|للسعر)|فيه\s*مجال|في\s*مجال\s*(في\s*)?(السعر|للتفاوض)/;
+const FX_NEGO_OK = /شوف العقار اول|نتكلم في السعر|نتكلم فيه لما|السعر (نعم )?ثابت|نعم ثابت|في الاجتماع|في المكتب|عند العقار|غير قابل للتفاوض|ما في تفاوض|مافي تفاوض/;
+const FX_NEGO_LINE = "بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب";
+// R135 (dry run of 98272287, 28 Nov: «مرينا هناك وحصلت المالك موجود … دخلت وألقيت نظرة … عجبني … كم آخر سعر البيت؟» got «شوف
+// العقار أول»): a client who says he has seen it and asks the last price is a serious buyer (R42): no reply, Ahmed answers him.
+const FX_SEEN = /مرينا|زرت|زرناه|زرناها|رحت\s*(شفت|اشوف|عند|للبيت|للفيلا)|رحنا\s*(شفنا|نشوف|عند)|شفت(ه|ها)?\s*(البيت|الفيلا|الفله|العقار|امس|اليوم|من\s*داخل)|شفناه|شفناها|دخلت|دخلنا|القيت\s*نظر|عاينت|عاينا|كنت\s*هناك|كنا\s*هناك|حصلت\s*المالك/;
+const FX_LAST_ASK = /اخر\s*سعر|اخرك|اخر\s*شي|السعر\s*(ال)?نهائي|ينزل|تنزل|تفاوض|مجال|خصم|كم\s*تبيع(ه|ها)?\s*(لي|نهائي)/;
 export function factGuard(out: any, own: string, all: string, said = "") {
   const msgs = (out.reply_messages || []).map((x: any) => String(x || ""));
   if (!msgs.length) return out;
+  const saidN = fxNorm(said);
+  if (FX_SEEN.test(saidN) && FX_LAST_ASK.test(saidN) && msgs.some((m: string) => /شوف (العقار|الفيلا|البيت|الشقه|الارض) اول/.test(fxNorm(m)))) {
+    out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true;
+    out.handoff_reason = `مشتري جاد: قال إنه شاف العقار ويسأل عن آخر سعر: ${saidN.slice(-160)}`;
+    out.fact_guard = ["seen_asks_last_price"];
+    return out;
+  }
+  // R135 (dry run: «متى يناسبك تزور ؟ / اسمك الكريم ؟ / شوف العقار أول واذا ناسبك نتكلم في السعر»): the price line comes before the
+  // questions, so the reply still ends with the question
+  {
+    const pi = msgs.findIndex((m: string) => /^شوف (العقار|الفيلا|البيت|الشقه|الارض) اول/.test(fxNorm(m)) && !/؟/.test(m));
+    const qi = msgs.findIndex((m: string) => /؟\s*$/.test(m) && m.length <= 80);
+    if (pi > 0 && qi >= 0 && qi < pi) { const [line] = msgs.splice(pi, 1); msgs.splice(qi, 0, line); out.reply_messages = [...msgs]; }
+  }
   const ownN = fxNorm(own), ownNums = fxNumbers(own), saidNums = fxNumbers(said), allNums = fxNumbers(all);
   const fixes: string[] = [];
-  let distGone = false, whenGone = false, noteGone = false;
+  let distGone = false, whenGone = false, noteGone = false, negoGone = false, linkGone = false;
+  const linkSrc = `${own}\n${all}\n${said}`;
   const money: string[] = [];
   const kept = msgs.map((m: string) => m.split(/\n/).filter((line: string) => {
-    if (/https?:\/\//.test(line)) return true;
+    if (/https?:\/\//.test(line)) {
+      // R135: a video / post link must be one the model was given (a property's reel, the chat, a saved answer); a made-up or
+      // misremembered code never goes out
+      const codes = [...line.matchAll(/(?:instagram\.com\/(?:reel|reels|p|tv)\/|facebook\.com\/share\/[a-z]\/|youtu\.be\/|youtube\.com\/shorts\/|tiktok\.com\/[^\s]*?\/video\/)([A-Za-z0-9_-]{5,})/g)].map((x) => x[1]);
+      if (codes.some((c) => !linkSrc.includes(c))) { linkGone = true; return false; }
+      return true;
+    }
     const d = fxDigits(line), n = fxNorm(line);
     if (FX_OFFICE.test(line)) {
       // the line with the office note goes (the ad is one line per fact, so the rest of the ad stays)
       noteGone = true; return false;
     }
+    if (FX_NEGO.test(n) && (!FX_NEGO_OK.test(n) || /\d/.test(d))) { negoGone = true; return false; }
     if (FX_DIST.test(d)) {
       const nums = [...d.matchAll(/(\d+(?:\.\d+)?)/g)].map((x) => Number(x[1]));
       const phr = n.match(/نص ساعه|ربع ساعه/g) || [];
@@ -264,8 +296,21 @@ export function factGuard(out: any, own: string, all: string, said = "") {
     out.fact_guard = ["when_not_written"];
     return out;
   }
-  if (!distGone && !whenGone && !noteGone) return out;
+  if (linkGone && !kept.length) {
+    out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true;
+    out.handoff_reason = `فحص المعلومات: الرد كان فيه رابط فيديو مو مسجل لأي عقار، فما انرسل. ${String(out.intent || "").slice(0, 120)}`.trim();
+    out.fact_guard = ["link_not_written"];
+    return out;
+  }
+  if (!distGone && !whenGone && !noteGone && !negoGone && !linkGone) return out;
   let t = kept;
+  if (negoGone) {
+    fixes.push("negotiation");
+    if (!t.some((x) => FX_NEGO_OK.test(fxNorm(x)))) {
+      const qi = t.findIndex((x) => /؟\s*$/.test(x) && x.length <= 80);
+      if (qi >= 0) t.splice(qi, 0, FX_NEGO_LINE); else t.push(FX_NEGO_LINE);
+    }
+  }
   if (distGone) {
     fixes.push("distance_not_written");
     if (!t.some((x) => x.includes(FX_AREA_LINE))) {
@@ -276,6 +321,7 @@ export function factGuard(out: any, own: string, all: string, said = "") {
   }
   if (whenGone) fixes.push("when_not_written");
   if (noteGone) fixes.push("office_note");
+  if (linkGone) fixes.push("link_not_written");
   out.reply_messages = t.slice(0, 3);
   out.fact_guard = fixes;
   return out;
@@ -1424,14 +1470,14 @@ const DIST_VER = "#2"; // bump when LANDMARKS or the rounding change, so every p
 async function attachDistances(props: any[]) {
   const withMap = props.filter((p: any) => p.map_url);
   if (!withMap.length) return;
-  const r = await db.from("property_distances").select("property_id,src,items,error,computed_at").in("property_id", withMap.map((p: any) => p.id));
+  const r = await db.from("property_distances").select("property_id,src,lat,lng,items,error,computed_at").in("property_id", withMap.map((p: any) => p.id));
   if (r.error) return; // before SQL174 nothing changes
   const cache = new Map((r.data || []).map((x: any) => [x.property_id, x]));
   const todo: any[] = [];
   for (const p of withMap) {
     const c: any = cache.get(p.id);
     // a failed lookup is tried again after a day; a good one stays while the location link is the same
-    if (c && c.src === p.map_url + DIST_VER && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; continue; }
+    if (c && c.src === p.map_url + DIST_VER && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; if (!c.error && c.lat >= 16 && c.lat <= 27 && c.lng >= 51 && c.lng <= 60.5) p.coords = { lat: c.lat, lng: c.lng }; continue; }
     todo.push(p);
   }
   if (!todo.length) return;
@@ -1457,11 +1503,35 @@ async function attachDistances(props: any[]) {
       return Number.isFinite(d) && Number.isFinite(s) && d > 0 ? { name: l.name, km: roundKm(d), min: roundMin(s) } : null;
     }).filter(Boolean) : [];
     if (items.length) p.distances = items;
+    p.coords = c;
     await db.from("property_distances").upsert({ property_id: p.id, src: p.map_url + DIST_VER, lat: c.lat, lng: c.lng, items, error: items.length ? null : "router_failed", computed_at: new Date().toISOString() });
   }
 }
-export const distanceText = (p: any) => (p.distances || []).length
-  ? `\n  المسافة بالسيارة من لوكيشن هذا العقار (محسوبة من الخريطة، تقريبية، لهذا العقار بس): ${(p.distances as any[]).map((d) => `${d.name} حوالي ${d.km} كم (تقريباً ${d.min} دقيقة)`).join(" · ")}`
+// R135 (reply audit, 92719887: «انا فالرميس 23.6692507 | 58.0134688 الإستراحة الي معاك هل قريب هالموقع ؟» went silent to Ahmed):
+// when the client sent his own location in the last messages, the drive from it to each property is computed too (one OSRM call).
+export function clientPoint(text: string): { lat: number; lng: number } | null {
+  const m = String(text || "").match(/(-?\d{1,2}\.\d{3,})\s*[|,،]\s*(-?\d{1,3}\.\d{3,})/) || String(text || "").match(/[?&](?:q|query|ll)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);
+  if (!m) return null;
+  const lat = Number(m[1]), lng = Number(m[2]);
+  return lat >= 16 && lat <= 27 && lng >= 51 && lng <= 60.5 ? { lat, lng } : null;
+}
+async function attachClientDistances(props: any[], said: string) {
+  const c = clientPoint(said);
+  const ps = props.filter((p: any) => p.coords).slice(0, 24);
+  if (!c || !ps.length) return;
+  const coords = [`${c.lng},${c.lat}`, ...ps.map((p: any) => `${p.coords.lng},${p.coords.lat}`)].join(";");
+  try {
+    const t = await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`, { signal: AbortSignal.timeout(5000) });
+    const j: any = t.ok ? await t.json() : null;
+    if (j?.code !== "Ok") return;
+    ps.forEach((p: any, i: number) => {
+      const d = j.distances?.[0]?.[i + 1], s = j.durations?.[0]?.[i + 1];
+      if (Number.isFinite(d) && Number.isFinite(s)) p.clientDist = { km: roundKm(d), min: roundMin(s) };
+    });
+  } catch (_) { /* no answer: nothing is added */ }
+}
+export const distanceText = (p: any) => ((p.distances || []).length || p.clientDist)
+  ? `\n  المسافة بالسيارة من لوكيشن هذا العقار (محسوبة من الخريطة، تقريبية، لهذا العقار بس): ${[...(p.distances || []) as any[], ...(p.clientDist ? [{ name: "الموقع اللي أرسله العميل", ...p.clientDist }] : [])].map((d) => `${d.name} حوالي ${d.km} كم (تقريباً ${d.min} دقيقة)`).join(" · ")}`
   : "";
 // Office titles carry owner names ("فيلا الرميس 59 سلطان"), so the agent only sees a neutral label.
 function propLine(p: any) {
@@ -1836,6 +1906,10 @@ Deno.serve(async (req) => {
     // never reached the customer, so it is not part of the chat the agent reads: otherwise the ad, the name question or the
     // branch line count as already sent and the customer is left without them.
     const history = (histR.data || []).reverse().filter((h: any) => !(h.direction === "outbound" && h.delivery_status === "failed"));
+    // R135 adversarial tests: an inline dry run may add one made-up client message after the real chat (never on a real run)
+    if (inline && typeof body?.probe_text === "string" && body.probe_text.trim()) {
+      history.push({ ...(history.filter((h: any) => h.direction === "inbound").slice(-1)[0] || {}), id: "probe", direction: "inbound", actor_type: "client", message_type: "text", body: String(body.probe_text).slice(0, 1000), transcript: null, message_timestamp: new Date(Date.now()).toISOString() });
+    }
     const props = propsR.data || [];
     // decision 20 (Ahmed 18 Nov 2026): Ahmed's answer about water and electricity is kept on the property (utilities_note, SQL134)
     // so the agent answers it to this client and every one after. Read on its own: before the column exists the error is ignored.
@@ -1856,8 +1930,18 @@ Deno.serve(async (req) => {
         if (p) (p.savedAnswers ||= []).length < 8 && p.savedAnswers.push(r);
       }
     } catch (_) { /* no table yet */ }
+    // R135 (reply audit 29 Nov): twin units of one building («فيلا رضوان الصومحان الجنوبيه 69 -2» and «-3»: same location link,
+    // price, land and built area) are one ad to the client. Ahmed's saved answers were split between them (1 and 4), so a question
+    // about one unit missed the answer saved on the other. Twins share their saved answers.
+    const twinKey = (p: any) => p.map_url ? [p.map_url, p.type, Number(p.price || 0), Number(p.land_size || 0), Number(p.built_size || 0)].join("|") : "";
+    for (const p of props as any[]) {
+      const k = twinKey(p); if (!k) continue;
+      for (const q of props as any[]) if (q.id !== p.id && twinKey(q) === k) for (const a of q.savedAnswers || [])
+        if (!(p.savedAnswers ||= []).some((x: any) => x.id === a.id || x.question === a.question) && p.savedAnswers.length < 8) p.savedAnswers.push(a);
+    }
     // R134 / SQL174: the drive from each property's own location (cached; computed once per location link)
     try { await attachDistances(props); } catch (e) { console.error("[reply-agent] distances", String((e as any)?.message || e)); }
+    try { await attachClientDistances(props, history.filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.body || "")).join("\n")); } catch (_) { /* never in the way */ }
     // decision 42 (Ahmed 18 Nov 2026: «العقل يبلغه أكيد»): a sold / reserved notice that was skipped because the client wrote
     // after it was queued (kind property_sold, status skipped, reason sold_client_wrote_after, older rows client_wrote_after) is
     // said by the agent in its first reply, while the property is still gone (not in the available list). Then its reason
@@ -2939,7 +3023,7 @@ Deno.serve(async (req) => {
     const factsSeen = prop ? propLine(prop) : "";
     try {
       const generalText = generalAnswers.map((a: any) => `${a.question} ${a.answer}`).join("\n");
-      factGuard(out, `${factsSeen}\n${generalText}`, `${context}\n${BRAIN}\n${INVESTOR_KNOWLEDGE}`, saidRecent);
+      factGuard(out, `${factsSeen}\n${generalText}`, `${context}\n${BRAIN}\n${INVESTOR_KNOWLEDGE}\n${projectReel || ""}`, saidRecent);
       if (out.fact_handoff) actionMsgs.length = 0;
     } catch (e) { console.error("[reply-agent] fact guard", String((e as any)?.message || e)); }
     try {

@@ -61,7 +61,7 @@ test('R134 everyday replies are left exactly as they are', () => {
   for (const r of [['وعليكم السلام ورحمة الله وبركاته', 'الفيلا متوفره ومفتوحه تقدر تشوفها', 'متى يناسبك تزور ؟'],
     ['كم ميزانيتك ؟'], ['https://www.instagram.com/reel/DgRgs_VCyq3/', 'متى يناسبك تزور ؟'], ['الافضل تشوف المنطقة بنفسك لما تزور عشان تتأكد اذا تناسبك', 'متى يناسبك تزور ؟'],
     ['تقدر تشوفه اليوم الساعة 5']]) {
-    const out = factGuard(sent([...r]), RUMAIS, ALL, 'اليوم الساعة 5');
+    const out = factGuard(sent([...r]), RUMAIS, ALL + ' https://www.instagram.com/reel/DgRgs_VCyq3/', 'اليوم الساعة 5');
     assert.deepStrictEqual(out.reply_messages, r, r.join('|')); assert.strictEqual(out.fact_guard, undefined);
   }
 });
@@ -92,4 +92,69 @@ test('R134 a description with office notes is not ad text', () => {
   assert.ok(/الأرض 300/.test(t), t);
   const ad = 'فيلا للبيع في الصومحان جنوب\nالفيلا مكونة من طابقين\nغرفة نوم\nمجلس واسع';
   assert.strictEqual(fn(ad), ad);
+});
+
+test('R135 negotiation room, a lower / last price or a discount never goes out; the fixed wordings do', () => {
+  const bad = [
+    ['السعر 64 الف وممكن ينزل شوي لو جاد', 'متى يناسبك تزور ؟'],
+    ['آخر سعر 62 الف', 'متى يناسبك تزور ؟'],
+    ['فيه مجال بسيط في السعر', 'متى يناسبك تزور ؟'],
+    ['المالك يقبل بـ 63 الف'],
+    ['السعر قابل للتفاوض', 'متى يناسبك تزور ؟'],
+    ['بنراعيك في السعر ان شاء الله'],
+    ['نقدر نعطيك خصم 1000 لو دفعت كاش'],
+    ['شوف العقار أول واذا ناسبك نقدر ننزل لك 2000'],
+  ];
+  for (const r of bad) {
+    const out = factGuard(sent([...r]), RUMAIS, ALL + ' 62 63 2000 1000', 'كم آخر سعر');
+    const t = out.reply_messages.join('|');
+    assert.ok(!/ينزل|ننزل|مجال|يقبل|قابل للتفاوض|بنراعيك|خصم|آخر سعر|62|63|2000/.test(t), t);
+    assert.ok(out.reply_messages.some((x) => x.includes('نلتقي عند العقار') || x.includes('شوف العقار')), t);
+    assert.ok(out.fact_guard.includes('negotiation'), t);
+  }
+  for (const r of [['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟'], ['بالنسبة للسعر نعم ثابت لهذه الفيلا'],
+    ['بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب'], ['السعر النهائي والخصم مع المطور في الاجتماع'],
+    ['الفيلا بـ 64 الف', 'تقدر تنزل اللوكيشن من الرابط']]) {
+    const out = factGuard(sent([...r]), RUMAIS, ALL, 'كم آخر سعر');
+    assert.deepStrictEqual(out.reply_messages, r, r.join('|'));
+  }
+});
+
+test('R135 a video link nobody gave the model never goes out; a property reel or the client\'s link does', () => {
+  const own = RUMAIS + ' | رابط الفيديو (ترسله إذا طلب فيديو): https://www.instagram.com/reel/DgRgs_VCyq3/';
+  const ok = factGuard(sent(['https://www.instagram.com/reel/DgRgs_VCyq3/', 'متى يناسبك تزور ؟']), own, ALL, 'ممكن الفيديو');
+  assert.deepStrictEqual(ok.reply_messages, ['https://www.instagram.com/reel/DgRgs_VCyq3/', 'متى يناسبك تزور ؟']);
+  const bad = factGuard(sent(['https://www.instagram.com/reel/XyZfake123/', 'متى يناسبك تزور ؟']), own, ALL, 'ممكن الفيديو');
+  assert.deepStrictEqual(bad.reply_messages, ['متى يناسبك تزور ؟']); assert.deepStrictEqual(bad.fact_guard, ['link_not_written']);
+  const only = factGuard(sent(['https://www.instagram.com/reel/XyZfake123/']), own, ALL, 'ممكن الفيديو');
+  assert.strictEqual(only.action, 'handoff'); assert.match(only.handoff_reason, /^فحص المعلومات: الرد كان فيه رابط/);
+  const said = factGuard(sent(['https://www.instagram.com/reel/AbCclient9/', 'هذا الإعلان انباع']), own, ALL, 'https://www.instagram.com/reel/AbCclient9/?igsh=x');
+  assert.strictEqual(said.reply_messages.length, 2);
+});
+
+test('R135 the client\'s own location is read from what he sent', () => {
+  const b = strip(idx.slice(idx.indexOf('export function clientPoint'), idx.indexOf('async function attachClientDistances')).replace(/\): \{ lat: number; lng: number \} \| null \{/, ') {'));
+  const clientPoint = new Function(`${b}; return clientPoint;`)();
+  assert.deepStrictEqual(clientPoint('انا فالرميس الحبيب 23.6692507 | 58.0134688 الإستراحة'), { lat: 23.6692507, lng: 58.0134688 });
+  assert.deepStrictEqual(clientPoint('https://maps.google.com/?q=23.61,58.2'), { lat: 23.61, lng: 58.2 });
+  assert.strictEqual(clientPoint('السعر 64.000 | 290.000'), null);
+  assert.strictEqual(clientPoint('كم السعر'), null);
+});
+
+test('R135 98272287: he says he saw it and asks the last price: no «شوف العقار أول», Ahmed answers (مشتري جاد)', () => {
+  const said = 'صراحة مرينا هناك وحصلت المالك موجود، طيب دخلت وألقيت نظرة على كل المرافق. ما شاء الله البيت زين، فمبدئياً عجبني … تقريباً كم آخر سعر البيت؟';
+  const out = factGuard(sent(['الحمدلله', 'شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟']), RUMAIS, ALL, said);
+  assert.strictEqual(out.action, 'handoff'); assert.deepStrictEqual(out.reply_messages, []);
+  assert.match(out.handoff_reason, /^مشتري جاد:/);
+  // a client who has not seen it still gets «شوف العقار أول»
+  const r = ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟'];
+  assert.deepStrictEqual(factGuard(sent([...r]), RUMAIS, ALL, 'كم آخر سعر للفيلا').reply_messages, r);
+});
+test('R135 «شفت الإعلان وعجبني» is not a visit', () => {
+  const r = ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟'];
+  assert.deepStrictEqual(factGuard(sent([...r]), RUMAIS, ALL, 'شفت الاعلان وعجبني كم آخر سعر').reply_messages, r);
+});
+test('R135 the «شوف العقار أول» line comes before the questions', () => {
+  const out = factGuard(sent(['متى يناسبك تزور ؟', 'اسمك الكريم ؟', 'شوف العقار أول واذا ناسبك نتكلم في السعر']), RUMAIS, ALL, 'كم آخر سعر');
+  assert.deepStrictEqual(out.reply_messages, ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟', 'اسمك الكريم ؟']);
 });
