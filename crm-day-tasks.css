@@ -54,3 +54,10 @@
 .dt-tile b{display:block;font-size:16px;line-height:1.5}.dt-tile small{display:block;color:#ccfbf1;margin-top:2px}
 .dt-tile-i{font-size:28px}.dt-tile-go{margin-inline-start:auto;font-size:20px}
 @media (max-width:600px){.dt-hero-n{font-size:24px}.dt-head{padding:12px}.dt-body{padding:0 12px 12px}}
+/* 29 Nov: owner tabs (his tasks vs each staff member's) and Maram's start/close times */
+.dt-tabs{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.dt-tab{flex:1 1 140px;text-align:start;background:var(--card,#fff);border:2px solid var(--border,#e5e7eb);border-radius:12px;padding:10px 12px;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.dt-tab small{display:block;font-weight:400;font-size:12.5px;color:var(--muted,#6b7280);margin-top:2px}
+.dt-tab.on{border-color:#0f766e;background:#f0fdfa;color:#0f766e}
+.dt-tabnote{font-size:13px;color:var(--muted,#6b7280);margin:6px 0 10px;line-height:1.7}
+.dt-time{display:block;font-size:12.5px;color:#1d4ed8;margin-top:3px}

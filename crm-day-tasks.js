@@ -16,8 +16,8 @@
   const allowed=()=>['owner','manager','agent'].includes(role());
   const isBoss=()=>['owner','manager'].includes(role());
   const muscatToday=()=>new Date(Date.now()+4*3600000).toISOString().slice(0,10);
-  let day=null,data=null,loading=false,openId=null;const picked=new Map(),notes=new Map();
-  const ERR={not_your_task:'هذي المهمة مب لك',result_required:'اختاري وش صار أول',day_task_not_found:'المهمة ما عادت موجودة',not_authorized:'ما عندك صلاحية'};
+  let day=null,data=null,loading=false,openId=null,tab=null;try{tab=localStorage.getItem('crmDayTasksTab');}catch(_){}const picked=new Map(),notes=new Map();
+  const ERR={not_your_task:'هذي المهمة مب لك',result_required:'لازم تختار وش صار أول',day_task_not_found:'المهمة ما عادت موجودة',not_authorized:'ما عندك صلاحية'};
   const errText=e=>{const raw=String(e&&(e.message||e.error)||e||'');for(const k of Object.keys(ERR))if(raw.includes(k))return ERR[k];return 'ما انحفظ: '+raw;};
 
   const digits=p=>{let d=String(p||'').replace(/\D/g,'');if(d.length===8)d='968'+d;return d;};
@@ -69,6 +69,22 @@
   }
 
   const RES_HOT=(it,k)=>(it.results||[]).some(r=>r.key===k&&r.hot);
+  // 29 Nov (Ahmed: «لازم تفرق بيني وبينها»): the owner's own tasks speak to him (اتصل، قول)، Maram's to her (اتصلي، قولي)
+  const mine=it=>!!data&&it.assignee===data.me;
+  const G=(it,m,f)=>mine(it)&&isBoss()?m:f;
+  const mins=(a,b)=>Math.max(1,Math.round((new Date(b)-new Date(a))/60000));
+  const dur=m=>m<60?(m+(m>=3&&m<=10?' دقايق':' دقيقة')):(Math.floor(m/60)+' ساعة'+(m%60?' و'+(m%60)+' دقيقة':''));
+  // SQL175: when she opened it, when she closed it, about how long it took
+  function timeLine(it){
+    const st=it.started_at,dn=it.status==='done'?it.done_at:null,today=!!data&&data.date===data.today;
+    // closed by someone else (the owner): say who, and no duration (it is not her work time)
+    const other=dn&&it.done_by_name&&it.assignee_name&&it.done_by_name!==it.assignee_name;
+    if(other)return (st?'▶️ بدأت '+fmtTime(st)+' · ':'')+'✅ سكّرها '+it.done_by_name+' '+fmtTime(dn);
+    if(st&&dn)return '▶️ بدأت '+fmtTime(st)+' · ✅ سكّرت '+fmtTime(dn)+' · ⏱️ '+dur(mins(st,dn))+' تقريباً';
+    if(st)return '▶️ بدأت '+fmtTime(st)+' · '+(today?'لين الحين ما سكّرتها ('+dur(mins(st,new Date()))+')':'ما سكّرتها');
+    if(dn)return '✅ سكّرت '+fmtTime(dn)+' (ما انعرف متى بدأت)';
+    return '';
+  }
   function card(it,n,boss){
     const done=it.status==='done',open=openId===it.id;
     const badge=it.priority==='close'?'<span class="dt-badge dt-close">🔥 أهم شي اليوم</span>':it.priority==='hot'?'<span class="dt-badge dt-hot">⚡ مستعجل</span>':'';
@@ -78,6 +94,7 @@
       +'<span class="dt-title">'+esc(it.title)+'</span>'
       +(done?'<span class="dt-res'+(RES_HOT(it,it.result_key)?' dt-res-hot':'')+'">'+esc(it.result_label||'خلصت')+' · '+esc(fmtTime(it.done_at))+(it.result_note?' · '+esc(it.result_note):'')+'</span>'
             :(it.time_hint?'<span class="dt-when">🕐 '+esc(it.time_hint)+'</span>':''))
+      +(boss&&!mine(it)&&timeLine(it)?'<span class="dt-time">'+esc(timeLine(it))+'</span>':'')
       +'</span><span class="dt-arrow">'+(open?'▲':'▼')+'</span></button>';
     if(open)h+=detail(it,boss);
     return h+'</article>';
@@ -88,32 +105,32 @@
     let h='<div class="dt-body">';
     h+='<div class="dt-who"><div><div class="dt-lab">👤 مين</div><b>'+esc(it.person_name)+'</b>'+(it.phone?' · <span dir="ltr">'+esc(showPhone(it.phone))+'</span>':'')
       +(it.property_label?'<div class="dt-prop">🏠 '+esc(it.property_label)+'</div>':'')+'</div>'
-      +'<div class="dt-acts">'+(tel?'<a class="btn-primary dt-btn" href="'+esc(tel)+'">📞 اتصلي</a>':'')
-      +(wa?'<a class="btn-secondary dt-btn" href="'+esc(wa)+'" target="_blank" rel="noopener">💬 واتساب</a>':'')+'</div></div>';
+      +'<div class="dt-acts">'+(tel?'<a class="btn-primary dt-btn" data-start="'+esc(it.id)+'" href="'+esc(tel)+'">📞 '+G(it,'اتصل','اتصلي')+'</a>':'')
+      +(wa?'<a class="btn-secondary dt-btn" data-start="'+esc(it.id)+'" href="'+esc(wa)+'" target="_blank" rel="noopener">💬 واتساب</a>':'')+'</div></div>';
     if(role()==='owner'&&it.owner_note)h+=block('🔒','لك بس (الموظفة ما تشوفه)',it.owner_note,'dt-owner');
     h+=block('📌','موضوعه بالضبط',it.topic);
     h+=block('🕐','آخر شي صار معه',it.last_happened);
-    h+=block('🎯','هدفك من التواصل',it.goal,'dt-goal');
-    if(it.say_text)h+='<div class="dt-sec dt-say"><div class="dt-lab">🗣️ قولي له بالحرف</div><div class="dt-txt" dir="auto">'+esc(it.say_text)+'</div>'
+    h+=block('🎯',(!isBoss()||mine(it))?'هدفك من التواصل':'هدفها من التواصل',it.goal,'dt-goal');
+    if(it.say_text)h+='<div class="dt-sec dt-say"><div class="dt-lab">🗣️ '+G(it,'كلام مقترح تبدأ فيه','قولي له بالحرف')+'</div><div class="dt-txt" dir="auto">'+esc(it.say_text)+'</div>'
       +'<button type="button" class="dt-copy" data-dt="copy" data-k="say" data-id="'+esc(it.id)+'">📋 نسخ</button></div>';
     const ift=Array.isArray(it.if_then)?it.if_then:[];
-    if(ift.length)h+='<div class="dt-sec"><div class="dt-lab">❓ لو قال كذا… قولي كذا</div>'+ift.map(x=>'<div class="dt-if"><b>'+esc(x.if)+'</b><span>'+esc(x.then)+'</span></div>').join('')+'</div>';
-    if(it.wa_text)h+='<div class="dt-sec dt-wa"><div class="dt-lab">💬 لو ما رد على الاتصال: أرسلي له هالرسالة</div><div class="dt-txt" dir="auto">'+esc(it.wa_text)+'</div>'
-      +'<div class="dt-acts">'+(wa?'<a class="btn-secondary dt-btn" href="'+esc(wa)+'" target="_blank" rel="noopener">💬 افتحي الواتساب بالرسالة</a>':'')
+    if(ift.length)h+='<div class="dt-sec"><div class="dt-lab">❓ لو قال كذا… '+G(it,'سوّ كذا','قولي كذا')+'</div>'+ift.map(x=>'<div class="dt-if"><b>'+esc(x.if)+'</b><span>'+esc(x.then)+'</span></div>').join('')+'</div>';
+    if(it.wa_text)h+='<div class="dt-sec dt-wa"><div class="dt-lab">💬 لو ما رد على الاتصال: '+G(it,'أرسل له','أرسلي له')+' هالرسالة</div><div class="dt-txt" dir="auto">'+esc(it.wa_text)+'</div>'
+      +'<div class="dt-acts">'+(wa?'<a class="btn-secondary dt-btn" data-start="'+esc(it.id)+'" href="'+esc(wa)+'" target="_blank" rel="noopener">💬 '+G(it,'افتح','افتحي')+' الواتساب بالرسالة</a>':'')
       +'<button type="button" class="dt-copy" data-dt="copy" data-k="wa" data-id="'+esc(it.id)+'">📋 نسخ</button></div></div>';
     const canClose=boss||it.assignee===(data&&data.me);
     if(it.status==='done'){
       h+='<div class="dt-sec dt-fin"><div class="dt-lab">✅ خلصت</div><div class="dt-txt">'+esc(it.result_label||'')+(it.result_note?'<br>📝 '+esc(it.result_note):'')
         +'<br><small>'+esc(fmtTime(it.done_at))+(it.done_by_name?' · '+esc(it.done_by_name):'')+'</small></div>'
-        +(canClose?'<button type="button" class="dt-link" data-dt="undo" data-id="'+esc(it.id)+'">ضغطت بالغلط؟ رجّعيها «باقي»</button>':'')+'</div>';
+        +(canClose?'<button type="button" class="dt-link" data-dt="undo" data-id="'+esc(it.id)+'">'+G(it,'ضغطت بالغلط؟ رجّعها «باقي»','ضغطت بالغلط؟ رجّعيها «باقي»')+'</button>':'')+'</div>';
     }else if(canClose){
       const sel=picked.get(it.id)||'';
-      h+='<div class="dt-sec dt-close-box"><div class="dt-lab">✅ وش صار؟ اختاري وحدة</div><div class="dt-results">'
+      h+='<div class="dt-sec dt-close-box"><div class="dt-lab">✅ وش صار؟ '+G(it,'اختار','اختاري')+' وحدة</div><div class="dt-results">'
         +(it.results||[]).map(r=>'<button type="button" class="dt-r'+(sel===r.key?' on':'')+'" data-dt="pick" data-id="'+esc(it.id)+'" data-k="'+esc(r.key)+'">'+esc(r.label)+'</button>').join('')+'</div>'
         +'<label class="dt-lab" for="dtN-'+esc(it.id)+'">📝 ملاحظة (مثلاً الساعة، أو وش قال بالضبط)</label>'
         +'<textarea id="dtN-'+esc(it.id)+'" class="fta dt-note" rows="2" dir="auto" data-id="'+esc(it.id)+'">'+esc(notes.get(it.id)||'')+'</textarea>'
         +'<button type="button" class="btn-primary dt-done-btn" data-dt="done" data-id="'+esc(it.id)+'"'+(sel?'':' disabled')+'>✅ خلصت</button>'
-        +(sel&&RES_HOT(it,sel)?'<small class="dt-hint">🔥 أحمد بيوصله واتساب على طول</small>':'')+'</div>';
+        +(sel&&RES_HOT(it,sel)&&!mine(it)?'<small class="dt-hint">🔥 أحمد بيوصله واتساب على طول</small>':'')+'</div>';
     }
     return h+'</div>';
   }
@@ -141,14 +158,19 @@
       body.innerHTML=h;return;
     }
     if(boss){
-      // staff first, then the owner's own decisions
-      const others=people.filter(p=>p.id!==me),mine=people.filter(p=>p.id===me);
-      h+='<div class="dt-progs">'+others.concat(mine).map(p=>bar(p.id===me?Object.assign({},p,{name:'أنت'}):p)).join('')+'</div>';
-      for(const p of others.concat(mine)){
-        const list=items.filter(i=>i.assignee===p.id);
-        h+='<h3 class="dt-h">'+(p.id===me?'🧑‍💼 قراراتك أنت':'👩‍💼 مهام '+esc(p.name))+' <small>('+list.filter(i=>i.status==='done').length+' من '+list.length+')</small></h3>';
-        h+=list.map((it,i)=>card(it,i+1,true)).join('');
-      }
+      // 29 Nov (Ahmed): two clear tabs, his own tasks and each staff member's, never mixed on one list
+      const others=people.filter(p=>p.id!==me),myP=people.find(p=>p.id===me)||{done:0,total:0};
+      const tabs=[{k:'me',label:'🧑‍💼 مهامي أنا',p:myP}].concat(others.map(p=>({k:p.id,label:'👤 مهام '+p.name,p})));
+      if(!tabs.some(t=>t.k===tab))tab=myP.total?'me':(tabs[1]||tabs[0]).k;
+      h+='<div class="dt-tabs" role="tablist">'+tabs.map(t=>'<button type="button" role="tab" class="dt-tab'+(t.k===tab?' on':'')+'" aria-selected="'+(t.k===tab)+'" data-dt="tab" data-k="'+esc(t.k)+'">'
+        +esc(t.label)+'<small>خلصت '+t.p.done+' من '+t.p.total+(t.p.hot?' · 🔥 '+t.p.hot:'')+'</small></button>').join('')+'</div>';
+      const who=tab==='me'?me:tab,list=items.filter(i=>i.assignee===who);
+      const tp=(tabs.find(t=>t.k===tab)||{}).p||{done:0,total:0};
+      h+=tab==='me'?'<p class="dt-tabnote">هذي مهامك أنت: مشترين ينتظرون منك السعر، وقرارات ما يقدر الموظف ياخذها.</p>'
+        :bar(tp)+'<p class="dt-tabnote">هذي مهام '+esc(tp.name||'')+'. تحت كل وحدة: متى بدأت (أول ما اتصلت أو فتحت الواتساب أو اختارت نتيجة)، ومتى سكّرت، وكم أخذت تقريباً، ووش النتيجة.</p>';
+      const todo=list.filter(i=>i.status!=='done'),fin=list.filter(i=>i.status==='done');
+      h+=todo.map((it,i)=>card(it,i+1,true)).join('')||'<div class="dt-empty">'+(list.length?'كلها خلصت ✅':'ما في مهام هنا اليوم.')+'</div>';
+      if(fin.length)h+='<h3 class="dt-h">✅ اللي خلص ('+fin.length+')</h3>'+fin.map(it=>card(it,0,true)).join('');
     }else{
       const p=people[0]||{done:0,total:items.length};
       const left=p.total-p.done;
@@ -173,7 +195,7 @@
     finally{loading=false;}
   }
   async function done(id){
-    const k=picked.get(id);if(!k){toast('اختاري وش صار أول','error');return;}
+    const k=picked.get(id);if(!k){toast(isBoss()?'اختار وش صار أول':'اختاري وش صار أول','error');return;}
     const btn=document.querySelector('.dt-done-btn[data-id="'+id+'"]');if(btn){btn.disabled=true;btn.textContent='جاري الحفظ…';}
     try{
       const r=await supa.rpc('crm_day_task_done',{p_id:id,p_result:k,p_note:notes.get(id)||null});if(r.error)throw r.error;
@@ -181,13 +203,19 @@
       toast(r.data&&r.data.hot?'انحفظت 🔥 وأحمد وصله خبر':'انحفظت ✅','success');await load(true);
     }catch(e){toast(errText(e),'error');if(btn){btn.disabled=false;btn.textContent='✅ خلصت';}}
   }
+  // SQL175: the clock starts at her first real action on her own task (call, WhatsApp, copy, picking a result), not when she reads it
+  async function start(id){
+    if(isBoss())return;const it=(data&&data.items||[]).find(i=>i.id===id);if(!it||!mine(it)||it.status==='done'||it.started_at||data.date!==data.today)return;
+    it.started_at=new Date().toISOString();
+    try{const r=await supa.rpc('crm_day_task_start',{p_id:id});if(!r.error&&r.data&&r.data.started_at)it.started_at=r.data.started_at;}catch(_){}
+  }
   async function undo(id){
     try{const r=await supa.rpc('crm_day_task_undo',{p_id:id});if(r.error)throw r.error;toast('رجعت «باقي»');await load(true);}
     catch(e){toast(errText(e),'error');}
   }
   async function copy(id,k){
     const it=(data&&data.items||[]).find(i=>i.id===id);const text=it&&(k==='wa'?it.wa_text:it.say_text);if(!text)return;
-    try{await navigator.clipboard.writeText(text);toast('انتسخ ✅');}catch(_){toast('ما قدرت أنسخ، انسخيه بيدك','error');}
+    try{await navigator.clipboard.writeText(text);toast('انتسخ ✅');}catch(_){toast(isBoss()?'ما قدرت أنسخ، انسخه بيدك':'ما قدرت أنسخ، انسخيه بيدك','error');}
   }
 
   // big tile on top of the home page (owner and staff)
@@ -203,21 +231,25 @@
     if(!d){try{const r=await supa.rpc('crm_day_tasks',{p_date:muscatToday()});if(r.error)throw r.error;d=r.data;}catch(_){tile.hidden=true;return;}}
     const boss=isBoss(),people=(d.people||[]);
     const staff=boss?people.filter(p=>p.id!==d.me):people;
-    if(!staff.length){tile.hidden=!boss;tile.innerHTML='<span class="dt-tile-i">📋</span><span><b>مهام اليوم</b><small>ما انكتبت قائمة لليوم لين الحين</small></span>';return;}
+    const myP0=boss?people.find(p=>p.id===d.me):null;
+    if(!staff.length&&!myP0){tile.hidden=!boss;tile.innerHTML='<span class="dt-tile-i">📋</span><span><b>مهام اليوم</b><small>ما انكتبت قائمة لليوم لين الحين</small></span>';return;}
     tile.hidden=false;
-    tile.innerHTML='<span class="dt-tile-i">📋</span><span><b>'+(boss?staff.map(p=>'مهام '+esc(p.name)+': خلصت '+p.done+' من '+p.total).join(' · '):'مهامك اليوم: خلصتي '+staff[0].done+' من '+staff[0].total)+'</b>'
+    const myP=boss?people.find(p=>p.id===d.me):null;
+    tile.innerHTML='<span class="dt-tile-i">📋</span><span><b>'+(boss?(myP?'مهامك: '+myP.done+' من '+myP.total+' · ':'')+staff.map(p=>'مهام '+esc(p.name)+': '+p.done+' من '+p.total).join(' · '):'مهامك اليوم: خلصتي '+staff[0].done+' من '+staff[0].total)+'</b>'
       +'<small>'+(boss?(staff.reduce((n,p)=>n+p.hot,0)?'🔥 '+staff.reduce((n,p)=>n+p.hot,0)+' نتيجة حارة · ':'')+'اضغط تشوف كل وحدة وش صار فيها':'اضغطي هنا وابدي من فوق 👆')+'</small></span><span class="dt-tile-go">←</span>';
   }
 
   if(typeof document!=='undefined'&&document.addEventListener){
     document.addEventListener('click',e=>{
+      const s0=e.target.closest('a[data-start]');if(s0&&s0.closest('#page-mytasks'))start(s0.dataset.start);
       const b=e.target.closest('[data-dt]');if(!b||!b.closest('#page-mytasks'))return;
       const a=b.dataset.dt,id=b.dataset.id;
+      if(a==='tab'){tab=b.dataset.k;openId=null;try{localStorage.setItem('crmDayTasksTab',tab);}catch(_){}render();return;}
       if(a==='toggle'){openId=openId===id?null:id;render();const el=document.querySelector('.dt-card[data-id="'+id+'"]');if(el&&openId)el.scrollIntoView({block:'start',behavior:'smooth'});}
-      else if(a==='pick'){picked.set(id,b.dataset.k);render();}
+      else if(a==='pick'){start(id);picked.set(id,b.dataset.k);render();}
       else if(a==='done')done(id);
       else if(a==='undo')undo(id);
-      else if(a==='copy')copy(id,b.dataset.k);
+      else if(a==='copy'){start(id);copy(id,b.dataset.k);}
       else if(a==='prev'||a==='next'){day=shiftDay(day||muscatToday(),a==='prev'?-1:1);openId=null;data=null;load();}
       else if(a==='today'){day=muscatToday();openId=null;data=null;load();}
     });
