@@ -127,7 +127,7 @@
 
   // ---- Phase 2: sidebar groups ----------------------------------------------
   const NAV_GROUPS=[
-    ['اليوم',['dash','replies','daily','whatsapp','calendar','viewings']],
+    ['اليوم',['mytasks','dash','replies','daily','whatsapp','calendar','viewings']],
     ['العملاء والعقارات',['clients','properties','owners','instagram']],
     ['المبيعات',['deals','deposits']],
     ['التقارير',['office','reports','expenses','activityLog']],

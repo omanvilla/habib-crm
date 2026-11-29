@@ -13,6 +13,15 @@
 
 ---
 
+## 29 Nov 2026 — SQL173: «مهامي اليوم» (Maram's daily list, Ahmed sees progress)
+- Ahmed: Maram opens the CRM and sees today's people to contact; each one opens to who/number, exact topic, what happened last, the goal, the words to say, «if he says…», a ready WhatsApp text, result buttons + «خلصت». Realistic count (8–15), closing a deal today first. Ahmed sees the same list, what is done and the results.
+- **SQL173 (live):** `public.crm_day_tasks` (no grant to authenticated; RLS on). `crm_day_tasks(p_date)`: agent → own rows, no `owner_note`; owner/manager → all rows + `owner_note` + progress per person. `crm_day_task_done(id,result,note)`: assignee or boss; calls count as calls (activities channel call, `after_data.day_task_id`, once per task); a result with `"hot":true` → notification + WhatsApp to Ahmed via `whatsapp-owner-hot-alert notify_owner` (event_key `day_task:<id>:<result>`). `crm_day_task_undo(id)`. Rollback keeps the table.
+- **Screen:** `crm-day-tasks.js/.css?v=20261129-dt1`, page `mytasks` first in «اليوم»; big tile on top of home (owner: «مهام مرام: خلصت x من y»); staff land on it once a day; the phone bar «المهام» now opens it (old tasks page still in the side menu).
+- **29 Nov list (seeded by hand, source `claude_seed_20261129`):** Maram 14 — Nasser (door hours of the small villa), Hamza 98272287 (visited, liked, asks final price → book a meeting with Ahmed, no price by phone), Ammar 96956265 (bank 68k, book visit), 99413833 (found villa locked, apologise + rebook), 💕 91402014 (visit today), 5 visit results from 27–28 Nov, 4 Wednesday bookings (Nasser villas). Ahmed 2 — Naif 98000159, Diwaniya 95598228.
+- **Daily filling:** cloud task «مهام مرام اليوم (يومي)» (see memory `day-tasks`) writes 8–15 rows each morning Sat–Thu.
+- **Checks:** RLS in a rolled-back block with the test accounts: owner 17 items with owner_note, table denied; staff 1 own item, owner_note 0, table denied, closing another's task → not_your_task, closing own → ok. Node tests 1127 pass. Preview owner + barka (phone size): tile, list, open card, pick result, «خلصت»; owner note shown only to the owner.
+- **Not changed (waits for Ahmed):** Maram's 5 stale old tasks (18–27 Nov) are still open in `tasks`; closing them needs his OK.
+
 ## تنبيه العقار الجديد لكل المشترين (27 نوفمبر 2026) — SQL166
 
 - **طلب أحمد (27 نوفمبر 15:57Z):** عقار جديد يطابق أي مشتري نشط ← رسالة على طول؛ ما رد يوم كامل ← رسالة ثانية بالتفاصيل «حال شخص عادي»؛ بعدها خلاص. قال «حصلت/ما أبحث» ← نبارك له ونطلعه من المشترين.

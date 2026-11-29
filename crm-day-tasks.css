@@ -1,0 +1,56 @@
+/* «مهامي اليوم» (crm-day-tasks.js, 29 Nov 2026) */
+#page-mytasks #dtBody{max-width:760px}
+.dt-days{display:flex;gap:6px;flex-wrap:wrap}.dt-days .btn-secondary{padding:6px 10px;font-size:13px}
+.dt-empty{padding:18px;background:var(--card,#fff);border:1px dashed var(--border,#d1d5db);border-radius:14px;text-align:center;color:var(--muted,#6b7280);line-height:1.8}
+.dt-err{color:#b91c1c}
+.dt-hero{display:flex;gap:14px;align-items:center;background:#0f766e;color:#fff;border-radius:16px;padding:14px 16px}
+.dt-hero-n{font-size:30px;font-weight:800;white-space:nowrap}.dt-hero b{font-size:17px;display:block}.dt-hero small{color:#ccfbf1;display:block;margin-top:2px}
+.dt-bar{height:8px;background:#e5e7eb;border-radius:9px;overflow:hidden;margin-top:6px}.dt-bar i{display:block;height:100%;background:#22c55e;transition:width .3s}
+.dt-bar-big{height:10px;margin:8px 0 10px}
+.dt-help{background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:8px 12px;margin:8px 0 12px;font-size:14px;line-height:1.9}
+.dt-help summary{cursor:pointer;font-weight:700}.dt-help ol{margin:6px 0 0;padding-inline-start:20px}
+.dt-h{font-size:16px;margin:18px 0 8px}.dt-h small{color:var(--muted,#6b7280);font-weight:400}
+.dt-card{background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.dt-card.dt-open{border-color:#0f766e;box-shadow:0 2px 10px rgba(15,118,110,.12)}
+.dt-card.dt-done{background:#f0fdf4;border-color:#bbf7d0}
+.dt-head{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;background:none;border:0;padding:12px 14px;cursor:pointer;font:inherit;color:inherit}
+.dt-num{flex:0 0 30px;height:30px;border-radius:50%;background:#0f766e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.dt-done .dt-num{background:#16a34a}
+.dt-main{flex:1;min-width:0;display:block}.dt-main b{font-size:16px}
+.dt-title{display:block;font-size:14px;margin-top:2px;line-height:1.6}
+.dt-when{display:block;font-size:12.5px;color:var(--muted,#6b7280);margin-top:3px}
+.dt-res{display:block;font-size:13px;color:#166534;margin-top:3px;line-height:1.6}.dt-res-hot{color:#b45309;font-weight:700}
+.dt-arrow{color:var(--muted,#9ca3af);font-size:12px;padding-top:6px}
+.dt-badge{display:inline-block;font-size:11.5px;border-radius:99px;padding:2px 8px;margin-inline-start:6px;vertical-align:2px}
+.dt-close{background:#fee2e2;color:#991b1b}.dt-hot{background:#fef3c7;color:#92400e}
+.dt-body{padding:0 14px 14px}
+.dt-who{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#f8fafc;border-radius:12px;padding:10px 12px}
+.dt-prop{font-size:13px;color:var(--muted,#6b7280);margin-top:3px}
+.dt-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.dt-btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 14px;font-size:15px}
+.dt-sec{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--border,#eef0f3)}
+.dt-lab{font-size:12.5px;font-weight:700;color:var(--muted,#6b7280);margin-bottom:4px;display:block}
+.dt-txt{font-size:15px;line-height:1.85;white-space:pre-wrap}
+.dt-goal{background:#eff6ff;border-color:#bfdbfe}
+.dt-say{background:#ecfdf5;border-color:#a7f3d0}.dt-say .dt-txt{font-size:16px}
+.dt-wa{background:#f0fdf4;border-color:#dcfce7}
+.dt-owner{background:#fffbeb;border-color:#fde68a}
+.dt-if{display:block;padding:7px 0;border-top:1px dashed var(--border,#e5e7eb);font-size:14px;line-height:1.75}.dt-if:first-of-type{border-top:0}
+.dt-if b{display:block}.dt-if span{display:block;color:#065f46}
+.dt-copy,.dt-link{background:none;border:0;color:#0f766e;font:inherit;font-size:13px;cursor:pointer;padding:6px 0;text-decoration:underline}
+.dt-close-box{background:#fff;border:2px solid #0f766e}
+.dt-results{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.dt-r{text-align:start;background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;padding:10px 12px;font:inherit;font-size:14.5px;cursor:pointer;min-height:44px}
+.dt-r.on{background:#ccfbf1;border-color:#0f766e;font-weight:700}
+.dt-note{width:100%;box-sizing:border-box;margin-bottom:8px}
+.dt-done-btn{width:100%;min-height:46px;font-size:16px}.dt-done-btn[disabled]{opacity:.5}
+.dt-hint{display:block;margin-top:6px;color:#b45309}
+.dt-fin{background:#f0fdf4;border-color:#bbf7d0}
+.dt-progs{display:grid;gap:8px;margin-bottom:6px}
+.dt-prog{background:var(--card,#fff);border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:10px 12px}
+.dt-prog-top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}.dt-prog-top span{color:var(--muted,#6b7280)}
+.dt-foot{font-size:12px;color:var(--muted,#6b7280);line-height:1.7;margin-top:12px}
+.dt-tile{display:flex;align-items:center;gap:12px;width:100%;text-align:start;background:#0f766e;color:#fff;border:0;border-radius:16px;padding:14px 16px;margin:0 0 12px;font:inherit;cursor:pointer}
+.dt-tile b{display:block;font-size:16px;line-height:1.5}.dt-tile small{display:block;color:#ccfbf1;margin-top:2px}
+.dt-tile-i{font-size:28px}.dt-tile-go{margin-inline-start:auto;font-size:20px}
+@media (max-width:600px){.dt-hero-n{font-size:24px}.dt-head{padding:12px}.dt-body{padding:0 12px 12px}}
