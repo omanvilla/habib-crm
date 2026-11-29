@@ -1850,6 +1850,10 @@ Deno.serve(async (req) => {
     // never reached the customer, so it is not part of the chat the agent reads: otherwise the ad, the name question or the
     // branch line count as already sent and the customer is left without them.
     const history = (histR.data || []).reverse().filter((h: any) => !(h.direction === "outbound" && h.delivery_status === "failed"));
+    // R135 adversarial tests: an inline dry run may add one made-up client message after the real chat (never on a real run)
+    if (inline && typeof body?.probe_text === "string" && body.probe_text.trim()) {
+      history.push({ ...(history.filter((h: any) => h.direction === "inbound").slice(-1)[0] || {}), id: "probe", direction: "inbound", actor_type: "client", message_type: "text", body: String(body.probe_text).slice(0, 1000), transcript: null, message_timestamp: new Date(Date.now()).toISOString() });
+    }
     const props = propsR.data || [];
     // decision 20 (Ahmed 18 Nov 2026): Ahmed's answer about water and electricity is kept on the property (utilities_note, SQL134)
     // so the agent answers it to this client and every one after. Read on its own: before the column exists the error is ignored.
