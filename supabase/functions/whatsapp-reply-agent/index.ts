@@ -327,18 +327,36 @@ export function factGuard(out: any, own: string, all: string, said = "") {
   return out;
 }
 // R136 (Ahmed 29 Nov 2026: «اللي يزور … بعد الزياره العقل المفروض يسالهم ويتابع معاهم … حتى بخصوص الجادين … ما لازم مرام
-// تتدخل هنا»): a buyer who visited and asks the last price is no longer left with no reply while Ahmed is alerted. The agent
-// answers that the price is talked about face to face and invites him to meet (office or at the property); his yes or his time
-// books the meeting (R45 / meetingYes) and that alert reaches Ahmed with the time. Only once per chat in 7 days: asked again
-// after the invitation, or a deposit / booking question (R79 / R81), or a fixed price (R42) stays as before.
-export const R136_PRICE = "بالنسبة للسعر نتكلم فيه لما نلتقي في المكتب او عند العقار";
+// تتدخل هنا»): a buyer who visited and asks the last price is no longer left with no reply while Ahmed is alerted.
+// R137 (Ahmed 29 Nov, same day: «ما نريد نذكر لهم … نتكلم مع المالك … نسأله بداية إذا ناسبت الفيلا، بعدين … يجي المكتب … حتى ما
+// نذكر له إذا يناسبك عند الفيلا»): two steps, office only, the owner is never named.
+//   1. he asks the price and has not said it suits him: «الفيلا ناسبتك ؟» (R136_FIT), nothing about the price.
+//   2. he said it suits him (now or in answer to step 1): «بالنسبة للسعر نتكلم فيه في المكتب» + «نرتب لك اجتماع في المكتب، متى
+//      يناسبك ؟»; his yes or his time books the meeting (R45 / meetingYes) and that alert reaches Ahmed.
+// Once per chat in 7 days: asked again after the invitation, or a deposit / booking question (R79 / R81), or a fixed price
+// (R42) stays as before. «لا / ما ناسبتني» to step 1 is left to the model (it asks what did not suit him).
+export const R136_PRICE = "بالنسبة للسعر نتكلم فيه في المكتب";
 // the invitation names the office only: a meeting «عند العقار» is read as a visit by R121 and meetingYes books «office"
 export const R136_INVITE = "نرتب لك اجتماع في المكتب، متى يناسبك ؟";
+export function r136Fit(type: any) {
+  const t = String(type || "");
+  if (/villa|townhouse/.test(t)) return "الفيلا ناسبتك ؟";
+  if (t === "apartment") return "الشقة ناسبتك ؟";
+  if (t === "house") return "البيت ناسبك ؟";
+  return "العقار ناسبك ؟";
+}
+const R136_FIT_RE = /^(الفيلا|الشقة) ناسبتك ؟$|^(البيت|العقار) ناسبك ؟$/;
 // He already said when or where (dry run 98272287 29 Nov: «افضل عند الڤيلا فترة العصر … من 4 ونص لحد 5»): no second invitation, the
 // silent handoff stays so a person confirms the time he gave. (Review 29 Nov: «المساحة» and «اقل من 60» are not a time.)
 const R136_WHEN = /الساع[ةه]|[0-9٠-٩]{1,2}\s*(و\s*نص|ونص|:[0-9٠-٩])|من\s*[0-9٠-٩]{1,2}\s*(ل|الى|إلى|لين|لحد|-)|العصر|عصرا|الصبح|الصباح|المغرب|الظهر|بالليل|المساء|(^|\s)(المسا|مسا)(\s|$)|بكره|بكرة|بكرا|باجر|السبت|الاحد|الأحد|الاثنين|الإثنين|الثلاثاء|الاربعاء|الأربعاء|الخميس|الجمعه|الجمعة|عند\s*ال(ڤ|ف)يل|عند\s*(البيت|العقار)/;
 const R136_ASK = /اخر\s*سعر|آخر\s*سعر|اخرك|آخرك|اخر\s*شي|السعر\s*(ال)?نهائي|نهائي|ينزل|تنزل|تفاوض|مجال|خصم|كم\s*تبيع|بكم|كم\s*السعر|كم\s*سعر/;
 const R136_MONEY = /عربون|العربون|حجز|احجز|أحجز|نحجز|يحجز|دفعه|دفعة|مقدم|تحويل|عقد|اوقع|أوقع|توقيع/;
+// R137: «it suits me» said in his own words (step 2 straight away), and the yes / no to step 1
+const R137_LIKED = /عجبت|عجبني|عجبتني|عجبتنا|عجبنا|ناسبتني|ناسبني|ناسبتنا|ناسبنا|مرتاح(ين)?\s*لها/;
+const R137_YES = /(^|[\s،.!])(اي|ايه|ايوه|ايوا|إيه|إيوه|اييه|نعم|اكيد|أكيد|تمام|زين|زينه|زينة|حلو|حلوه|حلوة|ممتاز|ممتازه|ممتازة|مناسب|مناسبه|مناسبة|الحمد\s*لله|الحمدلله)([\s،.!؟]|$)|عجب|ناسبت|ناسبني|ناسبنا/;
+const R137_NO = /(^|[\s،.!])(لا|لاء|مب|مو|مش)([\s،.!؟]|$)|(ما|مب|مو|مش)\s*(ناسب|عجب|حلو|زين|مناسب|مرتاح)|غالي|صغير|ضيق|بعيد|بفكر|افكر|أفكر|بشاور|اشاور|أشاور|بعدين/;
+// review 29 Nov: «ما عجبتني كثير كم اخر سعر» is not «it suits me»
+const r137Liked = (t: any) => R137_LIKED.test(String(t || "")) && !R137_NO.test(String(t || ""));
 // cheap check first (no database read on most messages)
 export function seriousEligible(out: any, fixedPrice: boolean, said = "") {
   const why = String(out.handoff_reason || "");
@@ -353,15 +371,40 @@ export function seriousEligible(out: any, fixedPrice: boolean, said = "") {
   if (out.redo || out.owner_instruction) return false; // an owner rewrite is never overridden
   return true;
 }
-export function seriousInvite(out: any, recentOurs: string[], fixedPrice: boolean, said = "") {
-  if (!seriousEligible(out, fixedPrice, said)) return out;
-  if (recentOurs.some((t) => /نرتب لك اجتماع/.test(String(t || "")))) return out; // invited already: a human takes it
-  const why = String(out.handoff_reason || "");
+function r136Invite(out: any, note: string) {
   out.reply_messages = [R136_PRICE, R136_INVITE];
   out.action = "none";
-  out.crm_note = `مشتري جاد (R136): العقل عزمه يلتقي عشان السعر. ${why.replace(/^\s*مشتري جاد\s*:\s*/, "")}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1500);
+  out.crm_note = `مشتري جاد (R136): العقل عزمه المكتب عشان السعر. ${note}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1500);
   out.handoff_reason = null; out.fact_handoff = false; out.serious_invite = true;
   return out;
+}
+// step 1 or straight to step 2. recentOurs: our messages of the last 7 days; likedSaid: his recent messages.
+export function seriousInvite(out: any, recentOurs: string[], fixedPrice: boolean, said = "", propType: any = null, likedSaid = "") {
+  if (!seriousEligible(out, fixedPrice, said)) return out;
+  const ours = recentOurs.map((t) => String(t || "").trim());
+  if (ours.some((t) => /نرتب لك اجتماع/.test(t))) return out; // invited already: a human takes it
+  const why = String(out.handoff_reason || "").replace(/^\s*مشتري جاد\s*:\s*/, "");
+  // he said it suits him, or we asked already and he asks the price again: the invitation
+  if (r137Liked(said) || (!R137_NO.test(String(said || "")) && r137Liked(likedSaid)) || ours.some((t) => R136_FIT_RE.test(t))) return r136Invite(out, why);
+  out.reply_messages = [r136Fit(propType)];
+  out.action = "none";
+  out.crm_note = `مشتري جاد (R137): سأل عن السعر، العقل سأله إذا العقار ناسبه قبل عزومة المكتب. ${why}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1500);
+  out.handoff_reason = null; out.fact_handoff = false; out.serious_invite = true; out.serious_step = "fit";
+  return out;
+}
+// step 2 on his answer: our last message was the step-1 question and he says yes (no time, no money, no no)
+export function fitAnswerInvite(out: any, lastOurs: string, recentOurs: string[], said = "") {
+  if (!R136_FIT_RE.test(String(lastOurs || "").trim())) return out;
+  if (out.redo || out.owner_instruction) return out;
+  if (out.guard_deposit_serious || out.guard_booking_serious) return out;
+  // a real handoff (call request, question we cannot answer…) is kept (review 29 Nov: «ايوه بس ودي اكلم المالك»)
+  if (out.action === "handoff" && !/^\s*مشتري جاد\s*:/.test(String(out.handoff_reason || ""))) return out;
+  if (out.category && !["buyer", "general", "unknown"].includes(out.category)) return out;
+  const s = String(said || "");
+  if (!s.trim() || R136_MONEY.test(s) || R136_WHEN.test(s) || R137_NO.test(s) || !R137_YES.test(s)) return out;
+  if (recentOurs.some((t) => /نرتب لك اجتماع/.test(String(t || "")))) return out;
+  if (["send_location", "send_lockbox", "send_owner_number", "book_viewing", "book_meeting"].includes(String(out.action || ""))) return out;
+  return r136Invite(out, `قال إن العقار ناسبه: «${s.slice(0, 80)}»`);
 }
 // </fact-guard>
 function ownerDecisions(out: any, lines: string[], c: any) {
@@ -3067,10 +3110,14 @@ Deno.serve(async (req) => {
     try {
       let lo136 = -1; history.forEach((h: any, i: number) => { if (h.direction === "outbound") lo136 = i; });
       const newestSaid = history.slice(lo136 + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
-      if (!redo && seriousEligible(out, prop?.price_negotiable === "fixed", newestSaid)) {
+      const lastOurs136 = lo136 >= 0 ? String(history[lo136].body || "") : "";
+      const fitAsked = R136_FIT_RE.test(lastOurs136.trim());
+      if (!redo && (fitAsked || seriousEligible(out, prop?.price_negotiable === "fixed", newestSaid))) {
         const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
         const ours = await db.from("whatsapp_messages").select("body").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since7).limit(200);
-        seriousInvite(out, (ours.data || []).map((r: any) => r.body), prop?.price_negotiable === "fixed", newestSaid);
+        const oursT = (ours.data || []).map((r: any) => r.body);
+        if (fitAsked) fitAnswerInvite(out, lastOurs136, oursT, newestSaid);
+        if (!out.serious_invite) seriousInvite(out, oursT, prop?.price_negotiable === "fixed", newestSaid, prop?.type || null, saidRecent);
       }
       if (out.serious_invite) actionMsgs.length = 0;
     } catch (e) { console.error("[reply-agent] serious invite", String((e as any)?.message || e)); }

@@ -29,9 +29,12 @@ const TEMPLATES: Record<string, string> = {
   // 23 Nov (Ahmed's note on سالم الطوقي, «سوي كل اللي قلت عليه»): an owner who did not send the kroki and documents after we
   // asked; whatsapp-outreach kind owner_docs sends it outside the 24 hours (SQL155)
   owner_docs_reminder_ar_v1: "السلام عليكم بخصوص عرض عقارك عندنا ننتظر منك الكروكي والملكية عشان نبدأ دراسة السعر",
+  // 29 Nov (Ahmed, SQL178): a visitor found the property locked and we do not know where the key is; whatsapp-outreach kind
+  // owner_key sends it outside the 24 hours ({{1}} = the area)
+  owner_key_ask_ar_v1: "السلام عليكم بخصوص عقارك في {{1}} زبون راح يشوفه ولقاه مقفول وين يخلون العمال المفتاح لما يطلعون ؟ لأن زياراتنا ما تتوقف",
 };
 // the example Meta asks for with each variable, and the quick-reply buttons Ahmed approved with the two texts (18 Nov)
-const EXAMPLES: Record<string, string[]> = { visit_followup_3_ar_v3: ["15 أكتوبر"], branch_transfer_ar_v1: ["الرميس", "بركاء"] };
+const EXAMPLES: Record<string, string[]> = { visit_followup_3_ar_v3: ["15 أكتوبر"], branch_transfer_ar_v1: ["الرميس", "بركاء"], owner_key_ask_ar_v1: ["الرميس"] };
 const BUTTONS: Record<string, string[]> = { visit_followup_3_ar_v3: ["نعم", "لا"], branch_transfer_ar_v1: ["تمام"] };
 function templateComponents(name: string, text: string, example: string[] | null) {
   const ex = example || EXAMPLES[name] || null;

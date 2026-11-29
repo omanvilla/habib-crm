@@ -67,6 +67,9 @@ test('step F send: template only when APPROVED + UTILITY, company numbers refuse
   assert(out.includes('if (!to || company.includes(to))'));
   assert(out.includes('if (transfer) { const cs = await db.rpc("crm_branch_transfer_close_source", { p_queue: r.id });'));
   // still only 9am to 9pm, and still never to a chat Ahmed holds
-  assert(out.includes('if (h < 9 || h >= 21) return { sent: 0, reason: "outside_sending_hours" };'));
+  // SQL178: only the owner key question (kind owner_key) goes 7 to 9 and 21 to 22
+  assert(out.includes('const late = h < 9 || h >= 21;'));
+  assert(out.includes('if (late && !(h >= 7 && h < 22)) return { sent: 0, reason: "outside_sending_hours" };'));
+  assert(out.includes('if (late && r.kind !== "owner_key") continue;'));
   assert(out.includes('db.rpc("crm_chat_hold", { p_conversation: r.conversation_id })'));
 });

@@ -377,7 +377,9 @@ async function queueListingDetails(preview = false) {
 // ---- sending ---------------------------------------------------------------------------------------
 async function sendRows(ids?: string[]) {
   const h = omanHour();
-  if (h < 9 || h >= 21) return { sent: 0, reason: "outside_sending_hours" };
+  // SQL178: the key question to an owner (kind owner_key) goes from 7 to 22, while visits happen; the rest 9 to 21
+  const late = h < 9 || h >= 21;
+  if (late && !(h >= 7 && h < 22)) return { sent: 0, reason: "outside_sending_hours" };
   let q = db.from("whatsapp_outreach_queue").select("*").eq("status", "approved").eq("dry_run", false).lte("scheduled_for", new Date().toISOString()).limit(20);
   if (ids?.length) q = q.in("id", ids);
   const rowsR = await q;
@@ -388,6 +390,7 @@ async function sendRows(ids?: string[]) {
   const company = (await routes()).map((x: any) => digits(x.whatsapp_number)).filter(Boolean);
   let sent = 0;
   for (const r of rowsR.data || []) {
+    if (late && r.kind !== "owner_key") continue;
     try {
       // step F: the chat on the right number (made when there is none); null = the agent's line on the wrong number has not
       // gone out yet, so it waits (SQL140 skips it after 24 hours)
@@ -403,12 +406,15 @@ async function sendRows(ids?: string[]) {
       if (cl.data?.followup_suppressed) { await db.from("whatsapp_outreach_queue").update({ status: "skipped", reason: "client_paused" }).eq("id", r.id); continue; }
       // R1/R3 (Ahmed 8 Nov): nothing goes to a chat Ahmed took or is negotiating in; the row waits until he hands it back
       const hold = await db.rpc("crm_chat_hold", { p_conversation: r.conversation_id });
-      if (hold.error || hold.data) continue;
+      // SQL178 (Ahmed 29 Nov): the key question reaches the owner even in his muted chat or one the office wrote in; only a
+      // negotiation with Ahmed holds it
+      const keyAsk = r.kind === "owner_key";
+      if (hold.error || (hold.data && !(keyAsk && hold.data !== "negotiation"))) continue;
       // the client wrote after this was queued: the reply agent / owner handles the live conversation instead.
       // R42 (Ahmed 18 Nov «العقل يبلغه أكيد»): a sold notice skipped this way is marked sold_client_wrote_after, and the reply agent
       // tells the client in its first answer that the property went (rows: kind property_sold, status skipped, that reason,
       // conversation_id, property_id, summary = the property).
-      if (cv.data?.last_inbound_at && new Date(cv.data.last_inbound_at).getTime() > new Date(r.created_at).getTime()) {
+      if (!keyAsk && cv.data?.last_inbound_at && new Date(cv.data.last_inbound_at).getTime() > new Date(r.created_at).getTime()) {
         await db.from("whatsapp_outreach_queue").update({ status: "skipped", reason: r.kind === "property_sold" ? "sold_client_wrote_after" : "client_wrote_after" }).eq("id", r.id); continue;
       }
       const t = await token(r.company_id, r.route_key);
@@ -495,7 +501,7 @@ Deno.serve(async (req) => {
         case "queue_sold": return json({ ok: true, ...(await queueSold(String(body.property_id), body.dry_run !== false)) });
         case "queue_listing": return json({ ok: true, ...(await queueListing(String(body.property_id), body.dry_run !== false, body.preview === true, body.price_drop === true)) });
         case "queue_listing_details": return json({ ok: true, ...(await queueListingDetails(body.preview === true)) });
-        case "send_approved": return json({ ok: true, ...(await sendRows()) });
+        case "send_approved": return json({ ok: true, ...(await sendRows(Array.isArray(body.ids) ? body.ids.map(String).slice(0, 20) : undefined)) });
         case "templates": return json({ ok: true, ...(await templates(body.submit === true)) });
       }
       return json({ ok: false, error: "unknown_action" }, 400);

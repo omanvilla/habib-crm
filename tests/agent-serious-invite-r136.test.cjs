@@ -72,3 +72,47 @@ test('R136 review: «المساحة» / «اقل من 60» are not a time; Arabi
 test('R136 review: an earlier R135 pre-visit line does not block the invitation', () => {
   assert.strictEqual(seriousInvite(hand('مشتري جاد: زار'), ['بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب'], false, ASK).action, 'none');
 });
+
+// R137 (Ahmed 29 Nov): ask first if it suits him, then the office; never the owner, never «عند العقار»
+const r137 = new Function(`${block}; return { seriousInvite, fitAnswerInvite, r136Fit, R136_PRICE, R136_INVITE };`)();
+test('R137 the texts never name the owner or the property as a meeting place', () => {
+  for (const t of [r137.R136_PRICE, r137.R136_INVITE, r137.r136Fit('villa'), r137.r136Fit('house')]) {
+    assert.ok(!/المالك|عند العقار|عند الفيلا|عند البيت/.test(t), t);
+  }
+});
+test('R137 price asked without saying it suits him → «الفيلا ناسبتك ؟» only', () => {
+  const out = r137.seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [], false, 'كم اخر سعر', 'villa', 'كم اخر سعر');
+  assert.deepStrictEqual(out.reply_messages, ['الفيلا ناسبتك ؟']); assert.strictEqual(out.action, 'none');
+  assert.strictEqual(out.serious_step, 'fit'); assert.strictEqual(out.handoff_reason, null); assert.match(out.crm_note, /R137/);
+});
+test('R137 he liked it in an earlier message → straight to the office invitation', () => {
+  const out = r137.seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [], false, 'كم اخر سعر', 'villa', 'الفيلا عجبتني ما شاء الله كم اخر سعر');
+  assert.deepStrictEqual(out.reply_messages, [r137.R136_PRICE, r137.R136_INVITE]);
+});
+test('R137 asked the fit already and he asks the price again → invitation', () => {
+  const out = r137.seriousInvite(hand('مشتري جاد: يسأل عن السعر'), ['الفيلا ناسبتك ؟'], false, 'كم اخر سعر', 'villa', '');
+  assert.deepStrictEqual(out.reply_messages, [r137.R136_PRICE, r137.R136_INVITE]);
+});
+test('R137 his yes to «ناسبتك ؟» → office invitation; no / thinking / a time → untouched', () => {
+  const base = () => ({ reply_messages: ['تمام'], action: 'none', category: 'buyer' });
+  for (const y of ['ايوه ناسبتني', 'الحمد لله حلوة', 'نعم', 'اي والله عجبتني بس كم اخر سعر']) {
+    const out = r137.fitAnswerInvite(base(), 'الفيلا ناسبتك ؟', ['الفيلا ناسبتك ؟'], y);
+    assert.deepStrictEqual(out.reply_messages, [r137.R136_PRICE, r137.R136_INVITE], y);
+  }
+  for (const n of ['لا ما ناسبتني', 'صغيرة شوي', 'بفكر وارد عليك', 'ايوه بمر بكره العصر', 'تمام كم العربون', '']) {
+    const out = r137.fitAnswerInvite(base(), 'الفيلا ناسبتك ؟', ['الفيلا ناسبتك ؟'], n);
+    assert.deepStrictEqual(out.reply_messages, ['تمام'], n);
+  }
+  // our last message was something else → untouched
+  assert.deepStrictEqual(r137.fitAnswerInvite(base(), 'متى يناسبك تزور ؟', [], 'ايوه').reply_messages, ['تمام']);
+});
+test('R137 review: a negated like is not a like; a real handoff after «ناسبتك ؟» is kept', () => {
+  for (const said of ['ما عجبتني كثير كم اخر سعر', 'مب حلوة بس كم اخر سعر']) {
+    const out = r137.seriousInvite(hand('مشتري جاد: يسأل عن السعر'), [], false, said, 'villa', said);
+    assert.deepStrictEqual(out.reply_messages, ['الفيلا ناسبتك ؟'], said);
+  }
+  const out = r137.seriousInvite(hand('مشتري جاد: يسأل عن السعر'), [], false, 'كم اخر سعر', 'villa', 'الصور حلوة');
+  assert.deepStrictEqual(out.reply_messages, ['الفيلا ناسبتك ؟']);
+  const h = r137.fitAnswerInvite({ reply_messages: [], action: 'handoff', handoff_reason: 'طلب اتصال: يبي يكلمنا', category: 'buyer' }, 'الفيلا ناسبتك ؟', [], 'ايوه بس ودي اتصل');
+  assert.strictEqual(h.action, 'handoff'); assert.strictEqual(h.handoff_reason, 'طلب اتصال: يبي يكلمنا');
+});
