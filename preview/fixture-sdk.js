@@ -226,8 +226,8 @@ function fixtureDayTasks(d){
   title:'زار العقار الاصطناعي ويسأل عن السعر',topic:'عقار اصطناعي في الصومحان (بيانات اختبار).',last_happened:'أمس كتب رسالة اصطناعية.',goal:'تحجزين موعد مع المالك التجريبي.',
   say_text:'السلام عليكم، معك موظفة المكتب التجريبي. يناسبك تلتقي فينا اليوم؟',if_then:[{if:'لو قال قول لي السعر',then:'قولي: السعر المعروض، والتفاوض وجهاً لوجه.'}],
   wa_text:'السلام عليكم، يناسبك تلتقي فينا اليوم؟',results:R,property_label:'عقار اصطناعي',client_id:null,conversation_id:null,owner_note:'ملاحظة للمالك بس (اصطناعية)',
-  status:'todo',result_key:null,result_label:null,result_note:null,done_at:null,done_by_name:null,...extra});
- return fixtureDayTaskStore[d]=[T(1,barka,{priority:'close'}),T(2,barka,{priority:'hot',status:'done',result_key:'think',result_label:'🤔 بيفكر ويرد',done_at:relative(0)+'T05:20:00Z',done_by_name:'موظفة بركاء التجريبية'}),
+  status:'todo',result_key:null,result_label:null,result_note:null,done_at:null,done_by_name:null,started_at:null,...extra});
+ return fixtureDayTaskStore[d]=[T(1,barka,{priority:'close'}),T(2,barka,{priority:'hot',status:'done',result_key:'think',result_label:'🤔 بيفكر ويرد',done_at:relative(0)+'T05:20:00Z',started_at:relative(0)+'T05:12:00Z',done_by_name:'موظفة بركاء التجريبية'}),
   T(3,barka,{}),T(4,muscat,{priority:'close'}),T(5,muscat,{}),T(6,owner,{kind:'owner',title:'قرار المالك على عرض اصطناعي',say_text:null,wa_text:null,results:[{key:'done',label:'✅ قررت'}]})];
 }
 function fixtureExtraRpc(name,args){
@@ -340,6 +340,10 @@ function fixtureExtraRpc(name,args){
    const r=(t.results||[]).find(x=>x.key===args.p_result);if(!r)return {data:null,error:{message:'result_required'}};
    Object.assign(t,{status:'done',result_key:r.key,result_label:r.label,result_note:args.p_note||null,done_at:new Date().toISOString(),done_by_name:profile.full_name});
    return ok({ok:true,id:t.id,result:r.key,label:r.label,hot:!!r.hot});
+  }
+  case 'crm_day_task_start':{
+   const t=fixtureDayTasks(today).find(x=>x.id===args.p_id);if(!t)return {data:null,error:{message:'day_task_not_found'}};
+   if(t.assignee===profile.id&&!t.started_at&&t.status==='todo')t.started_at=new Date().toISOString();return ok({ok:true,id:t.id,started_at:t.started_at||null});
   }
   case 'crm_day_task_undo':{
    const t=fixtureDayTasks(today).find(x=>x.id===args.p_id);if(!t)return {data:null,error:{message:'day_task_not_found'}};
