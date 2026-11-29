@@ -16,8 +16,10 @@
 ## 29 Nov 2026 (evening) — R137 + SQL178 locked villa + Maram calls only
 - **R137 live** (whatsapp-reply-agent v126 → 90f2eb0, Ahmed «انشرها الحين» 13:17Z; rollback: d760dd2). Buyer asks last price: not said it suits him → «الفيلا ناسبتك ؟»; liked (no negation) / yes to it / asked again → «بالنسبة للسعر نتكلم فيه في المكتب» + «نرتب لك اجتماع في المكتب، متى يناسبك ؟». Never the owner, never «عند العقار». Audit v20 → 90f2eb0 knows R136/R137 (it used to mute every serious buyer).
 - **SQL178 live**: `crm_repair_private.locked_visit_tick` (cron `locked_visit_tick`, every 5 min 7–22 Muscat). Visitor (viewing yesterday/today) says locked: key unknown → outreach kind `owner_key` to the owner (owner found by owner_client_id or owners.phone; muted owner chat allowed, negotiation not); key known → no owner message, alert Ahmed if still not found / nobody told him in 10 min; unsent ask after 10 min → alert; owner answer → alert with visitor. whatsapp-outreach v17 and whatsapp-visit-templates v8 → 90f2eb0; template owner_key_ask_ar_v1 PENDING at Meta. Rollback: db/changes/178-*.rollback.sql.
-- **7:12 list** recreated as `trig_0125nTfhgnLSFJCLiG2JsvQ8` (prompt docs/prompt-day-tasks-0712.txt): Maram calls + hard interventions only, wa_text null (her manual WhatsApp sets manual_reply and silences the brain), result_key 'moved_to_brain' never carried over. 8 chats handed back to the brain 29 Nov (agent_returned_at).
-- Next SQL 179, next rule R138. Open idea: save the owner's key answer into visit_instructions and tell the visitor automatically.
+- **7:12 list** recreated as `trig_01VN1tAcPJrwGac1dXf7H3g3` (prompt docs/prompt-day-tasks-0712.txt): Maram calls + hard interventions only, wa_text null (her manual WhatsApp sets manual_reply and silences the brain), result_key 'moved_to_brain' never carried over. 8 chats handed back to the brain 29 Nov (agent_returned_at).
+- **SQL179 (written, apply pending)**: trigger `crm_owner_key_mute` on whatsapp_outreach_queue AFTER UPDATE OF status → when an owner_key row becomes `sent`, the owner chat is muted (Ahmed: «بعدين يوقف على طول»). Mutes on send, not on queue (independent review: unsent asks must not mute, negotiation hold must still block). Rollback drops trigger only.
+- 7:12 prompt: 5و reserved deals → Maram call when no real contact in 2 days (overrides step-4 «عربون لأحمد»); 5ز yesterday's negotiation visit → Maram call after Asr, no numbers to Maram. Trigger recreated as trig_01VN1tAcPJrwGac1dXf7H3g3.
+- Next SQL 180, next rule R138. Open idea: save the owner's key answer into visit_instructions and tell the visitor automatically.
 
 ## 29 Nov 2026 — Brain first, Maram for calls, Ahmed last: R136 + SQL177 «مهام العقل» + the 7:12 list rewritten
 - **Ahmed:** «الأشياء اللي العقل يقدر يسويها خليه يسويها … مرام … اتصالات … العقل نحن لازم نخليه حاله مهام يسويها يوميا ونشوف النتيجة … أول شيء يحاول العقل وحده». The full split is `docs/تقسيم-الشغل-العقل-مرام-أحمد.md` (wins over older lines).
@@ -27,7 +29,7 @@
 - **Screen:** `crm-day-tasks.js?v=20261129-dt7`: tab «🤖 مهام العقل» after the people tabs (goal line, per-task bar, 🙋 = went to a person). Owner tab note now says the agent comes first.
 - **7:12 task** recreated as `trig_017c7w1fLJ4CQH69KZwyE7NW` (old `trig_01VBUycuNBwxNap8Lj4qcQy6` deleted; project tasks cannot be edited). Prompt copy: `docs/prompt-day-tasks-0712.txt`. New prompt: «العقل ماسكه» check before any Maram row (asked < 24 h and no reply → leave it to the agent), Maram 4–12 calls/human rows only with «why the agent stopped» in last_happened, missed calls with no reply → Maram, summary gets a «🤖 العقل أمس» line from crm_brain_day.
 - **Independent review** (subagent, 3 must-fix + 13 should-fix): all fixed except «no alert when an invited buyer goes quiet» (covered by the 7:12 list: invited before 7 pm yesterday → Maram calls).
-- **Next SQL number: 178.** Next rule: R137.
+- **Next SQL number: 180.** Next rule: R138.
 
 ## 29 Nov 2026 — SQL176: day-task meeting alert (one message, after 3 min, with where/when)
 - **Why:** Ahmed got the Hamza alert twice (Maram picked the hot result at 9:38 with no time, undid it, picked it again at 10:27), and both said «المكتب» though the buyer chose the villa. Each tap sent an instant WhatsApp; the event_key was only logged.
