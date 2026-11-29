@@ -119,8 +119,12 @@ GRANT EXECUTE ON FUNCTION public.crm_day_task_undo(uuid) TO authenticated;
 CREATE OR REPLACE FUNCTION crm_repair_private.day_task_alert_send(p_company uuid, p_route text, p_client uuid, p_title text, p_text text, p_event text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $function$
 BEGIN
+  -- a WhatsApp retry must not add a second CRM notification with the same text (Codex P2 on #124)
   INSERT INTO public.notifications (user_id, title, body, type, link, client_id)
-  SELECT p.id, p_title, p_text, 'day_task', 'mytasks', p_client FROM public.profiles p WHERE p.company_id = p_company AND p.role = 'owner' AND p.is_active;
+  SELECT p.id, p_title, p_text, 'day_task', 'mytasks', p_client FROM public.profiles p
+   WHERE p.company_id = p_company AND p.role = 'owner' AND p.is_active
+     AND NOT EXISTS (SELECT 1 FROM public.notifications n WHERE n.user_id = p.id AND n.type = 'day_task' AND n.title = p_title AND n.body = p_text
+                       AND n.created_at > clock_timestamp() - interval '2 hours');
   PERFORM net.http_post(url := 'https://dmsckqjkcnsfmnzfjczz.supabase.co/functions/v1/whatsapp-owner-hot-alert',
     headers := jsonb_build_object('content-type', 'application/json', 'x-crm-agent', (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'crm_reply_agent')),
     body := jsonb_build_object('action', 'notify_owner', 'company_id', p_company, 'route_key', CASE WHEN p_route IN ('barka', 'muscat') THEN p_route ELSE 'barka' END,
