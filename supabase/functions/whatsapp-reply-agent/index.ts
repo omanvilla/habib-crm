@@ -190,6 +190,97 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
   return out;
 }
 // </final-send-guard>
+// <fact-guard>
+// R134 (Ahmed 29 Nov 2026: «ليش دايما تتكرر؟ … تعالجوا الموضوع من جذوره»): the model may only say what it was given. Two kinds
+// of fact were said with nothing behind them for that property:
+//  - a distance or a drive time: «تبعد عن بداية مسقط المعبيلة حوالي 30 كم يعني نص ساعة» to a Rumais villa buyer (97469080) was the
+//    Sumhan villas' saved answer. A distance figure must be written on the chosen property's own line (its saved answers or the
+//    computed «المسافة بالسيارة»), or the client said it. Otherwise the line goes and R129's «الافضل تشوف المنطقة» answers instead.
+//  - a delivery / readiness time («خلال شهر», «لمسات بسيطة», «جاهزة بالكامل», «التسليم بعد …») must be on the chosen property's
+//    own line. Otherwise the line goes; when the client asked about it, the question goes to Ahmed (R41) instead of a guess.
+//  - a price or an area (… الف / ريال / م² / متر) must be written somewhere the model was given (the properties, the knowledge,
+//    the brain, the chat). Otherwise nothing is sent and Ahmed is told which figure («فحص المعلومات:»).
+// own = the chosen property's line (with its saved answers and distances) and the general saved answers; all = everything the
+// model was given; said = the client's last messages. It only takes lines out or hands over; it never adds a fact.
+const FX_AR = "٠١٢٣٤٥٦٧٨٩";
+function fxDigits(s: any) { return String(s || "").replace(/[٠-٩]/g, (d: string) => String(FX_AR.indexOf(d))).replace(/(\d)[,٬](?=\d{3}\b)/g, "$1"); }
+function fxNorm(s: any) { return fxDigits(s).replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}.]+/gu, " ").replace(/\s+/g, " ").trim(); }
+function fxNumbers(s: any) {
+  const out = new Set<number>();
+  const re = /(\d+(?:\.\d+)?)\s*(الف|ألف|آلاف|الاف|k\b)?/gi;
+  const t = fxDigits(s);
+  let m: any;
+  while ((m = re.exec(t))) {
+    const n = Number(m[1]); if (!Number.isFinite(n)) continue;
+    out.add(n); if (m[2]) out.add(n * 1000); if (n >= 1000 && n % 1000 === 0) out.add(n / 1000);
+  }
+  return out;
+}
+const FX_DIST = /\d+(?:\.\d+)?\s*(كم|كيلو|كلم|km)(?![ء-ي])|\d+\s*(دقيق|دقايق|دقائق)|نص\s*ساع|ربع\s*ساع|ساع[ةه]\s*(الا\s*ربع\s*)?بالسيار|تبعد|يبعد|بعيد[ةه]?\s*عن|المساف[ةه]/;
+const FX_WHEN = /خلال\s*(\d+\s*)?(شهر|شهور|اشهر|أشهر|اسبوع|أسبوع|اسابيع|أسابيع|يوم|ايام|أيام)|جاهز[ةه]?\s*بالكامل|لمسات|موعد\s*التسليم|التسليم\s*(بعد|خلال|في|يكون)|تتسلم|تكتمل/;
+const FX_WHEN_ASK = /تسليم|تتسلم|استلام|جاهز|تخلص|يخلص|تكتمل|يكتمل|متى\s*(تجهز|يجهز|تنتهي|ينتهي)|تشطيب/;
+const FX_MONEY = /(\d+(?:\.\d+)?)\s*(الف|ألف|آلاف|الاف|ريال|ر\.?ع|م²|م2|متر|مترمربع)/g;
+const FX_AREA_LINE = "الافضل تشوف المنطقة بنفسك لما تزور عشان تتأكد اذا تناسبك";
+// an office note that reached a reply (95899468: «هامش التفاوض 1000 فقط»)
+const FX_OFFICE = /هامش\s*(ال)?تفاوض|صافي\s*(ال)?مالك|لنفس\s*المالك|المشتري\s*الثاني|ملكي[ةه]\s*باسم|سند\s*(ال)?ملكي|قطع[ةه]\s*(رقم\s*)?\d{3,}|عمول[ةه][^\n]{0,20}\d/;
+export function factGuard(out: any, own: string, all: string, said = "") {
+  const msgs = (out.reply_messages || []).map((x: any) => String(x || ""));
+  if (!msgs.length) return out;
+  const ownN = fxNorm(own), ownNums = fxNumbers(own), saidNums = fxNumbers(said), allNums = fxNumbers(all);
+  const fixes: string[] = [];
+  let distGone = false, whenGone = false, noteGone = false;
+  const money: string[] = [];
+  const kept = msgs.map((m: string) => m.split(/\n/).filter((line: string) => {
+    if (/https?:\/\//.test(line)) return true;
+    const d = fxDigits(line), n = fxNorm(line);
+    if (FX_OFFICE.test(line)) {
+      // the line with the office note goes (the ad is one line per fact, so the rest of the ad stays)
+      noteGone = true; return false;
+    }
+    if (FX_DIST.test(d)) {
+      const nums = [...d.matchAll(/(\d+(?:\.\d+)?)/g)].map((x) => Number(x[1]));
+      const phr = n.match(/نص ساعه|ربع ساعه/g) || [];
+      const ok = (nums.length > 0 || phr.length > 0) && nums.every((x) => ownNums.has(x) || saidNums.has(x)) && phr.every((x) => ownN.includes(x));
+      if (!ok) { distGone = true; return false; }
+    }
+    if (FX_WHEN.test(d)) {
+      const keys = (n.match(/خلال (\d+ )?(شهر|شهور|اشهر|اسبوع|اسابيع|يوم|ايام)|جاهزه? بالكامل|لمسات|تكتمل/g) || []);
+      const nums = [...d.matchAll(/(\d+)/g)].map((x) => Number(x[1]));
+      const ok = keys.every((k) => ownN.includes(k)) && nums.every((x) => ownNums.has(x) || saidNums.has(x) || allNums.has(x));
+      if (!ok) { whenGone = true; return false; }
+    }
+    for (const x of d.matchAll(FX_MONEY)) { const v = Number(x[1]); if (!allNums.has(v) && !saidNums.has(v)) money.push(x[0]); }
+    return true;
+  }).join("\n").trim()).filter((m: string) => m.replace(/[^ء-يA-Za-z0-9]/g, "").length > 0);
+  if (money.length) {
+    out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true;
+    out.handoff_reason = `فحص المعلومات: الرد كان فيه «${[...new Set(money)].slice(0, 3).join("، ")}» وهذا مو مكتوب في بيانات العقار ولا في المحادثة، فما انرسل. ${String(out.intent || "").slice(0, 120)}`.trim();
+    out.fact_guard = ["money_not_written"];
+    return out;
+  }
+  if (whenGone && FX_WHEN_ASK.test(fxNorm(said))) {
+    out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true;
+    out.handoff_reason = `سؤال ما عندي جوابه: ${fxNorm(said).slice(0, 160)} (وقت التسليم أو الجاهزية مو مكتوب لهذا العقار)`;
+    out.fact_guard = ["when_not_written"];
+    return out;
+  }
+  if (!distGone && !whenGone && !noteGone) return out;
+  let t = kept;
+  if (distGone) {
+    fixes.push("distance_not_written");
+    if (!t.some((x) => x.includes(FX_AREA_LINE))) {
+      const qi = t.findIndex((x) => /؟\s*$/.test(x) && x.length <= 80);
+      if (qi >= 0) t.splice(qi, 0, FX_AREA_LINE); else t.push(FX_AREA_LINE);
+    }
+    if (!t.some((x) => /تزور|زيار|تشوف/.test(x) && /؟/.test(x)) && !["send_location", "send_lockbox", "send_owner_number"].includes(String(out.action || ""))) t.push("متى يناسبك تزور ؟");
+  }
+  if (whenGone) fixes.push("when_not_written");
+  if (noteGone) fixes.push("office_note");
+  out.reply_messages = t.slice(0, 3);
+  out.fact_guard = fixes;
+  return out;
+}
+// </fact-guard>
 function ownerDecisions(out: any, lines: string[], c: any) {
   let texts = [...lines];
   const body = (h: any) => String(h.transcript || h.body || "");
@@ -663,8 +754,13 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   if (out.action === "handoff" && /^سؤال ما عندي جوابه:/.test(String(out.handoff_reason || "")) && AREA_Q.test(String(c.burstSaid || ""))
     && !/المكتب|مكتبكم/.test(String(c.burstSaid || "")) && ["buyer", "tenant", "broker"].includes(out.category)) {
     const visitTimeKnown = c.history.slice(-8).some((h: any) => h.direction === "outbound" && /اللوكيشن|maps\.|goo\.gl/.test(String(h.body || "")));
-    texts = [...texts.filter((t) => !VISIT_Q.test(t)), "الافضل تشوف المنطقة بنفسك لما تزور عشان تتأكد اذا تناسبك", ...(visitTimeKnown ? [] : ["متى يناسبك تزور ؟"])];
-    out.action = "none"; out.handoff_reason = null; out.guard_area_question = true;
+    // R134: a distance to Muscat / Al Maabilah / the airport / Barka centre is answered from the property's computed drive
+    const said = String(c.burstSaid || "");
+    const place = /المطار|مطار/.test(said) ? "مطار" : /بركاء/.test(said) && !/مسقط|العاصم[ةه]|المعبيل[ةه]/.test(said) ? "بركاء" : /مسقط|العاصم[ةه]|المعبيل[ةه]|السيب|الموالح|الخوض/.test(said) ? "المعبيلة" : "";
+    const dist = place && (c.prop?.distances || []).find((d: any) => String(d.name).includes(place));
+    const distLine = dist ? `تبعد عن ${dist.name} حوالي ${dist.km} كم يعني تقريباً ${dist.min} دقيقة بالسيارة` : "";
+    texts = [...texts.filter((t) => !VISIT_Q.test(t)), distLine || "الافضل تشوف المنطقة بنفسك لما تزور عشان تتأكد اذا تناسبك", ...(visitTimeKnown ? [] : ["متى يناسبك تزور ؟"])];
+    out.action = "none"; out.handoff_reason = null; out.guard_area_question = true; if (distLine) out.guard_distance = true;
   }
   // 247f8277 «بكم تعرض البيت للبيع ؟» as a first message was answered as an owner («ارسل تفاصيل البيت كاملة والسعر اللي في
   // بالك»). «بكم تعرضون / بكم معروض» is a buyer asking our price: he is asked which property, as for any unnamed one.
@@ -1244,6 +1340,11 @@ function publicText(v: unknown) {
     .map((l) => l.split(/(?<=[.؟?!])\s+/).filter((s) => !AD_PITCH_RE.test(s)).join(" ").trim()).filter(Boolean)
     .join("\n").replace(/#\S+/g, "").trim();
 }
+// R134: office notes inside a property's description, never customer text
+export const OFFICE_NOTE_RE = /هامش|عمول|صافي|المالك|مالكها|ملكي[ةه]\s*باسم|سند|قطع[ةه]\s*(رقم\s*)?\d|كروكي|not_available|available|السعر\s*المسجل|لا\s*نقول|نقول\s|يتأكد|انفعلت|المشتري\s*الثاني|تواصل\s*التسويق|أحمد|احمد|من\s*المخطط|من\s*المستندات|الحالة\s/i;
+export function adText(v: unknown) {
+  return publicText(v).split("\n").map((l) => l.split(/(?<=[.؟?!])\s+/).filter((x) => !OFFICE_NOTE_RE.test(x)).join(" ").trim()).filter(Boolean).join("\n").trim();
+}
 const AD_PITCH_RE = /راسل(ني|نا)|كلم(ني|نا)|واتس\s*اب|وارد\s*عليك|وأرد\s*عليك|يسبق\s*يختار|تبي\s*الموقع\s*(أو|او)|ترتيب\s*معاينة|لا\s*تفوت|سارع|العرض\s*لفترة/;
 const CTA_RE = /(^|[\s،.:-])(ارسل|أرسل|ارسلوا|أرسلوا|اكتب|اكتبوا|ابعث|علق|علّق|كومنت|تابعنا|تابعونا|اضغط|للتواصل|التواصل|تواصل|تواصلوا)(?=$|[\s،.:])|الرابط في|البايو|في الخاص|\b(dm|comment|follow)\b/i;
 
@@ -1276,9 +1377,91 @@ async function mentionsProject(companyId: string, texts: string[]): Promise<bool
   return !!projectRe.re && texts.some((x) => projectRe.re!.test(x));
 }
 
-// SQL160: Ahmed's saved answers on this property, in his words (the agent answers from them instead of R41)
+// SQL160: Ahmed's saved answers on this property, in his words (the agent answers from them instead of R41).
+// R134 (29 Nov 2026): they belong to this property only. The Sumhan villas' «30 كم عن المعبيلة» went to a Rumais villa buyer
+// (97469080) because the line did not say so; the fact guard below also holds a distance or a delivery time to this line.
 const savedAnswersText = (p: any) => (p.savedAnswers || []).length
-  ? `\n  أجوبة أحمد المحفوظة عن هذا العقار (جاوب منها بنفس المعنى بدل التحويل): ${(p.savedAnswers as any[]).map((a) => `س: ${String(a.question).replace(/\s+/g, " ").slice(0, 200)} ج: ${String(a.answer).replace(/\s+/g, " ").slice(0, 400)}`).join(" / ")}`
+  ? `\n  أجوبة أحمد المحفوظة عن هذا العقار بس (جاوب منها بنفس المعنى بدل التحويل، وما تنفع لأي عقار ثاني ولو نفس المنطقة أو نفس المالك): ${(p.savedAnswers as any[]).map((a) => `س: ${String(a.question).replace(/\s+/g, " ").slice(0, 200)} ج: ${String(a.answer).replace(/\s+/g, " ").slice(0, 400)}`).join(" / ")}`
+  : "";
+// R134 / SQL174 (29 Nov 2026, Ahmed: «المسافات احسبوها من إحداثيات العقار بدل ما يخترعها»): the drive from the property's own
+// location (map_url) to fixed places, from the OSRM road router, kept in property_distances per map_url. Shown on the property
+// line, so «كم تبعد عن مسقط» is answered from the map of that property, never from another one or a guess.
+export const LANDMARKS = [
+  // Al Maabilah South (OSM): Sumhan → 30 km / 30 min, as Ahmed read on Google Maps on 28 Nov
+  { name: "بداية مسقط (المعبيلة)", lat: 23.6379, lng: 58.1153 },
+  { name: "مطار مسقط الدولي", lat: 23.5933, lng: 58.2844 },
+  { name: "مركز بركاء (السوق والقلعة)", lat: 23.7086, lng: 57.8951 },
+];
+export function coordsOf(u: unknown): { lat: number; lng: number } | null {
+  let s = String(u || "");
+  try { s = decodeURIComponent(s); } catch (_) { /* as is */ }
+  const m = s.match(/[?&](?:q|query|ll|destination|center)=(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/) || s.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/)
+    || s.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || s.match(/^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/);
+  if (!m) return null;
+  const lat = Number(m[1]), lng = Number(m[2]);
+  // Oman only (a link to a shop's page once gave a point in Japan)
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat > 16 && lat < 27 && lng > 51 && lng < 60.5 ? { lat, lng } : null;
+}
+async function resolveCoords(url: string) {
+  let u = url;
+  for (let i = 0; i < 4; i++) {
+    const c = coordsOf(u); if (c) return c;
+    // only Google Maps links are opened (a short link answers with a redirect that carries the coordinates)
+    if (!/^https:\/\/(maps\.app\.goo\.gl|goo\.gl|maps\.google\.com|www\.google\.com\/maps|google\.com\/maps)/i.test(u)) return null;
+    const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(3500) });
+    const loc = r.headers.get("location");
+    // only a redirect is trusted: a page's own text holds unrelated points (a place link with no coordinates has none)
+    try { await r.body?.cancel(); } catch (_) { /* closed */ }
+    if (!loc) return null;
+    u = new URL(loc, u).toString();
+  }
+  return coordsOf(u);
+}
+// km rounded (to 5 above 10 km), minutes from the router's time plus a third for traffic and turns, rounded to 5
+export const roundKm = (m: number) => { const k = m / 1000; return k < 10 ? Math.max(1, Math.round(k)) : Math.round(k / 5) * 5; };
+export const roundMin = (s: number) => Math.max(5, Math.round((s * 1.35) / 60 / 5) * 5);
+const DIST_VER = "#2"; // bump when LANDMARKS or the rounding change, so every property is computed again
+async function attachDistances(props: any[]) {
+  const withMap = props.filter((p: any) => p.map_url);
+  if (!withMap.length) return;
+  const r = await db.from("property_distances").select("property_id,src,items,error,computed_at").in("property_id", withMap.map((p: any) => p.id));
+  if (r.error) return; // before SQL174 nothing changes
+  const cache = new Map((r.data || []).map((x: any) => [x.property_id, x]));
+  const todo: any[] = [];
+  for (const p of withMap) {
+    const c: any = cache.get(p.id);
+    // a failed lookup is tried again after a day; a good one stays while the location link is the same
+    if (c && c.src === p.map_url + DIST_VER && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; continue; }
+    todo.push(p);
+  }
+  if (!todo.length) return;
+  const pts: any[] = [];
+  for (const p of todo.slice(0, 8)) {
+    let c: any = null;
+    try { c = await resolveCoords(p.map_url); } catch (_) { c = null; }
+    if (c) pts.push({ p, c });
+    else await db.from("property_distances").upsert({ property_id: p.id, src: p.map_url + DIST_VER, items: [], error: "no_coords", computed_at: new Date().toISOString() });
+  }
+  if (!pts.length) return;
+  const coords = [...pts.map((x) => `${x.c.lng},${x.c.lat}`), ...LANDMARKS.map((l) => `${l.lng},${l.lat}`)].join(";");
+  const src = pts.map((_, i) => i).join(";"), dst = LANDMARKS.map((_, i) => i + pts.length).join(";");
+  let j: any = null;
+  try {
+    const t = await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=${src}&destinations=${dst}&annotations=distance,duration`, { signal: AbortSignal.timeout(5000) });
+    j = t.ok ? await t.json() : null;
+  } catch (_) { j = null; }
+  for (let i = 0; i < pts.length; i++) {
+    const { p, c } = pts[i];
+    const items = j?.code === "Ok" ? LANDMARKS.map((l, k) => {
+      const d = j.distances?.[i]?.[k], s = j.durations?.[i]?.[k];
+      return Number.isFinite(d) && Number.isFinite(s) && d > 0 ? { name: l.name, km: roundKm(d), min: roundMin(s) } : null;
+    }).filter(Boolean) : [];
+    if (items.length) p.distances = items;
+    await db.from("property_distances").upsert({ property_id: p.id, src: p.map_url + DIST_VER, lat: c.lat, lng: c.lng, items, error: items.length ? null : "router_failed", computed_at: new Date().toISOString() });
+  }
+}
+export const distanceText = (p: any) => (p.distances || []).length
+  ? `\n  المسافة بالسيارة من لوكيشن هذا العقار (محسوبة من الخريطة، تقريبية، لهذا العقار بس): ${(p.distances as any[]).map((d) => `${d.name} حوالي ${d.km} كم (تقريباً ${d.min} دقيقة)`).join(" · ")}`
   : "";
 // Office titles carry owner names ("فيلا الرميس 59 سلطان"), so the agent only sees a neutral label.
 function propLine(p: any) {
@@ -1293,7 +1476,7 @@ function propLine(p: any) {
   const nego = p.listing_purpose === "rent" ? "" : p.price_negotiable === "fixed" ? " | السعر: ثابت" : p.price_negotiable === "negotiable" ? " | السعر: قابل للتفاوض" : " | السعر: ما حدده أحمد";
   // SQL101 / R52 (Ahmed 14 Nov): electricity and water, said only when the office or the owner recorded them
   const util = `${p.electricity_connected === "yes" ? " | الكهرباء: موصلة" : p.electricity_connected === "no" ? " | الكهرباء: غير موصلة" : ""}${p.water_connected === "yes" ? " | الماء: موصل" : p.water_connected === "no" ? " | الماء: غير موصل" : ""}${p.utilities_note ? ` | الماي والكهرباء (جواب أحمد): ${String(p.utilities_note).replace(/\s+/g, " ").slice(0, 200)}` : ""}`;
-  return `- id=${p.id} | ${name} | ${bits}${terms}${rented}${nego}${util} | الزيارة: ${visit}${p.visit_instructions ? ` (${p.visit_instructions})` : ""}${p.map_url ? " | اللوكيشن متوفر (action=send_location)" : " | اللوكيشن غير متوفر"} | الفرع: ${p.branch_key === "muscat" ? "مسقط (رقم 71770030)" : p.branch_key === "barka" ? "بركاء (رقم 92344273)" : "غير محدد"}${p.video ? ` | رابط الفيديو (ترسله إذا طلب فيديو): ${p.video}` : ""}${p.public_details ? `\n  تفاصيل: ${short(p.public_details, 500).replace(/\n+/g, " / ")}` : ""}${p.marketing ? `\n  وصف الإعلان: ${short(p.marketing, 1600)}` : ""}${savedAnswersText(p)}`;
+  return `- id=${p.id} | ${name} | ${bits}${terms}${rented}${nego}${util} | الزيارة: ${visit}${p.visit_instructions ? ` (${p.visit_instructions})` : ""}${p.map_url ? " | اللوكيشن متوفر (action=send_location)" : " | اللوكيشن غير متوفر"} | الفرع: ${p.branch_key === "muscat" ? "مسقط (رقم 71770030)" : p.branch_key === "barka" ? "بركاء (رقم 92344273)" : "غير محدد"}${p.video ? ` | رابط الفيديو (ترسله إذا طلب فيديو): ${p.video}` : ""}${p.public_details ? `\n  تفاصيل: ${short(p.public_details, 500).replace(/\n+/g, " / ")}` : ""}${p.marketing ? `\n  وصف الإعلان: ${short(p.marketing, 1600)}` : ""}${savedAnswersText(p)}${distanceText(p)}`;
 }
 // The same neutral label (type, area, price) for visits, deals and properties no longer available: never the office title
 function neutralLabel(p: any) {
@@ -1559,7 +1742,8 @@ Deno.serve(async (req) => {
     if (!conv || !client) return fail("context_missing", "failed");
     // SQL68: the owner's private line never gets drafts or replies from the agent.
     if (conv.route_key === "owner") return fail("owner_private_route");
-    if (conv.agent_muted) { await watch(); return fail("agent_muted"); }
+    // R134: an inline dry run (writes and sends nothing) may test a muted chat with ignore_mute, e.g. the chat a mistake muted
+    if (conv.agent_muted && !(inline && body?.ignore_mute === true)) { await watch(); return fail("agent_muted"); }
     const to = digits(client.phone_normalized || client.phone);
     const companyNumbers = (routesR.data || []).map((r: any) => digits(r.whatsapp_number)).filter(Boolean);
     if (companyNumbers.includes(to)) return fail("company_number");
@@ -1672,6 +1856,8 @@ Deno.serve(async (req) => {
         if (p) (p.savedAnswers ||= []).length < 8 && p.savedAnswers.push(r);
       }
     } catch (_) { /* no table yet */ }
+    // R134 / SQL174: the drive from each property's own location (cached; computed once per location link)
+    try { await attachDistances(props); } catch (e) { console.error("[reply-agent] distances", String((e as any)?.message || e)); }
     // decision 42 (Ahmed 18 Nov 2026: «العقل يبلغه أكيد»): a sold / reserved notice that was skipped because the client wrote
     // after it was queued (kind property_sold, status skipped, reason sold_client_wrote_after, older rows client_wrote_after) is
     // said by the agent in its first reply, while the property is still gone (not in the available list). Then its reason
@@ -1720,7 +1906,10 @@ Deno.serve(async (req) => {
         .sort((a: any, b: any) => (soldCap(a) ? 1 : 0) - (soldCap(b) ? 1 : 0) || (Number(b.likes || 0) + Number(b.comments || 0)) - (Number(a.likes || 0) + Number(a.comments || 0)));
       p.video = vids[0]?.permalink || null;
       const caps = ((capR as any).data || []).filter((c: any) => c.property_id === p.id && !soldCap(c)).map((c: any) => publicText(c.caption)).sort((a: string, b: string) => b.length - a.length);
-      p.marketing = [publicText(p.public_details), publicText(p.description), caps[0] || ""].sort((a: string, b: string) => b.length - a.length)[0] || ""; // the fullest ad text wins
+      // R134: the office also writes its own notes in description (owner, margin, deed, «المشتري الثاني مب جاد»): «هامش التفاوض
+      // 1000 فقط» went to a buyer (95899468, 28 Nov) and «جنب الفيلا الكبيرة لنفس المالك» to two. A sentence with an office note
+      // never becomes ad text, and with an ad written (public_details) the description is not used as the ad at all.
+      p.marketing = [publicText(p.public_details), p.public_details ? "" : adText(p.description), caps[0] || ""].sort((a: string, b: string) => b.length - a.length)[0] || ""; // the fullest ad text wins
     }
     // 15 Nov 2026 (dry run, three chats): the reel of a group of similar units is saved on one unit, so a photo request about
     // another unit ended as a handoff «ما عندنا رابط فيديو». A unit with no reel uses the reel of its sibling: same owner,
@@ -2746,6 +2935,13 @@ Deno.serve(async (req) => {
     }
     // R132: the last check before anything goes out (finalSendGuard above)
     const saidRecent = history.filter((h: any) => h.direction === "inbound").slice(-4).map((h: any) => String(h.transcript || h.body || "")).join(" ");
+    // R134: a distance, a delivery time or a figure the model was not given never goes out (factGuard above)
+    const factsSeen = prop ? propLine(prop) : "";
+    try {
+      const generalText = generalAnswers.map((a: any) => `${a.question} ${a.answer}`).join("\n");
+      factGuard(out, `${factsSeen}\n${generalText}`, `${context}\n${BRAIN}\n${INVESTOR_KNOWLEDGE}`, saidRecent);
+      if (out.fact_handoff) actionMsgs.length = 0;
+    } catch (e) { console.error("[reply-agent] fact guard", String((e as any)?.message || e)); }
     try {
       const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
@@ -2753,7 +2949,9 @@ Deno.serve(async (req) => {
     } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent); }
     const autoSend = !review && rt.reply_agent_mode === "approval" && !!rule && out.reply_messages.length > 0 && !staleNone
       && ["none", "handoff"].includes(out.action) && (ruleAuto || (rt.auto_send_categories || []).includes(out.category));
-    const analysis: any = { ...out, property_id: prop?.id || null, model: OPENAI_MODEL, dry_run: dry, images_seen: seenImages.length, covers_seen: coversSeen, docs_seen: docsSeen, auto_sent: autoSend, transcribed: pendingAudio.filter((a: any) => a.transcript).length,
+    // R134: what the agent was shown about the property it answered on (saved answers and distances included), so the reply
+    // audit judges the reply against that and not against today's data (a saved answer may be corrected after the reply)
+    const analysis: any = { ...out, property_id: prop?.id || null, facts_seen: factsSeen ? short(factsSeen, 3500) : null, model: OPENAI_MODEL, dry_run: dry, images_seen: seenImages.length, covers_seen: coversSeen, docs_seen: docsSeen, auto_sent: autoSend, transcribed: pendingAudio.filter((a: any) => a.transcript).length,
       ...(redo ? { owner_instruction: redo.instruction, rewritten_at: new Date().toISOString() } : {}) };
     // the customer carries on with the other branch number about the same thing: close what waits there
     if (!review && out.close_other_branch && otherConvId) {
