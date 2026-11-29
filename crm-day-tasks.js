@@ -16,8 +16,8 @@
   const allowed=()=>['owner','manager','agent'].includes(role());
   const isBoss=()=>['owner','manager'].includes(role());
   const muscatToday=()=>new Date(Date.now()+4*3600000).toISOString().slice(0,10);
-  let day=null,data=null,loading=false,openId=null,tab=null;try{tab=localStorage.getItem('crmDayTasksTab');}catch(_){}const picked=new Map(),notes=new Map();
-  const ERR={not_your_task:'هذي المهمة مب لك',result_required:'لازم تختار وش صار أول',day_task_not_found:'المهمة ما عادت موجودة',not_authorized:'ما عندك صلاحية'};
+  let day=null,data=null,loading=false,openId=null,tab=null;try{tab=localStorage.getItem('crmDayTasksTab');}catch(_){}const picked=new Map(),notes=new Map(),meets=new Map();
+  const ERR={not_your_task:'هذي المهمة مب لك',result_required:'لازم تختار وش صار أول',day_task_not_found:'المهمة ما عادت موجودة',not_authorized:'ما عندك صلاحية',meet_details_required:'اختاري وين الموعد (المكتب ولا عند العقار) ومتى (اليوم والساعة)'};
   const errText=e=>{const raw=String(e&&(e.message||e.error)||e||'');for(const k of Object.keys(ERR))if(raw.includes(k))return ERR[k];return 'ما انحفظ: '+raw;};
 
   const digits=p=>{let d=String(p||'').replace(/\D/g,'');if(d.length===8)d='968'+d;return d;};
@@ -69,6 +69,14 @@
   }
 
   const RES_HOT=(it,k)=>(it.results||[]).some(r=>r.key===k&&r.hot);
+  // SQL176: a hot result is a meeting: where (office / at the property) and when are required, and Ahmed gets ONE WhatsApp 3 minutes later
+  const PLACES={office:'🏢 في المكتب',property:'🏠 عند العقار'};
+  const meetText=it=>it.meet_place?'📍 '+(it.meet_place==='office'?'في المكتب':'عند العقار')+(it.meet_when?' · 🕓 '+it.meet_when:''):'';
+  const needMeet=(it,k)=>RES_HOT(it,k)&&!(role()==='owner'&&mine(it));
+  // «اليوم»/«بكره» are stored with their date, so the alert stays right when read the next day
+  const dayDate=off=>{const b=(data&&data.today)||muscatToday();const d=new Date(b+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+off);return d.getUTCDate()+'/'+(d.getUTCMonth()+1);};
+  const meetWhen=id=>{const m=meets.get(id)||{},tm=(m.time||'').trim();return m.day==='other'?tm:((m.day==='بكره'?'بكره '+dayDate(1):'اليوم '+dayDate(0))+' '+tm).trim();};
+  const meetReady=id=>{const m=meets.get(id)||{};return !!(m.place&&m.day&&(m.time||'').trim().length>=1);};
   // 29 Nov (Ahmed: «لازم تفرق بيني وبينها»): the owner's own tasks speak to him (اتصل، قول)، Maram's to her (اتصلي، قولي)
   const mine=it=>!!data&&it.assignee===data.me;
   const G=(it,m,f)=>mine(it)&&isBoss()?m:f;
@@ -92,7 +100,7 @@
       +'<button type="button" class="dt-head" data-dt="toggle" data-id="'+esc(it.id)+'" aria-expanded="'+open+'">'
       +'<span class="dt-num">'+(done?'✓':n)+'</span><span class="dt-main"><b>'+esc(it.person_name)+'</b>'+badge
       +'<span class="dt-title">'+esc(it.title)+'</span>'
-      +(done?'<span class="dt-res'+(RES_HOT(it,it.result_key)?' dt-res-hot':'')+'">'+esc(it.result_label||'خلصت')+' · '+esc(fmtTime(it.done_at))+(it.result_note?' · '+esc(it.result_note):'')+'</span>'
+      +(done?'<span class="dt-res'+(RES_HOT(it,it.result_key)?' dt-res-hot':'')+'">'+esc(it.result_label||'خلصت')+' · '+esc(fmtTime(it.done_at))+(meetText(it)?' · '+esc(meetText(it)):'')+(it.result_note?' · '+esc(it.result_note):'')+'</span>'
             :(it.time_hint?'<span class="dt-when">🕐 '+esc(it.time_hint)+'</span>':''))
       +(boss&&!mine(it)&&timeLine(it)?'<span class="dt-time">'+esc(timeLine(it))+'</span>':'')
       +'</span><span class="dt-arrow">'+(open?'▲':'▼')+'</span></button>';
@@ -120,19 +128,26 @@
       +'<button type="button" class="dt-copy" data-dt="copy" data-k="wa" data-id="'+esc(it.id)+'">📋 نسخ</button></div></div>';
     const canClose=boss||it.assignee===(data&&data.me);
     if(it.status==='done'){
-      h+='<div class="dt-sec dt-fin"><div class="dt-lab">✅ خلصت</div><div class="dt-txt">'+esc(it.result_label||'')+(it.result_note?'<br>📝 '+esc(it.result_note):'')
+      h+='<div class="dt-sec dt-fin"><div class="dt-lab">✅ خلصت</div><div class="dt-txt">'+esc(it.result_label||'')+(meetText(it)?'<br>'+esc(meetText(it)):'')+(it.result_note?'<br>📝 '+esc(it.result_note):'')
         +'<br><small>'+esc(fmtTime(it.done_at))+(it.done_by_name?' · '+esc(it.done_by_name):'')+'</small></div>'
         +(canClose?'<button type="button" class="dt-link" data-dt="undo" data-id="'+esc(it.id)+'">'+G(it,'ضغطت بالغلط؟ رجّعها «باقي»','ضغطت بالغلط؟ رجّعيها «باقي»')+'</button>':'')+'</div>';
     }else if(canClose){
       const sel=picked.get(it.id)||'';
       h+='<div class="dt-sec dt-close-box"><div class="dt-lab">✅ وش صار؟ '+G(it,'اختار','اختاري')+' وحدة</div><div class="dt-results">'
         +(it.results||[]).map(r=>'<button type="button" class="dt-r'+(sel===r.key?' on':'')+'" data-dt="pick" data-id="'+esc(it.id)+'" data-k="'+esc(r.key)+'">'+esc(r.label)+'</button>').join('')+'</div>'
-        +'<label class="dt-lab" for="dtN-'+esc(it.id)+'">📝 ملاحظة (مثلاً الساعة، أو وش قال بالضبط)</label>'
+        +(sel&&needMeet(it,sel)?meetBox(it):'')
+        +'<label class="dt-lab" for="dtN-'+esc(it.id)+'">📝 ملاحظة (وش قال بالضبط)</label>'
         +'<textarea id="dtN-'+esc(it.id)+'" class="fta dt-note" rows="2" dir="auto" data-id="'+esc(it.id)+'">'+esc(notes.get(it.id)||'')+'</textarea>'
-        +'<button type="button" class="btn-primary dt-done-btn" data-dt="done" data-id="'+esc(it.id)+'"'+(sel?'':' disabled')+'>✅ خلصت</button>'
-        +(sel&&RES_HOT(it,sel)&&!mine(it)?'<small class="dt-hint">🔥 أحمد بيوصله واتساب على طول</small>':'')+'</div>';
+        +'<button type="button" class="btn-primary dt-done-btn" data-dt="done" data-id="'+esc(it.id)+'"'+(sel&&(!needMeet(it,sel)||meetReady(it.id))?'':' disabled')+'>✅ خلصت</button>'
+        +(sel&&needMeet(it,sel)?'<small class="dt-hint">'+(isBoss()?'🔥 يوصلك واتساب بعد 3 إلى 5 دقايق فيه وين ومتى.':'🔥 أحمد يوصله واتساب بعد 3 إلى 5 دقايق فيه وين ومتى. لو ضغطتي بالغلط رجّعيها «باقي» بسرعة، وما يوصله شي.')+'</small>':'')+'</div>';
     }
     return h+'</div>';
+  }
+  function meetBox(it){
+    const m=meets.get(it.id)||{},chip=(k,v,label)=>'<button type="button" class="dt-r dt-chip'+(m[k]===v?' on':'')+'" data-dt="meet" data-id="'+esc(it.id)+'" data-f="'+k+'" data-v="'+esc(v)+'">'+esc(label)+'</button>';
+    return '<div class="dt-meet"><div class="dt-lab">📍 وين الموعد؟</div><div class="dt-chips">'+chip('place','office',PLACES.office)+chip('place','property',PLACES.property)+'</div>'
+      +'<div class="dt-lab">🕓 متى؟</div><div class="dt-chips">'+chip('day','اليوم','اليوم')+chip('day','بكره','بكره')+chip('day','other','يوم ثاني')+'</div>'
+      +'<input type="text" class="fta dt-meet-time" dir="auto" maxlength="60" data-id="'+esc(it.id)+'" placeholder="'+(m.day==='other'?'اليوم والساعة، مثلاً الخميس 10 الصبح':'الساعة، مثلاً 4:30 لين 5 العصر')+'" value="'+esc(m.time||'')+'"></div>';
   }
   function bar(p){
     const pct=p.total?Math.round(p.done/p.total*100):0;
@@ -143,8 +158,8 @@
     +'<li>ابدي من فوق. الأهم دايماً أول (عليه 🔥).</li><li>اضغطي على الاسم، تطلع لك كل القصة: مين هو، وش يبي، وش صار معه أمس.</li>'
     +'<li>اضغطي «📞 اتصلي» وقولي الكلام اللي في المربع الأخضر، بنفس الكلمات.</li><li>لو قال شي ثاني، شوفي «لو قال كذا… قولي كذا».</li>'
     +'<li>لو ما رد: اضغطي «💬 افتحي الواتساب بالرسالة» وأرسليها.</li><li>بعدها اختاري وش صار، واكتبي ملاحظة قصيرة، واضغطي «✅ خلصت».</li>'
-    +'<li>لو العميل قال يبي يقابل أحمد أو يتفاوض: اختاري الزر اللي عليه 🔥، وأحمد يوصله واتساب على طول.</li>'
-    +'<li>ما تعطين أي سعر غير السعر المعروض، ولا تاخذين عربون بالتلفون: هذا يصير مع أحمد وجهاً لوجه.</li></ol></details>';
+    +'<li>لو العميل اتفق على موعد: اختاري الزر اللي عليه 🔥، وبعدها وين (المكتب ولا عند العقار) ومتى (اليوم ولا بكره والساعة). أحمد يوصله واتساب بعد 3 إلى 5 دقايق.</li>'
+    +'<li>بالتلفون ما تعطين أي سعر غير السعر المعروض، ولا تاخذين عربون. التفاوض في المكتب بس، وقبل أي عربون أو توقيع اتصلي بأحمد.</li></ol></details>';
 
   function render(){
     const body=byId('dtBody'),sub=byId('dtSub'),title=byId('dtTitle');if(!body||!data)return;
@@ -181,7 +196,7 @@
       h+=todo.map((it,i)=>card(it,i+1,false)).join('');
       if(fin.length)h+='<h3 class="dt-h">✅ اللي خلصتيه ('+fin.length+')</h3>'+fin.map(it=>card(it,0,false)).join('');
     }
-    if(boss)h+='<p class="dt-foot">القائمة تنكتب كل صبح من المحادثات الحقيقية (8–15 تواصل، اللي أقرب للصفقة أول). أي زر عليه 🔥 يوصلك واتساب على طول. الصافي والعمولة ما يطلعون للموظفة.</p>';
+    if(boss)h+='<p class="dt-foot">القائمة تنكتب كل صبح من المحادثات الحقيقية (8–15 تواصل، اللي أقرب للصفقة أول). أي موعد ترتبه الموظفة يوصلك واتساب وحدة بعد 3 إلى 5 دقايق، فيها وين ومتى وآخر شي كتبه العميل. الصافي والعمولة ما يطلعون للموظفة.</p>';
     body.innerHTML=h;
   }
 
@@ -196,11 +211,13 @@
   }
   async function done(id){
     const k=picked.get(id);if(!k){toast(isBoss()?'اختار وش صار أول':'اختاري وش صار أول','error');return;}
+    const it0=(data&&data.items||[]).find(i=>i.id===id),meet=it0&&needMeet(it0,k);
+    if(meet&&!meetReady(id)){toast(isBoss()?'اختار وين ومتى الموعد':'اختاري وين ومتى الموعد','error');return;}
     const btn=document.querySelector('.dt-done-btn[data-id="'+id+'"]');if(btn){btn.disabled=true;btn.textContent='جاري الحفظ…';}
     try{
-      const r=await supa.rpc('crm_day_task_done',{p_id:id,p_result:k,p_note:notes.get(id)||null});if(r.error)throw r.error;
-      picked.delete(id);notes.delete(id);openId=null;
-      toast(r.data&&r.data.hot?'انحفظت 🔥 وأحمد وصله خبر':'انحفظت ✅','success');await load(true);
+      const r=await supa.rpc('crm_day_task_done',{p_id:id,p_result:k,p_note:notes.get(id)||null,p_place:meet?(meets.get(id)||{}).place:null,p_when:meet?meetWhen(id):null});if(r.error)throw r.error;
+      picked.delete(id);notes.delete(id);meets.delete(id);openId=null;
+      toast(r.data&&r.data.alert_in_minutes?(isBoss()?'انحفظت 📅 ويوصلك الموعد بعد دقايق':'انحفظت 📅 وأحمد يوصله الموعد بعد 3 إلى 5 دقايق'):'انحفظت ✅','success');await load(true);
     }catch(e){toast(errText(e),'error');if(btn){btn.disabled=false;btn.textContent='✅ خلصت';}}
   }
   // SQL175: the clock starts at her first real action on her own task (call, WhatsApp, copy, picking a result), not when she reads it
@@ -247,13 +264,16 @@
       if(a==='tab'){tab=b.dataset.k;openId=null;try{localStorage.setItem('crmDayTasksTab',tab);}catch(_){}render();return;}
       if(a==='toggle'){openId=openId===id?null:id;render();const el=document.querySelector('.dt-card[data-id="'+id+'"]');if(el&&openId)el.scrollIntoView({block:'start',behavior:'smooth'});}
       else if(a==='pick'){start(id);picked.set(id,b.dataset.k);render();}
+      else if(a==='meet'){const m=Object.assign({},meets.get(id)||{});m[b.dataset.f]=b.dataset.v;meets.set(id,m);render();}
       else if(a==='done')done(id);
       else if(a==='undo')undo(id);
       else if(a==='copy'){start(id);copy(id,b.dataset.k);}
       else if(a==='prev'||a==='next'){day=shiftDay(day||muscatToday(),a==='prev'?-1:1);openId=null;data=null;load();}
       else if(a==='today'){day=muscatToday();openId=null;data=null;load();}
     });
-    document.addEventListener('input',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('dt-note'))notes.set(t.dataset.id,t.value);});
+    document.addEventListener('input',e=>{const t=e.target;if(!t||!t.classList)return;if(t.classList.contains('dt-note'))notes.set(t.dataset.id,t.value);
+      if(t.classList.contains('dt-meet-time')){const m=Object.assign({},meets.get(t.dataset.id)||{});m.time=t.value;meets.set(t.dataset.id,m);
+        const btn=document.querySelector('.dt-done-btn[data-id="'+t.dataset.id+'"]');if(btn)btn.disabled=!meetReady(t.dataset.id);}});
   }
   const nav=typeof window!=='undefined'?window.navigate:null;
   if(typeof nav==='function')window.navigate=function(id){

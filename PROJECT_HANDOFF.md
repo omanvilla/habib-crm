@@ -13,6 +13,12 @@
 
 ---
 
+## 29 Nov 2026 — SQL176: day-task meeting alert (one message, after 3 min, with where/when)
+- **Why:** Ahmed got the Hamza alert twice (Maram picked the hot result at 9:38 with no time, undid it, picked it again at 10:27), and both said «المكتب» though the buyer chose the villa. Each tap sent an instant WhatsApp; the event_key was only logged.
+- **SQL176 (live, `db/changes/176-day-task-meet-alert.*`):** a hot result on a staff task needs `p_place` (office|property) + `p_when` (`meet_details_required` otherwise). `crm_day_task_done(uuid,text,text,text,text)` (no defaults); the old 3-arg name is a wrapper with the same rules. No send at the tap: `alert_due_at` = +3 min. Cron `crm_day_task_alerts` (*/2, guarded) runs `crm_repair_private.day_task_alerts_tick()`: one WhatsApp + CRM notification with place, time, the buyer's latest inbound line and a ⚠️ if it names another place; `alert_sent_sig` stops repeats; a change sends «✏️ تغيّر الموعد», an undo/non-meeting result after a send sends «❌ انلغى الموعد»; failed owner_notify events re-arm (max 2); per-row EXCEPTION block. Activity row is updated on re-pick.
+- **Checked:** rolled-back test with the test accounts (no instant send; undo+redo = one message with the final place; same pick = nothing; cancel goes; staff cannot call the tick; staff never get owner_note or alert columns). The review found two real crashes in the tick (alias `t` clash, unassigned record) before any alert went out; both fixed live.
+- **Page:** after a 🔥 result, chips «🏢 في المكتب / 🏠 عند العقار» + «اليوم / بكره / يوم ثاني» + time; «خلصت» stays off until all are set. «اليوم/بكره» are stored with the date.
+
 ## 29 Nov 2026 — SQL175: owner tabs + Maram's start/close times (after an independent review)
 - Ahmed: «لازم تفرق بيني وبينها… مهامها هي غير وانا مهامي غير»; «كل مهمة الساعة كم سكرتها بالضبط… كم خذت وقت»; and from now on an independent review team checks before publishing.
 - **Data (live):** Hamza 98272287 moved from Maram's list to Ahmed's (waits for the price from him; Maram had WhatsApped him 8:45); Abu Aleen 99685443 added for Ahmed (visited the Radwan Somhan villa, «جداً جداً جميلة», asked last price). Ahmed's tab today: Hamza, Abu Aleen, Naif, Diwaniya.
