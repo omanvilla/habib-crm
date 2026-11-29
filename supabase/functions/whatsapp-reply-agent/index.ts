@@ -234,10 +234,17 @@ export function factGuard(out: any, own: string, all: string, said = "") {
   if (!msgs.length) return out;
   const ownN = fxNorm(own), ownNums = fxNumbers(own), saidNums = fxNumbers(said), allNums = fxNumbers(all);
   const fixes: string[] = [];
-  let distGone = false, whenGone = false, noteGone = false, negoGone = false;
+  let distGone = false, whenGone = false, noteGone = false, negoGone = false, linkGone = false;
+  const linkSrc = `${own}\n${all}\n${said}`;
   const money: string[] = [];
   const kept = msgs.map((m: string) => m.split(/\n/).filter((line: string) => {
-    if (/https?:\/\//.test(line)) return true;
+    if (/https?:\/\//.test(line)) {
+      // R135: a video / post link must be one the model was given (a property's reel, the chat, a saved answer); a made-up or
+      // misremembered code never goes out
+      const codes = [...line.matchAll(/(?:instagram\.com\/(?:reel|reels|p|tv)\/|facebook\.com\/share\/[a-z]\/|youtu\.be\/|youtube\.com\/shorts\/|tiktok\.com\/[^\s]*?\/video\/)([A-Za-z0-9_-]{5,})/g)].map((x) => x[1]);
+      if (codes.some((c) => !linkSrc.includes(c))) { linkGone = true; return false; }
+      return true;
+    }
     const d = fxDigits(line), n = fxNorm(line);
     if (FX_OFFICE.test(line)) {
       // the line with the office note goes (the ad is one line per fact, so the rest of the ad stays)
@@ -271,7 +278,13 @@ export function factGuard(out: any, own: string, all: string, said = "") {
     out.fact_guard = ["when_not_written"];
     return out;
   }
-  if (!distGone && !whenGone && !noteGone && !negoGone) return out;
+  if (linkGone && !kept.length) {
+    out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true;
+    out.handoff_reason = `فحص المعلومات: الرد كان فيه رابط فيديو مو مسجل لأي عقار، فما انرسل. ${String(out.intent || "").slice(0, 120)}`.trim();
+    out.fact_guard = ["link_not_written"];
+    return out;
+  }
+  if (!distGone && !whenGone && !noteGone && !negoGone && !linkGone) return out;
   let t = kept;
   if (negoGone) {
     fixes.push("negotiation");
@@ -290,6 +303,7 @@ export function factGuard(out: any, own: string, all: string, said = "") {
   }
   if (whenGone) fixes.push("when_not_written");
   if (noteGone) fixes.push("office_note");
+  if (linkGone) fixes.push("link_not_written");
   out.reply_messages = t.slice(0, 3);
   out.fact_guard = fixes;
   return out;
@@ -1874,6 +1888,15 @@ Deno.serve(async (req) => {
         if (p) (p.savedAnswers ||= []).length < 8 && p.savedAnswers.push(r);
       }
     } catch (_) { /* no table yet */ }
+    // R135 (reply audit 29 Nov): twin units of one building («فيلا رضوان الصومحان الجنوبيه 69 -2» and «-3»: same location link,
+    // price, land and built area) are one ad to the client. Ahmed's saved answers were split between them (1 and 4), so a question
+    // about one unit missed the answer saved on the other. Twins share their saved answers.
+    const twinKey = (p: any) => p.map_url ? [p.map_url, p.type, Number(p.price || 0), Number(p.land_size || 0), Number(p.built_size || 0)].join("|") : "";
+    for (const p of props as any[]) {
+      const k = twinKey(p); if (!k) continue;
+      for (const q of props as any[]) if (q.id !== p.id && twinKey(q) === k) for (const a of q.savedAnswers || [])
+        if (!(p.savedAnswers ||= []).some((x: any) => x.id === a.id || x.question === a.question) && p.savedAnswers.length < 8) p.savedAnswers.push(a);
+    }
     // R134 / SQL174: the drive from each property's own location (cached; computed once per location link)
     try { await attachDistances(props); } catch (e) { console.error("[reply-agent] distances", String((e as any)?.message || e)); }
     // decision 42 (Ahmed 18 Nov 2026: «العقل يبلغه أكيد»): a sold / reserved notice that was skipped because the client wrote
@@ -2957,7 +2980,7 @@ Deno.serve(async (req) => {
     const factsSeen = prop ? propLine(prop) : "";
     try {
       const generalText = generalAnswers.map((a: any) => `${a.question} ${a.answer}`).join("\n");
-      factGuard(out, `${factsSeen}\n${generalText}`, `${context}\n${BRAIN}\n${INVESTOR_KNOWLEDGE}`, saidRecent);
+      factGuard(out, `${factsSeen}\n${generalText}`, `${context}\n${BRAIN}\n${INVESTOR_KNOWLEDGE}\n${projectReel || ""}`, saidRecent);
       if (out.fact_handoff) actionMsgs.length = 0;
     } catch (e) { console.error("[reply-agent] fact guard", String((e as any)?.message || e)); }
     try {

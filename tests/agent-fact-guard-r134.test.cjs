@@ -61,7 +61,7 @@ test('R134 everyday replies are left exactly as they are', () => {
   for (const r of [['وعليكم السلام ورحمة الله وبركاته', 'الفيلا متوفره ومفتوحه تقدر تشوفها', 'متى يناسبك تزور ؟'],
     ['كم ميزانيتك ؟'], ['https://www.instagram.com/reel/DgRgs_VCyq3/', 'متى يناسبك تزور ؟'], ['الافضل تشوف المنطقة بنفسك لما تزور عشان تتأكد اذا تناسبك', 'متى يناسبك تزور ؟'],
     ['تقدر تشوفه اليوم الساعة 5']]) {
-    const out = factGuard(sent([...r]), RUMAIS, ALL, 'اليوم الساعة 5');
+    const out = factGuard(sent([...r]), RUMAIS, ALL + ' https://www.instagram.com/reel/DgRgs_VCyq3/', 'اليوم الساعة 5');
     assert.deepStrictEqual(out.reply_messages, r, r.join('|')); assert.strictEqual(out.fact_guard, undefined);
   }
 });
@@ -118,4 +118,16 @@ test('R135 negotiation room, a lower / last price or a discount never goes out; 
     const out = factGuard(sent([...r]), RUMAIS, ALL, 'كم آخر سعر');
     assert.deepStrictEqual(out.reply_messages, r, r.join('|'));
   }
+});
+
+test('R135 a video link nobody gave the model never goes out; a property reel or the client\'s link does', () => {
+  const own = RUMAIS + ' | رابط الفيديو (ترسله إذا طلب فيديو): https://www.instagram.com/reel/DgRgs_VCyq3/';
+  const ok = factGuard(sent(['https://www.instagram.com/reel/DgRgs_VCyq3/', 'متى يناسبك تزور ؟']), own, ALL, 'ممكن الفيديو');
+  assert.deepStrictEqual(ok.reply_messages, ['https://www.instagram.com/reel/DgRgs_VCyq3/', 'متى يناسبك تزور ؟']);
+  const bad = factGuard(sent(['https://www.instagram.com/reel/XyZfake123/', 'متى يناسبك تزور ؟']), own, ALL, 'ممكن الفيديو');
+  assert.deepStrictEqual(bad.reply_messages, ['متى يناسبك تزور ؟']); assert.deepStrictEqual(bad.fact_guard, ['link_not_written']);
+  const only = factGuard(sent(['https://www.instagram.com/reel/XyZfake123/']), own, ALL, 'ممكن الفيديو');
+  assert.strictEqual(only.action, 'handoff'); assert.match(only.handoff_reason, /^فحص المعلومات: الرد كان فيه رابط/);
+  const said = factGuard(sent(['https://www.instagram.com/reel/AbCclient9/', 'هذا الإعلان انباع']), own, ALL, 'https://www.instagram.com/reel/AbCclient9/?igsh=x');
+  assert.strictEqual(said.reply_messages.length, 2);
 });
