@@ -166,7 +166,7 @@
         +esc(t.label)+'<small>خلصت '+t.p.done+' من '+t.p.total+(t.p.hot?' · 🔥 '+t.p.hot:'')+'</small></button>').join('')+'</div>';
       const who=tab==='me'?me:tab,list=items.filter(i=>i.assignee===who);
       const tp=(tabs.find(t=>t.k===tab)||{}).p||{done:0,total:0};
-      h+=tab==='me'?'<p class="dt-tabnote">هذي مهامك أنت: مشترين ينتظرون منك السعر، وقرارات ما يقدر الموظف ياخذها.</p>'
+      h+=tab==='me'?'<p class="dt-tabnote">هذي مهامك أنت: مواعيد المكتب اللي ترتبها مرام مع المشترين، وقرارات الملاك والمكاتب اللي ما يقدر الموظف ياخذها.</p>'
         :bar(tp)+'<p class="dt-tabnote">هذي مهام '+esc(tp.name||'')+'. تحت كل وحدة: متى بدأت (أول ما اتصلت أو فتحت الواتساب أو اختارت نتيجة)، ومتى سكّرت، وكم أخذت تقريباً، ووش النتيجة.</p>';
       const todo=list.filter(i=>i.status!=='done'),fin=list.filter(i=>i.status==='done');
       h+=todo.map((it,i)=>card(it,i+1,true)).join('')||'<div class="dt-empty">'+(list.length?'كلها خلصت ✅':'ما في مهام هنا اليوم.')+'</div>';
