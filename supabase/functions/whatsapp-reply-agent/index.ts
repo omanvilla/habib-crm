@@ -221,16 +221,22 @@ const FX_WHEN = /خلال\s*(\d+\s*)?(شهر|شهور|اشهر|أشهر|اسبو
 const FX_WHEN_ASK = /تسليم|تتسلم|استلام|جاهز|تخلص|يخلص|تكتمل|يكتمل|متى\s*(تجهز|يجهز|تنتهي|ينتهي)|تشطيب/;
 const FX_MONEY = /(\d+(?:\.\d+)?)\s*(الف|ألف|آلاف|الاف|ريال|ر\.?ع|م²|م2|متر|مترمربع)/g;
 const FX_AREA_LINE = "الافضل تشوف المنطقة بنفسك لما تزور عشان تتأكد اذا تناسبك";
+// an office note that reached a reply (95899468: «هامش التفاوض 1000 فقط»)
+const FX_OFFICE = /هامش\s*(ال)?تفاوض|صافي\s*(ال)?مالك|لنفس\s*المالك|المشتري\s*الثاني|ملكي[ةه]\s*باسم|سند\s*(ال)?ملكي|قطع[ةه]\s*(رقم\s*)?\d{3,}|عمول[ةه][^\n]{0,20}\d/;
 export function factGuard(out: any, own: string, all: string, said = "") {
   const msgs = (out.reply_messages || []).map((x: any) => String(x || ""));
   if (!msgs.length) return out;
   const ownN = fxNorm(own), ownNums = fxNumbers(own), saidNums = fxNumbers(said), allNums = fxNumbers(all);
   const fixes: string[] = [];
-  let distGone = false, whenGone = false;
+  let distGone = false, whenGone = false, noteGone = false;
   const money: string[] = [];
   const kept = msgs.map((m: string) => m.split(/\n/).filter((line: string) => {
     if (/https?:\/\//.test(line)) return true;
     const d = fxDigits(line), n = fxNorm(line);
+    if (FX_OFFICE.test(line)) {
+      // the line with the office note goes (the ad is one line per fact, so the rest of the ad stays)
+      noteGone = true; return false;
+    }
     if (FX_DIST.test(d)) {
       const nums = [...d.matchAll(/(\d+(?:\.\d+)?)/g)].map((x) => Number(x[1]));
       const phr = n.match(/نص ساعه|ربع ساعه/g) || [];
@@ -258,7 +264,7 @@ export function factGuard(out: any, own: string, all: string, said = "") {
     out.fact_guard = ["when_not_written"];
     return out;
   }
-  if (!distGone && !whenGone) return out;
+  if (!distGone && !whenGone && !noteGone) return out;
   let t = kept;
   if (distGone) {
     fixes.push("distance_not_written");
@@ -269,6 +275,7 @@ export function factGuard(out: any, own: string, all: string, said = "") {
     if (!t.some((x) => /تزور|زيار|تشوف/.test(x) && /؟/.test(x)) && !["send_location", "send_lockbox", "send_owner_number"].includes(String(out.action || ""))) t.push("متى يناسبك تزور ؟");
   }
   if (whenGone) fixes.push("when_not_written");
+  if (noteGone) fixes.push("office_note");
   out.reply_messages = t.slice(0, 3);
   out.fact_guard = fixes;
   return out;
@@ -1333,6 +1340,11 @@ function publicText(v: unknown) {
     .map((l) => l.split(/(?<=[.؟?!])\s+/).filter((s) => !AD_PITCH_RE.test(s)).join(" ").trim()).filter(Boolean)
     .join("\n").replace(/#\S+/g, "").trim();
 }
+// R134: office notes inside a property's description, never customer text
+export const OFFICE_NOTE_RE = /هامش|عمول|صافي|المالك|مالكها|ملكي[ةه]\s*باسم|سند|قطع[ةه]\s*(رقم\s*)?\d|كروكي|not_available|available|السعر\s*المسجل|لا\s*نقول|نقول\s|يتأكد|انفعلت|المشتري\s*الثاني|تواصل\s*التسويق|أحمد|احمد|من\s*المخطط|من\s*المستندات|الحالة\s/i;
+export function adText(v: unknown) {
+  return publicText(v).split("\n").map((l) => l.split(/(?<=[.؟?!])\s+/).filter((x) => !OFFICE_NOTE_RE.test(x)).join(" ").trim()).filter(Boolean).join("\n").trim();
+}
 const AD_PITCH_RE = /راسل(ني|نا)|كلم(ني|نا)|واتس\s*اب|وارد\s*عليك|وأرد\s*عليك|يسبق\s*يختار|تبي\s*الموقع\s*(أو|او)|ترتيب\s*معاينة|لا\s*تفوت|سارع|العرض\s*لفترة/;
 const CTA_RE = /(^|[\s،.:-])(ارسل|أرسل|ارسلوا|أرسلوا|اكتب|اكتبوا|ابعث|علق|علّق|كومنت|تابعنا|تابعونا|اضغط|للتواصل|التواصل|تواصل|تواصلوا)(?=$|[\s،.:])|الرابط في|البايو|في الخاص|\b(dm|comment|follow)\b/i;
 
@@ -1894,7 +1906,10 @@ Deno.serve(async (req) => {
         .sort((a: any, b: any) => (soldCap(a) ? 1 : 0) - (soldCap(b) ? 1 : 0) || (Number(b.likes || 0) + Number(b.comments || 0)) - (Number(a.likes || 0) + Number(a.comments || 0)));
       p.video = vids[0]?.permalink || null;
       const caps = ((capR as any).data || []).filter((c: any) => c.property_id === p.id && !soldCap(c)).map((c: any) => publicText(c.caption)).sort((a: string, b: string) => b.length - a.length);
-      p.marketing = [publicText(p.public_details), publicText(p.description), caps[0] || ""].sort((a: string, b: string) => b.length - a.length)[0] || ""; // the fullest ad text wins
+      // R134: the office also writes its own notes in description (owner, margin, deed, «المشتري الثاني مب جاد»): «هامش التفاوض
+      // 1000 فقط» went to a buyer (95899468, 28 Nov) and «جنب الفيلا الكبيرة لنفس المالك» to two. A sentence with an office note
+      // never becomes ad text, and with an ad written (public_details) the description is not used as the ad at all.
+      p.marketing = [publicText(p.public_details), p.public_details ? "" : adText(p.description), caps[0] || ""].sort((a: string, b: string) => b.length - a.length)[0] || ""; // the fullest ad text wins
     }
     // 15 Nov 2026 (dry run, three chats): the reel of a group of similar units is saved on one unit, so a photo request about
     // another unit ended as a handoff «ما عندنا رابط فيديو». A unit with no reel uses the reel of its sibling: same owner,

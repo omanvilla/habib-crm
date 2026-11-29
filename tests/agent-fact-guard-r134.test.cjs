@@ -74,3 +74,22 @@ test('R134 coordinates are read from every Google Maps link form', () => {
   assert.strictEqual(coordsOf('https://maps.app.goo.gl/iPwzBvuWk2Jtj97s5'), null);
   assert.strictEqual(coordsOf('https://www.google.com/maps/@35.50924,139.76981,15z'), null); // outside Oman
 });
+test('R134 95899468: an office note in the reply goes, the rest of the ad stays', () => {
+  const ad = 'فيلا جديدة في الرميس بركاء\nالأرض 300 م² والبناء 290 م²\nالسعر 64 الف\nهامش التفاوض 1000 فقط';
+  const out = factGuard(sent([ad, 'متى يناسبك تزور ؟']), RUMAIS, ALL + ' 1000', '');
+  assert.deepStrictEqual(out.reply_messages, ['فيلا جديدة في الرميس بركاء\nالأرض 300 م² والبناء 290 م²\nالسعر 64 الف', 'متى يناسبك تزور ؟']);
+  assert.deepStrictEqual(out.fact_guard, ['office_note']);
+  // R80's commission answer is not an office note
+  const c = ['ما عليك عمولة للمكتب', 'العمولة على الطرف المفوض وهو المالك'];
+  assert.deepStrictEqual(factGuard(sent([...c]), RUMAIS, ALL, 'كم العمولة').reply_messages, c);
+});
+test('R134 a description with office notes is not ad text', () => {
+  const pub = idx.slice(idx.indexOf('function publicText'), idx.indexOf('// Internal type codes'));
+  const fn = new Function(`${strip(pub)}; return adText;`)();
+  const d = 'فيلا جديدة، الرميس بركاء، جنب الفيلا الكبيرة لنفس المالك. الأرض 300 م² والبناء 290 م². بدون مطبخ: المشتري يسويه. هامش التفاوض 1000 فقط. المالك أكد 28 نوفمبر إن المشتري الثاني مب جاد ونسوقها.';
+  const t = fn(d);
+  assert.ok(!/هامش|المالك|المشتري الثاني/.test(t), t);
+  assert.ok(/الأرض 300/.test(t), t);
+  const ad = 'فيلا للبيع في الصومحان جنوب\nالفيلا مكونة من طابقين\nغرفة نوم\nمجلس واسع';
+  assert.strictEqual(fn(ad), ad);
+});
