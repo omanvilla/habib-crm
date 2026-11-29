@@ -1726,7 +1726,8 @@ Deno.serve(async (req) => {
     if (!conv || !client) return fail("context_missing", "failed");
     // SQL68: the owner's private line never gets drafts or replies from the agent.
     if (conv.route_key === "owner") return fail("owner_private_route");
-    if (conv.agent_muted) { await watch(); return fail("agent_muted"); }
+    // R134: an inline dry run (writes and sends nothing) may test a muted chat with ignore_mute, e.g. the chat a mistake muted
+    if (conv.agent_muted && !(inline && body?.ignore_mute === true)) { await watch(); return fail("agent_muted"); }
     const to = digits(client.phone_normalized || client.phone);
     const companyNumbers = (routesR.data || []).map((r: any) => digits(r.whatsapp_number)).filter(Boolean);
     if (companyNumbers.includes(to)) return fail("company_number");
