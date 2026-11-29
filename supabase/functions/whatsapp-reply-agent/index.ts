@@ -223,12 +223,18 @@ const FX_MONEY = /(\d+(?:\.\d+)?)\s*(الف|ألف|آلاف|الاف|ريال|ر
 const FX_AREA_LINE = "الافضل تشوف المنطقة بنفسك لما تزور عشان تتأكد اذا تناسبك";
 // an office note that reached a reply (95899468: «هامش التفاوض 1000 فقط»)
 const FX_OFFICE = /هامش\s*(ال)?تفاوض|صافي\s*(ال)?مالك|لنفس\s*المالك|المشتري\s*الثاني|ملكي[ةه]\s*باسم|سند\s*(ال)?ملكي|قطع[ةه]\s*(رقم\s*)?\d{3,}|عمول[ةه][^\n]{0,20}\d/;
+// R135 (Ahmed 29 Nov 2026: «التفاوض … ما يصير نذكر للزبون الا لما يجينا المكتب او نلتقي معاه عند العقار»): no reply line talks
+// about negotiation room, a lower / last / final price or a discount. Only the fixed wordings pass (R2 «شوف العقار أول واذا ناسبك
+// نتكلم في السعر», R42 «بالنسبة للسعر نعم ثابت», the meeting / office / property line), and never with a figure in them.
+const FX_NEGO = /تفاوض|نتفاوض|مفاوض|ينزل\s*(السعر|المالك|شوي|شي|لك|ل?\d)|المالك\s*(ينزل|يقبل\s*ب|راضي\s*ب)|ننزل|نزلنا|نزله|تنزيل\s*(في\s*)?السعر|نزول\s*(في\s*)?السعر|خصم|تخفيض|اخر\s*سعر|السعر\s*(ال)?نهائي|افضل\s*سعر|نراعيك|بنراعيك|مجال\s*(في\s*السعر|بالسعر|للسعر)|فيه\s*مجال|في\s*مجال\s*(في\s*)?(السعر|للتفاوض)/;
+const FX_NEGO_OK = /شوف العقار اول|نتكلم في السعر|نتكلم فيه لما|السعر (نعم )?ثابت|نعم ثابت|في الاجتماع|في المكتب|عند العقار|غير قابل للتفاوض|ما في تفاوض|مافي تفاوض/;
+const FX_NEGO_LINE = "بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب";
 export function factGuard(out: any, own: string, all: string, said = "") {
   const msgs = (out.reply_messages || []).map((x: any) => String(x || ""));
   if (!msgs.length) return out;
   const ownN = fxNorm(own), ownNums = fxNumbers(own), saidNums = fxNumbers(said), allNums = fxNumbers(all);
   const fixes: string[] = [];
-  let distGone = false, whenGone = false, noteGone = false;
+  let distGone = false, whenGone = false, noteGone = false, negoGone = false;
   const money: string[] = [];
   const kept = msgs.map((m: string) => m.split(/\n/).filter((line: string) => {
     if (/https?:\/\//.test(line)) return true;
@@ -237,6 +243,7 @@ export function factGuard(out: any, own: string, all: string, said = "") {
       // the line with the office note goes (the ad is one line per fact, so the rest of the ad stays)
       noteGone = true; return false;
     }
+    if (FX_NEGO.test(n) && (!FX_NEGO_OK.test(n) || /\d/.test(d))) { negoGone = true; return false; }
     if (FX_DIST.test(d)) {
       const nums = [...d.matchAll(/(\d+(?:\.\d+)?)/g)].map((x) => Number(x[1]));
       const phr = n.match(/نص ساعه|ربع ساعه/g) || [];
@@ -264,8 +271,15 @@ export function factGuard(out: any, own: string, all: string, said = "") {
     out.fact_guard = ["when_not_written"];
     return out;
   }
-  if (!distGone && !whenGone && !noteGone) return out;
+  if (!distGone && !whenGone && !noteGone && !negoGone) return out;
   let t = kept;
+  if (negoGone) {
+    fixes.push("negotiation");
+    if (!t.some((x) => FX_NEGO_OK.test(fxNorm(x)))) {
+      const qi = t.findIndex((x) => /؟\s*$/.test(x) && x.length <= 80);
+      if (qi >= 0) t.splice(qi, 0, FX_NEGO_LINE); else t.push(FX_NEGO_LINE);
+    }
+  }
   if (distGone) {
     fixes.push("distance_not_written");
     if (!t.some((x) => x.includes(FX_AREA_LINE))) {

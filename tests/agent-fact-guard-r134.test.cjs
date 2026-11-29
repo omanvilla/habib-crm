@@ -93,3 +93,29 @@ test('R134 a description with office notes is not ad text', () => {
   const ad = 'فيلا للبيع في الصومحان جنوب\nالفيلا مكونة من طابقين\nغرفة نوم\nمجلس واسع';
   assert.strictEqual(fn(ad), ad);
 });
+
+test('R135 negotiation room, a lower / last price or a discount never goes out; the fixed wordings do', () => {
+  const bad = [
+    ['السعر 64 الف وممكن ينزل شوي لو جاد', 'متى يناسبك تزور ؟'],
+    ['آخر سعر 62 الف', 'متى يناسبك تزور ؟'],
+    ['فيه مجال بسيط في السعر', 'متى يناسبك تزور ؟'],
+    ['المالك يقبل بـ 63 الف'],
+    ['السعر قابل للتفاوض', 'متى يناسبك تزور ؟'],
+    ['بنراعيك في السعر ان شاء الله'],
+    ['نقدر نعطيك خصم 1000 لو دفعت كاش'],
+    ['شوف العقار أول واذا ناسبك نقدر ننزل لك 2000'],
+  ];
+  for (const r of bad) {
+    const out = factGuard(sent([...r]), RUMAIS, ALL + ' 62 63 2000 1000', 'كم آخر سعر');
+    const t = out.reply_messages.join('|');
+    assert.ok(!/ينزل|ننزل|مجال|يقبل|قابل للتفاوض|بنراعيك|خصم|آخر سعر|62|63|2000/.test(t), t);
+    assert.ok(out.reply_messages.some((x) => x.includes('نلتقي عند العقار') || x.includes('شوف العقار')), t);
+    assert.ok(out.fact_guard.includes('negotiation'), t);
+  }
+  for (const r of [['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟'], ['بالنسبة للسعر نعم ثابت لهذه الفيلا'],
+    ['بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب'], ['السعر النهائي والخصم مع المطور في الاجتماع'],
+    ['الفيلا بـ 64 الف', 'تقدر تنزل اللوكيشن من الرابط']]) {
+    const out = factGuard(sent([...r]), RUMAIS, ALL, 'كم آخر سعر');
+    assert.deepStrictEqual(out.reply_messages, r, r.join('|'));
+  }
+});
