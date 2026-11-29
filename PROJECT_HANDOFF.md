@@ -20,7 +20,8 @@
 - **29 Nov list (seeded by hand, source `claude_seed_20261129`):** Maram 14 — Nasser (door hours of the small villa), Hamza 98272287 (visited, liked, asks final price → book a meeting with Ahmed, no price by phone), Ammar 96956265 (bank 68k, book visit), 99413833 (found villa locked, apologise + rebook), 💕 91402014 (visit today), 5 visit results from 27–28 Nov, 4 Wednesday bookings (Nasser villas). Ahmed 2 — Naif 98000159, Diwaniya 95598228.
 - **Daily filling:** cloud task «مهام مرام اليوم (يومي)» (see memory `day-tasks`) writes 8–15 rows each morning Sat–Thu.
 - **Checks:** RLS in a rolled-back block with the test accounts: owner 17 items with owner_note, table denied; staff 1 own item, owner_note 0, table denied, closing another's task → not_your_task, closing own → ok. Node tests 1127 pass. Preview owner + barka (phone size): tile, list, open card, pick result, «خلصت»; owner note shown only to the owner.
-- **Not changed (waits for Ahmed):** Maram's 5 stale old tasks (18–27 Nov) are still open in `tasks`; closing them needs his OK.
+- Ahmed «سكّرها» (card): Maram's 5 stale tasks (18–27 Nov) marked done with a note, nothing deleted.
+- Codex review P2 fixed (PR after #118): `owner_note` goes to role owner only, not managers (live function patched with the same replace).
 
 ## تنبيه العقار الجديد لكل المشترين (27 نوفمبر 2026) — SQL166
 

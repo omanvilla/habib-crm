@@ -90,7 +90,7 @@
       +(it.property_label?'<div class="dt-prop">🏠 '+esc(it.property_label)+'</div>':'')+'</div>'
       +'<div class="dt-acts">'+(tel?'<a class="btn-primary dt-btn" href="'+esc(tel)+'">📞 اتصلي</a>':'')
       +(wa?'<a class="btn-secondary dt-btn" href="'+esc(wa)+'" target="_blank" rel="noopener">💬 واتساب</a>':'')+'</div></div>';
-    if(boss&&it.owner_note)h+=block('🔒','لك بس (الموظفة ما تشوفه)',it.owner_note,'dt-owner');
+    if(role()==='owner'&&it.owner_note)h+=block('🔒','لك بس (الموظفة ما تشوفه)',it.owner_note,'dt-owner');
     h+=block('📌','موضوعه بالضبط',it.topic);
     h+=block('🕐','آخر شي صار معه',it.last_happened);
     h+=block('🎯','هدفك من التواصل',it.goal,'dt-goal');
