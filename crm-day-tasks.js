@@ -231,8 +231,8 @@
     const body=byId('dtBody');if(body&&!quiet&&!data)body.innerHTML='<div class="dt-empty">جاري التحميل…</div>';
     try{
       const dd=day||muscatToday();
-      // SQL177: the agent's own daily tasks, for the owner / manager only (a failure here never hides the people's lists)
-      const [r,b]=await Promise.all([supa.rpc('crm_day_tasks',{p_date:dd}),isBoss()&&(!quiet||tab==='brain'||!brain)?supa.rpc('crm_brain_day',{p_date:dd}).then(x=>x,()=>({error:1})):Promise.resolve({data:null})]);
+      // SQL177: the agent's own daily tasks, for the owner only (a failure here never hides the people's lists)
+      const [r,b]=await Promise.all([supa.rpc('crm_day_tasks',{p_date:dd}),role()==='owner'&&(!quiet||tab==='brain'||!brain)?supa.rpc('crm_brain_day',{p_date:dd}).then(x=>x,()=>({error:1})):Promise.resolve({data:null})]);
       if(r.error)throw r.error;
       data=r.data||{items:[],people:[]};if(!b||b.error)brain=null;else if(b.data)brain=b.data;if(!day)day=data.date;render();homeTile();
     }catch(e){if(body&&!quiet)body.innerHTML='<div class="dt-empty dt-err">تعذر تحميل المهام: '+esc(e.message||e)+'</div>';}

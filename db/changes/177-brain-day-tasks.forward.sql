@@ -1,7 +1,7 @@
 -- SQL177 (29 Nov 2026, Ahmed: «حتى العقل نحن لازم نخليه حاله مهام يعني يسويها يوميا ونشوف ونتابع النتيجة معه … ويمشي مع
 -- أهدافنا … أول شيء هو يحاول العقل وحده … واللي محتاج تدخل عاد ذاك شيء ثاني»).
 -- «مهام العقل»: the reply agent's daily tasks, each tied to the money goal, read from what really happened that day.
--- No new table, nothing written, nothing sent. Owner / manager only (no money figures in it either).
+-- No new table, nothing written, nothing sent. Owner only (it names the commission goal and handoff reasons).
 CREATE OR REPLACE FUNCTION public.crm_brain_day(p_date date DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
@@ -9,7 +9,7 @@ DECLARE
   today date := (now() AT TIME ZONE 'Asia/Muscat')::date; d date; t0 timestamptz; t1 timestamptz;
   tasks jsonb := '[]'::jsonb; j jsonb;
 BEGIN
-  IF c IS NULL OR u IS NULL OR r NOT IN ('owner', 'manager')
+  IF c IS NULL OR u IS NULL OR r <> 'owner'
      OR NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = u AND company_id = c AND is_active) THEN
     RAISE EXCEPTION 'not_authorized' USING ERRCODE = '42501';
   END IF;
@@ -22,16 +22,21 @@ BEGIN
     FROM public.whatsapp_messages m JOIN public.whatsapp_conversations cv ON cv.id = m.conversation_id AND cv.company_id = c
     WHERE m.company_id = c AND m.direction = 'inbound' AND m.created_at >= t0 - interval '1 hour' AND m.created_at < t1 + interval '1 hour'
       AND coalesce(m.message_timestamp, m.created_at) >= t0 AND coalesce(m.message_timestamp, m.created_at) < t1
-      AND cv.route_key IN ('barka', 'muscat') AND (cv.ignored_at IS NULL OR cv.ignored_at < t0)
+      AND cv.route_key IN ('barka', 'muscat') AND cv.ignored_at IS NULL
+      AND coalesce(m.message_type, 'text') NOT IN ('reaction', 'revoke', 'edit', 'unsupported', 'system')
       AND right(regexp_replace(coalesce(cv.customer_phone, ''), '\D', '', 'g'), 8) NOT IN (
         SELECT right(regexp_replace(coalesce(p.phone, ''), '\D', '', 'g'), 8) FROM public.profiles p WHERE p.company_id = c AND coalesce(p.phone, '') <> '')
     GROUP BY 1
   ), st AS (
     SELECT i.conversation_id, i.last_in,
       EXISTS (SELECT 1 FROM public.whatsapp_messages o WHERE o.conversation_id = i.conversation_id AND o.direction = 'outbound'
-              AND coalesce(o.message_timestamp, o.created_at) >= i.last_in) answered,
+              AND coalesce(o.message_timestamp, o.created_at) >= i.last_in)
+      OR EXISTS (SELECT 1 FROM public.whatsapp_reply_drafts dr WHERE dr.conversation_id = i.conversation_id AND dr.created_at >= i.last_in
+              AND dr.status IN ('sent', 'skipped') AND coalesce(dr.analysis ->> 'action', 'none') NOT IN ('handoff', 'book_meeting')
+              AND NOT coalesce((dr.analysis ->> 'dry_run')::boolean, false)) answered,
       (SELECT dr.analysis ->> 'handoff_reason' FROM public.whatsapp_reply_drafts dr WHERE dr.conversation_id = i.conversation_id
          AND dr.created_at >= t0 AND dr.created_at < t1 AND dr.analysis ->> 'action' IN ('handoff', 'book_meeting')
+         AND NOT coalesce((dr.analysis ->> 'dry_run')::boolean, false)
          AND coalesce(dr.analysis ->> 'handoff_reason', '') <> '' ORDER BY dr.created_at DESC LIMIT 1) handed
     FROM ins i
   )
@@ -57,7 +62,7 @@ BEGIN
       (SELECT f.conversation_id FROM public.whatsapp_visit_followups f WHERE f.viewing_id = v.id ORDER BY f.created_at DESC LIMIT 1) fconv
     FROM public.viewings v
     WHERE v.company_id = c AND NOT coalesce(v.archived, false) AND v.viewing_date BETWEEN d - 1 AND d
-      AND v.status NOT IN ('cancelled', 'canceled', 'postponed') AND v.viewing_date < today + (CASE WHEN d < today THEN 1 ELSE 0 END)
+      AND coalesce(v.status, '') NOT IN ('cancelled', 'canceled', 'postponed') AND v.viewing_date < today + (CASE WHEN d < today THEN 1 ELSE 0 END)
   ), s AS (
     SELECT v.*, (v.fsent IS NOT NULL AND EXISTS (SELECT 1 FROM public.whatsapp_messages m WHERE m.conversation_id = v.fconv AND m.direction = 'inbound'
                  AND m.created_at > v.fsent)) replied FROM v
@@ -78,13 +83,14 @@ BEGIN
     SELECT DISTINCT ON (dr.conversation_id) dr.conversation_id, dr.created_at, dr.analysis
     FROM public.whatsapp_reply_drafts dr
     WHERE dr.company_id = c AND dr.created_at >= t0 AND dr.created_at < t1 AND dr.status IN ('sent', 'skipped', 'pending', 'approved')
+      AND NOT coalesce((dr.analysis ->> 'dry_run')::boolean, false)
       AND (coalesce((dr.analysis ->> 'serious_invite')::boolean, false) OR dr.analysis ->> 'handoff_reason' ~ '^\s*(مشتري جاد|تفاوض)\s*:'
-           OR (dr.analysis ->> 'action' = 'book_meeting'))
+           OR (dr.analysis ->> 'action' = 'book_meeting' AND coalesce(dr.analysis -> 'meeting' ->> 'place', 'office') = 'office' AND coalesce(dr.analysis ->> 'category', 'buyer') = 'buyer'))
     ORDER BY dr.conversation_id, dr.created_at DESC
   )
   SELECT jsonb_build_object('key', 'serious', 'icon', '🔥', 'title', 'المشتري الجاد: يعزمه يلتقي عشان السعر ويثبت الموعد',
     'why', 'السعر النهائي بس وجهاً لوجه، والموعد = فرصة عربون',
-    'target', count(*), 'done', count(*) FILTER (WHERE dr.analysis ->> 'action' = 'book_meeting' OR coalesce((dr.analysis ->> 'serious_invite')::boolean, false)),
+    'target', count(*), 'done', count(*) FILTER (WHERE dr.analysis ->> 'action' = 'book_meeting'),
     'escalated', count(*) FILTER (WHERE dr.analysis ->> 'handoff_reason' ~ '^\s*(مشتري جاد|تفاوض)\s*:'),
     'items', coalesce(jsonb_agg(jsonb_build_object('name', coalesce(cl.name, cv.customer_name, 'عميل'), 'phone', right(cv.customer_phone, 8),
         'state', CASE WHEN dr.analysis ->> 'action' = 'book_meeting' THEN 'done' WHEN coalesce((dr.analysis ->> 'serious_invite')::boolean, false) THEN 'asked' ELSE 'escalated' END,
@@ -119,7 +125,7 @@ BEGIN
   tasks := tasks || jsonb_build_array(j);
 
   -- 6) tell old buyers about new listings / follow requests
-  SELECT jsonb_build_object('key', 'outreach', 'icon', '📣', 'title', 'يبلّغ المشترين القدامى بالعقارات الجديدة',
+  SELECT jsonb_build_object('key', 'outreach', 'icon', '📣', 'title', 'يراسل المشترين القدامى (عقار جديد يناسبهم أو انباع اللي سألوا عنه)',
     'why', 'مشتري قديم يعرف العقار الجديد = زيارة بدون إعلان', 'target', NULL,
     'done', (SELECT count(*) FROM public.whatsapp_messages m WHERE m.company_id = c AND m.channel_source = 'crm_outreach' AND m.created_at >= t0 AND m.created_at < t1),
     'escalated', 0, 'items', '[]'::jsonb) INTO j;
@@ -128,8 +134,10 @@ BEGIN
   RETURN jsonb_build_object('date', d, 'today', today, 'tasks', tasks,
     'goal', jsonb_build_object('title', 'عمولة 3,000 ر.ع على الأقل لين 20 ديسمبر', 'days_left', greatest(0, date '2026-12-20' - today),
       'visits_week', (SELECT count(*) FROM public.viewings v WHERE v.company_id = c AND NOT coalesce(v.archived, false)
-                        AND v.viewing_date BETWEEN d - ((extract(dow FROM d)::int + 1) % 7) AND d AND v.status NOT IN ('cancelled', 'canceled')),
+                        AND v.viewing_date BETWEEN d - ((extract(dow FROM d)::int + 1) % 7) AND d AND coalesce(v.status, '') NOT IN ('cancelled', 'canceled')),
       'visits_week_goal', 5));
 END $$;
 REVOKE ALL ON FUNCTION public.crm_brain_day(date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.crm_brain_day(date) TO authenticated;
+-- review 29 Nov: the only company index on drafts is partial (pending), so the day's drafts were a full scan
+CREATE INDEX IF NOT EXISTS whatsapp_reply_drafts_company_created_idx ON public.whatsapp_reply_drafts (company_id, created_at);

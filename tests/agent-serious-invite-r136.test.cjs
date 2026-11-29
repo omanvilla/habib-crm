@@ -9,10 +9,11 @@ const { seriousInvite, factGuard, R136_PRICE, R136_INVITE } = new Function(`${bl
 const meetingYesSrc = idx.match(/const INVITE_RE[\s\S]*?\nfunction meetingYes[\s\S]*?\n}\n/)[0].replace(/:\s*(any|string|number)(\[\])?(\s*\|\s*null)?/g, '');
 const meetingYes = new Function(`${meetingYesSrc}; return meetingYes;`)();
 
-const hand = (why) => ({ reply_messages: [], action: 'handoff', handoff_reason: why, crm_note: 'ملاحظة قديمة' });
+const hand = (why, extra = {}) => ({ reply_messages: [], action: 'handoff', handoff_reason: why, crm_note: 'ملاحظة قديمة', category: 'buyer', ...extra });
+const ASK = 'مرينا هناك ودخلنا عجبني كم اخر سعر';
 
 test('R136 Hamza: saw it and asks the last price → invited to meet, no handoff', () => {
-  const out = seriousInvite(hand('مشتري جاد: قال إنه شاف العقار ويسأل عن آخر سعر: كم آخر سعر البيت'), ['حياك الله'], false);
+  const out = seriousInvite(hand('مشتري جاد: قال إنه شاف العقار ويسأل عن آخر سعر: كم آخر سعر البيت'), ['حياك الله'], false, ASK);
   assert.deepStrictEqual(out.reply_messages, [R136_PRICE, R136_INVITE]);
   assert.strictEqual(out.action, 'none'); assert.strictEqual(out.handoff_reason, null); assert.ok(out.serious_invite);
   assert.match(out.crm_note, /^مشتري جاد \(R136\)/); assert.match(out.crm_note, /ملاحظة قديمة/);
@@ -20,23 +21,23 @@ test('R136 Hamza: saw it and asks the last price → invited to meet, no handoff
 test('R136 the fact guard path (seen + last price after «شوف العقار أول») ends invited too', () => {
   let out = factGuard({ reply_messages: ['شوف العقار اول واذا ناسبك نتكلم في السعر'], action: 'none' }, '', '', 'مرينا هناك ودخلنا عجبني كم اخر سعر');
   assert.strictEqual(out.action, 'handoff');
-  out = seriousInvite(out, [], false);
+  out.category = 'buyer'; out = seriousInvite(out, [], false, ASK);
   assert.deepStrictEqual(out.reply_messages, [R136_PRICE, R136_INVITE]); assert.strictEqual(out.fact_handoff, false);
 });
 test('R136 deposit or booking stays a silent handoff to Ahmed (R79 / R81)', () => {
-  const out = seriousInvite(hand('مشتري جاد: يسأل عن الحجز: كم العربون'), [], false);
+  const out = seriousInvite(hand('مشتري جاد: يسأل عن الحجز: كم العربون'), [], false, ASK);
   assert.strictEqual(out.action, 'handoff'); assert.deepStrictEqual(out.reply_messages, []);
 });
 test('R136 a fixed price is left to R42', () => {
-  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [], true).action, 'handoff');
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [], true, ASK).action, 'handoff');
 });
 test('R136 invited already in the last 7 days → a human takes it (no loop)', () => {
-  const out = seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [R136_PRICE, R136_INVITE], false);
+  const out = seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [R136_PRICE, R136_INVITE], false, ASK);
   assert.strictEqual(out.action, 'handoff'); assert.deepStrictEqual(out.reply_messages, []);
 });
 test('R136 other handoffs are not touched', () => {
   for (const w of ['اجتماع: يبي يمر المكتب', 'سؤال ما عندي جوابه: الكهرباء', 'تفاوض: عرض 60']) {
-    const out = seriousInvite(hand(w), [], false); assert.strictEqual(out.action, 'handoff'); assert.strictEqual(out.handoff_reason, w);
+    const out = seriousInvite(hand(w), [], false, ASK); assert.strictEqual(out.action, 'handoff'); assert.strictEqual(out.handoff_reason, w);
   }
 });
 test('R136 his yes to the invitation books the meeting (meetingYes reads our invite)', () => {
@@ -54,4 +55,20 @@ test('R136 he already gave a time or place (Hamza 29 Nov) → no second invitati
   assert.strictEqual(out.action, 'handoff');
   const ok = seriousInvite(hand('مشتري جاد: زار العقار ويسأل عن السعر'), [], false, 'بشوف الاهل وبشاورهم اليوم علي طول كم اخر سعر');
   assert.strictEqual(ok.action, 'none');
+});
+test('R136 review: deposit flags, non-buyer, no price question, owner rewrite → untouched', () => {
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار ويبي يكمل الإجراءات', { guard_deposit_serious: true }), [], false, ASK).action, 'handoff');
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: صفقة', { category: 'active_deal' }), [], false, ASK).action, 'handoff');
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: يعرض 60 كاش'), [], false, 'اعطيك 60 كاش').action, 'handoff');
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار'), [], false, 'كم اخر سعر ونحول العربون اليوم').action, 'handoff');
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار', { redo: true }), [], false, ASK).action, 'handoff');
+});
+test('R136 review: «المساحة» / «اقل من 60» are not a time; Arabic digits and weekdays are', () => {
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار'), [], false, 'زرتها والمساحة زينة كم اخر سعر').action, 'none');
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار'), [], false, 'شفتها، ما ينزل اقل من 60 ؟').action, 'none');
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار'), [], false, 'كم اخر سعر، اقدر امر من ٤ لين ٥').action, 'handoff');
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار'), [], false, 'كم اخر سعر نتقابل الخميس').action, 'handoff');
+});
+test('R136 review: an earlier R135 pre-visit line does not block the invitation', () => {
+  assert.strictEqual(seriousInvite(hand('مشتري جاد: زار'), ['بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب'], false, ASK).action, 'none');
 });
