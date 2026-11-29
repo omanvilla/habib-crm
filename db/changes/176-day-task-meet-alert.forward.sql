@@ -132,16 +132,16 @@ REVOKE ALL ON FUNCTION crm_repair_private.day_task_alert_send(uuid, text, uuid, 
 -- the sender: runs every 2 minutes, does nothing when no alert is due
 CREATE OR REPLACE FUNCTION crm_repair_private.day_task_alerts_tick()
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $function$
-DECLARE t record; who text; txt text; last_in record; route text; sig text; changed boolean; n integer := 0; convs uuid[]; warn text; hh text;
+DECLARE t record; who text; txt text; lb text; lt timestamptz; route text; sig text; changed boolean; n integer := 0; convs uuid[]; warn text; hh text;
 BEGIN
   -- a WhatsApp the edge function could not deliver (logged failed) is re-armed, twice at most; the CRM notification already exists
-  UPDATE public.crm_day_tasks t SET alert_due_at = clock_timestamp(), alert_tries = t.alert_tries + 1,
+  UPDATE public.crm_day_tasks dt SET alert_due_at = clock_timestamp(), alert_tries = dt.alert_tries + 1,
          alert_sent_sig = NULL, alert_sent_at = NULL
-   WHERE t.alert_sent_at > clock_timestamp() - interval '30 minutes' AND t.alert_due_at IS NULL AND t.alert_tries < 2
-     AND t.alert_sent_sig IS NOT NULL AND t.alert_sent_sig <> 'legacy'
+   WHERE dt.alert_sent_at > clock_timestamp() - interval '30 minutes' AND dt.alert_due_at IS NULL AND dt.alert_tries < 2
+     AND dt.alert_sent_sig IS NOT NULL AND dt.alert_sent_sig <> 'legacy'
      AND EXISTS (SELECT 1 FROM public.whatsapp_automation_events e
-                  WHERE e.company_id = t.company_id AND e.status = 'failed' AND e.created_at >= t.alert_sent_at
-                    AND e.action_type = 'owner_notify' AND e.payload->>'event_key' LIKE 'day_task:' || t.id || ':%');
+                  WHERE e.company_id = dt.company_id AND e.status = 'failed' AND e.created_at >= dt.alert_sent_at
+                    AND e.action_type = 'owner_notify' AND e.payload->>'event_key' LIKE 'day_task:' || dt.id || ':%');
 
   FOR t IN SELECT * FROM public.crm_day_tasks WHERE alert_due_at IS NOT NULL AND alert_due_at <= clock_timestamp() ORDER BY alert_due_at LIMIT 20 FOR UPDATE SKIP LOCKED LOOP
     BEGIN
@@ -168,29 +168,29 @@ BEGIN
       IF t.alert_sent_sig IS NOT DISTINCT FROM sig THEN UPDATE public.crm_day_tasks SET alert_due_at = NULL WHERE id = t.id; CONTINUE; END IF;
       changed := t.alert_sent_sig IS NOT NULL;
       -- the buyer's latest WhatsApp line (the real conversation, not the button)
-      last_in := NULL;
+      lb := NULL; lt := NULL;
       IF cardinality(convs) > 0 THEN
-        SELECT m.created_at, left(coalesce(nullif(btrim(m.transcript), ''), nullif(btrim(m.body), ''), ''), 220) AS b INTO last_in
+        SELECT m.created_at, left(coalesce(nullif(btrim(m.transcript), ''), nullif(btrim(m.body), ''), ''), 220) INTO lt, lb
           FROM public.whatsapp_messages m
          WHERE m.conversation_id = ANY (convs) AND m.direction = 'inbound' AND m.message_timestamp > clock_timestamp() - interval '2 days'
          ORDER BY m.message_timestamp DESC LIMIT 1;
       END IF;
       warn := CASE
-        WHEN last_in.b IS NULL THEN ''
-        WHEN t.meet_place = 'office' AND last_in.b ~ '(ف[يى]لا|ڤيلا|البيت|العقار|عند المنزل|المنزل)' AND last_in.b !~ 'مكتب'
+        WHEN coalesce(lb, '') = '' THEN ''
+        WHEN t.meet_place = 'office' AND lb ~ '(ف[يى]لا|ڤيلا|البيت|العقار|عند المنزل|المنزل)' AND lb !~ 'مكتب'
           THEN E'\n⚠️ العميل في المحادثة ذكر الفيلا/البيت، وهي اختارت المكتب. تأكد.'
-        WHEN t.meet_place = 'property' AND last_in.b ~ 'مكتب' AND last_in.b !~ '(ف[يى]لا|ڤيلا|البيت|العقار)'
+        WHEN t.meet_place = 'property' AND lb ~ 'مكتب' AND lb !~ '(ف[يى]لا|ڤيلا|البيت|العقار)'
           THEN E'\n⚠️ العميل في المحادثة ذكر المكتب، وهي اختارت عند العقار. تأكد.'
         ELSE '' END;
-      hh := CASE WHEN last_in.created_at IS NULL THEN '' ELSE to_char(last_in.created_at AT TIME ZONE 'Asia/Muscat', 'FMHH12:MI')
-              || CASE WHEN extract(hour FROM last_in.created_at AT TIME ZONE 'Asia/Muscat') < 12 THEN ' ص' ELSE ' م' END END;
+      hh := CASE WHEN lt IS NULL THEN '' ELSE to_char(lt AT TIME ZONE 'Asia/Muscat', 'FMHH12:MI')
+              || CASE WHEN extract(hour FROM lt AT TIME ZONE 'Asia/Muscat') < 12 THEN ' ص' ELSE ' م' END END;
       txt := CASE WHEN changed THEN '✏️ تغيّر الموعد' ELSE '📅 موعد جديد' END || ' (رتبته ' || coalesce(who, 'الموظفة') || ')'
           || E'\n👤 ' || t.person_name || coalesce(' · ' || nullif(t.phone, ''), '')
           || coalesce(E'\n🏠 ' || t.property_label, '')
           || E'\n📍 ' || CASE t.meet_place WHEN 'office' THEN 'في المكتب' ELSE 'عند العقار' END
           || E'\n🕓 ' || t.meet_when
           || coalesce(E'\n📝 ملاحظتها: ' || nullif(btrim(t.result_note), ''), '')
-          || CASE WHEN coalesce(last_in.b, '') <> '' THEN E'\n💬 آخر شي كتبه العميل (' || hh || E'): «' || last_in.b || '»' ELSE '' END
+          || CASE WHEN coalesce(lb, '') <> '' THEN E'\n💬 آخر شي كتبه العميل (' || hh || E'): «' || lb || '»' ELSE '' END
           || warn;
       PERFORM crm_repair_private.day_task_alert_send(t.company_id, route, t.client_id,
         CASE WHEN changed THEN '✏️ تغيّر موعد ' ELSE '📅 موعد ' END || t.person_name || ' · ' || t.meet_when, txt, 'day_task:' || t.id || ':' || sig);
