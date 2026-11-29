@@ -69,7 +69,7 @@ BEGIN
         'results', t.results, 'property_label', t.property_label, 'client_id', t.client_id, 'conversation_id', t.conversation_id,
         'status', t.status, 'result_key', t.result_key, 'result_label', t.result_label, 'result_note', t.result_note,
         'done_at', t.done_at, 'done_by_name', db.full_name)
-        || CASE WHEN boss THEN jsonb_build_object('owner_note', t.owner_note) ELSE '{}'::jsonb END
+        || CASE WHEN r = 'owner' THEN jsonb_build_object('owner_note', t.owner_note) ELSE '{}'::jsonb END  -- owner only (managers are staff too)
         ORDER BY (t.assignee <> u), p.full_name, t.sort, t.created_at)
       FROM public.crm_day_tasks t JOIN public.profiles p ON p.id = t.assignee LEFT JOIN public.profiles db ON db.id = t.done_by
       WHERE t.company_id = c AND t.task_date = d AND (boss OR t.assignee = u)), '[]'::jsonb),

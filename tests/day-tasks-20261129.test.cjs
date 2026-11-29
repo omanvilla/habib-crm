@@ -4,7 +4,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 test('SQL173: table closed to authenticated, functions guarded, owner_note only for owner/manager',()=>{
   const f=read('db/changes/173-day-tasks.forward.sql');
   assert(f.includes('REVOKE ALL ON public.crm_day_tasks FROM PUBLIC, anon, authenticated;'));
-  assert(f.includes("CASE WHEN boss THEN jsonb_build_object('owner_note', t.owner_note)"));
+  assert(f.includes("CASE WHEN r = 'owner' THEN jsonb_build_object('owner_note', t.owner_note)"));
   assert(f.includes('(boss OR t.assignee = u)'));
   assert(f.includes("IF t.assignee <> u AND r NOT IN ('owner', 'manager') THEN RAISE EXCEPTION 'not_your_task'"));
   for(const fn of ['crm_day_tasks(date)','crm_day_task_done(uuid, text, text)','crm_day_task_undo(uuid)'])
@@ -17,7 +17,7 @@ test('page: reads only through the RPCs, no money words, wired in index and menu
   const ui=read('crm-day-tasks.js');
   assert(ui.includes("supa.rpc('crm_day_tasks'")&&ui.includes("supa.rpc('crm_day_task_done'")&&ui.includes("supa.rpc('crm_day_task_undo'"));
   assert(!/from\('crm_day_tasks'\)|owner_net|commission/.test(ui));
-  assert(ui.includes('boss&&it.owner_note'),'owner note shown only to the boss');
+  assert(ui.includes("role()==='owner'&&it.owner_note"),'owner note shown only to the boss');
   const idx=read('index.html');
   assert(idx.includes('crm-day-tasks.js?v=')&&idx.includes('crm-day-tasks.css?v='));
   assert(read('crm-simple-ui.js').includes("['اليوم',['mytasks',"));
