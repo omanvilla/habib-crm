@@ -72,4 +72,5 @@ test('R134 coordinates are read from every Google Maps link form', () => {
   assert.deepStrictEqual(coordsOf('https://maps.google.com?q=23.6756055,57.9759753&entry=gps'), { lat: 23.6756055, lng: 57.9759753 });
   assert.deepStrictEqual(coordsOf('https://www.google.com/maps/place/x/@23.61,58.2,15z'), { lat: 23.61, lng: 58.2 });
   assert.strictEqual(coordsOf('https://maps.app.goo.gl/iPwzBvuWk2Jtj97s5'), null);
+  assert.strictEqual(coordsOf('https://www.google.com/maps/@35.50924,139.76981,15z'), null); // outside Oman
 });

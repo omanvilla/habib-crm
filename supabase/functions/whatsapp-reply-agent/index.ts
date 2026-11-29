@@ -1375,7 +1375,8 @@ const savedAnswersText = (p: any) => (p.savedAnswers || []).length
 // location (map_url) to fixed places, from the OSRM road router, kept in property_distances per map_url. Shown on the property
 // line, so «كم تبعد عن مسقط» is answered from the map of that property, never from another one or a guess.
 export const LANDMARKS = [
-  { name: "بداية مسقط (المعبيلة)", lat: 23.6488, lng: 58.1044 },
+  // Al Maabilah South (OSM): Sumhan → 30 km / 30 min, as Ahmed read on Google Maps on 28 Nov
+  { name: "بداية مسقط (المعبيلة)", lat: 23.6379, lng: 58.1153 },
   { name: "مطار مسقط الدولي", lat: 23.5933, lng: 58.2844 },
   { name: "مركز بركاء (السوق والقلعة)", lat: 23.7086, lng: 57.8951 },
 ];
@@ -1386,7 +1387,8 @@ export function coordsOf(u: unknown): { lat: number; lng: number } | null {
     || s.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || s.match(/^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/);
   if (!m) return null;
   const lat = Number(m[1]), lng = Number(m[2]);
-  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+  // Oman only (a link to a shop's page once gave a point in Japan)
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat > 16 && lat < 27 && lng > 51 && lng < 60.5 ? { lat, lng } : null;
 }
 async function resolveCoords(url: string) {
   let u = url;
@@ -1396,15 +1398,17 @@ async function resolveCoords(url: string) {
     if (!/^https:\/\/(maps\.app\.goo\.gl|goo\.gl|maps\.google\.com|www\.google\.com\/maps|google\.com\/maps)/i.test(u)) return null;
     const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(3500) });
     const loc = r.headers.get("location");
-    if (!loc) { const t = await r.text().catch(() => ""); return coordsOf((t.match(/https:\/\/maps\.google\.com[^"'\s]*/) || [""])[0]) || coordsOf((t.match(/@-?\d{1,2}\.\d+,-?\d{1,3}\.\d+/) || [""])[0]); }
+    // only a redirect is trusted: a page's own text holds unrelated points (a place link with no coordinates has none)
     try { await r.body?.cancel(); } catch (_) { /* closed */ }
+    if (!loc) return null;
     u = new URL(loc, u).toString();
   }
   return coordsOf(u);
 }
-// km rounded (to 5 above 10 km), minutes from the router's time plus a quarter for traffic and turns, rounded to 5
+// km rounded (to 5 above 10 km), minutes from the router's time plus a third for traffic and turns, rounded to 5
 export const roundKm = (m: number) => { const k = m / 1000; return k < 10 ? Math.max(1, Math.round(k)) : Math.round(k / 5) * 5; };
-export const roundMin = (s: number) => Math.max(5, Math.round((s * 1.25) / 60 / 5) * 5);
+export const roundMin = (s: number) => Math.max(5, Math.round((s * 1.35) / 60 / 5) * 5);
+const DIST_VER = "#2"; // bump when LANDMARKS or the rounding change, so every property is computed again
 async function attachDistances(props: any[]) {
   const withMap = props.filter((p: any) => p.map_url);
   if (!withMap.length) return;
@@ -1415,7 +1419,7 @@ async function attachDistances(props: any[]) {
   for (const p of withMap) {
     const c: any = cache.get(p.id);
     // a failed lookup is tried again after a day; a good one stays while the location link is the same
-    if (c && c.src === p.map_url && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; continue; }
+    if (c && c.src === p.map_url + DIST_VER && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; continue; }
     todo.push(p);
   }
   if (!todo.length) return;
@@ -1424,7 +1428,7 @@ async function attachDistances(props: any[]) {
     let c: any = null;
     try { c = await resolveCoords(p.map_url); } catch (_) { c = null; }
     if (c) pts.push({ p, c });
-    else await db.from("property_distances").upsert({ property_id: p.id, src: p.map_url, items: [], error: "no_coords", computed_at: new Date().toISOString() });
+    else await db.from("property_distances").upsert({ property_id: p.id, src: p.map_url + DIST_VER, items: [], error: "no_coords", computed_at: new Date().toISOString() });
   }
   if (!pts.length) return;
   const coords = [...pts.map((x) => `${x.c.lng},${x.c.lat}`), ...LANDMARKS.map((l) => `${l.lng},${l.lat}`)].join(";");
@@ -1441,7 +1445,7 @@ async function attachDistances(props: any[]) {
       return Number.isFinite(d) && Number.isFinite(s) && d > 0 ? { name: l.name, km: roundKm(d), min: roundMin(s) } : null;
     }).filter(Boolean) : [];
     if (items.length) p.distances = items;
-    await db.from("property_distances").upsert({ property_id: p.id, src: p.map_url, lat: c.lat, lng: c.lng, items, error: items.length ? null : "router_failed", computed_at: new Date().toISOString() });
+    await db.from("property_distances").upsert({ property_id: p.id, src: p.map_url + DIST_VER, lat: c.lat, lng: c.lng, items, error: items.length ? null : "router_failed", computed_at: new Date().toISOString() });
   }
 }
 export const distanceText = (p: any) => (p.distances || []).length

@@ -179,6 +179,8 @@ const GUARD_AR: Record<string, string> = {
   location_now: "العميل في المنطقة الحين فانرسل اللوكيشن (R131)", guard_area_question: "سؤال عن المنطقة جوابه «شوف المنطقة بنفسك» (R129)",
   guard_distance: "المسافة من الخريطة المحسوبة لهذا العقار (R134)", final_guard: "الفحص الأخير شال تكرار أو وعد (R132)",
   fact_guard: "فحص المعلومات شال معلومة مو مكتوبة لهذا العقار (R134)",
+  guard_location_now: "العميل في المنطقة الحين فانرسل اللوكيشن (R131)", guard_period_hour: "العميل قال فترة (العصر/الصبح) فانرسل اللوكيشن مع سؤال الساعة (R131)",
+  guard_hour_asked: "انسأل عن الساعة التقريبية (R131)", guard_location_on_day: "اللوكيشن يوم الزيارة (R131)",
 };
 async function chatBlock(n: number, conv: any, drafts: any[], start: string) {
   const first = drafts[0].created_at;
@@ -254,7 +256,10 @@ async function audit(companyId: string, opts: { hours?: number; dry?: boolean; t
   const drafts = draftsR.data || [];
   const sent = drafts.filter((d: any) => d.status === "sent"), failed = drafts.filter((d: any) => d.status === "failed");
   const skipped = drafts.filter((d: any) => d.status === "skipped");
-  const judged = drafts.filter((d: any) => d.status === "sent" || (d.status === "skipped" && d.error === "no_reply_needed"));
+  // R134: a message Claude sent by hand on Ahmed's request (analysis.manual_by: the locations of 28 Nov, his answers, the specs)
+  // is the office's, not the agent's: 11 of them were judged as agent replies (Sana, Saud, Um Rakan «location before the day»)
+  const manual = (d: any) => !!d.analysis?.manual_by;
+  const judged = drafts.filter((d: any) => !manual(d) && (d.status === "sent" || (d.status === "skipped" && d.error === "no_reply_needed")));
 
   // conversations of the judged drafts
   const convIds = [...new Set(judged.map((d: any) => d.conversation_id))];
