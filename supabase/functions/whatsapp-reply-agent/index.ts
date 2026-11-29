@@ -229,9 +229,20 @@ const FX_OFFICE = /هامش\s*(ال)?تفاوض|صافي\s*(ال)?مالك|لن�
 const FX_NEGO = /تفاوض|نتفاوض|مفاوض|ينزل\s*(السعر|المالك|شوي|شي|لك|ل?\d)|المالك\s*(ينزل|يقبل\s*ب|راضي\s*ب)|ننزل|نزلنا|نزله|تنزيل\s*(في\s*)?السعر|نزول\s*(في\s*)?السعر|خصم|تخفيض|اخر\s*سعر|السعر\s*(ال)?نهائي|افضل\s*سعر|نراعيك|بنراعيك|مجال\s*(في\s*السعر|بالسعر|للسعر)|فيه\s*مجال|في\s*مجال\s*(في\s*)?(السعر|للتفاوض)/;
 const FX_NEGO_OK = /شوف العقار اول|نتكلم في السعر|نتكلم فيه لما|السعر (نعم )?ثابت|نعم ثابت|في الاجتماع|في المكتب|عند العقار|غير قابل للتفاوض|ما في تفاوض|مافي تفاوض/;
 const FX_NEGO_LINE = "بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب";
+// R135 (dry run of 98272287, 28 Nov: «مرينا هناك وحصلت المالك موجود … دخلت وألقيت نظرة … عجبني … كم آخر سعر البيت؟» got «شوف
+// العقار أول»): a client who says he has seen it and asks the last price is a serious buyer (R42): no reply, Ahmed answers him.
+const FX_SEEN = /مرينا|زرت|زرناه|زرناها|رحت\s*(شفت|اشوف|عند|للبيت|للفيلا)|رحنا\s*(شفنا|نشوف|عند)|شفت(ه|ها)?\s*(البيت|الفيلا|الفله|العقار|امس|اليوم|من\s*داخل)|شفناه|شفناها|دخلت|دخلنا|القيت\s*نظر|عاينت|عاينا|كنت\s*هناك|كنا\s*هناك|حصلت\s*المالك/;
+const FX_LAST_ASK = /اخر\s*سعر|اخرك|اخر\s*شي|السعر\s*(ال)?نهائي|ينزل|تنزل|تفاوض|مجال|خصم|كم\s*تبيع(ه|ها)?\s*(لي|نهائي)/;
 export function factGuard(out: any, own: string, all: string, said = "") {
   const msgs = (out.reply_messages || []).map((x: any) => String(x || ""));
   if (!msgs.length) return out;
+  const saidN = fxNorm(said);
+  if (FX_SEEN.test(saidN) && FX_LAST_ASK.test(saidN) && msgs.some((m: string) => /شوف (العقار|الفيلا|البيت|الشقه|الارض) اول/.test(fxNorm(m)))) {
+    out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true;
+    out.handoff_reason = `مشتري جاد: قال إنه شاف العقار ويسأل عن آخر سعر: ${saidN.slice(-160)}`;
+    out.fact_guard = ["seen_asks_last_price"];
+    return out;
+  }
   const ownN = fxNorm(own), ownNums = fxNumbers(own), saidNums = fxNumbers(said), allNums = fxNumbers(all);
   const fixes: string[] = [];
   let distGone = false, whenGone = false, noteGone = false, negoGone = false, linkGone = false;
@@ -1459,7 +1470,7 @@ async function attachDistances(props: any[]) {
   for (const p of withMap) {
     const c: any = cache.get(p.id);
     // a failed lookup is tried again after a day; a good one stays while the location link is the same
-    if (c && c.src === p.map_url + DIST_VER && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; continue; }
+    if (c && c.src === p.map_url + DIST_VER && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; if (Number.isFinite(c.lat) && c.lat !== null) p.coords = { lat: c.lat, lng: c.lng }; continue; }
     todo.push(p);
   }
   if (!todo.length) return;
@@ -1485,11 +1496,35 @@ async function attachDistances(props: any[]) {
       return Number.isFinite(d) && Number.isFinite(s) && d > 0 ? { name: l.name, km: roundKm(d), min: roundMin(s) } : null;
     }).filter(Boolean) : [];
     if (items.length) p.distances = items;
+    p.coords = c;
     await db.from("property_distances").upsert({ property_id: p.id, src: p.map_url + DIST_VER, lat: c.lat, lng: c.lng, items, error: items.length ? null : "router_failed", computed_at: new Date().toISOString() });
   }
 }
-export const distanceText = (p: any) => (p.distances || []).length
-  ? `\n  المسافة بالسيارة من لوكيشن هذا العقار (محسوبة من الخريطة، تقريبية، لهذا العقار بس): ${(p.distances as any[]).map((d) => `${d.name} حوالي ${d.km} كم (تقريباً ${d.min} دقيقة)`).join(" · ")}`
+// R135 (reply audit, 92719887: «انا فالرميس 23.6692507 | 58.0134688 الإستراحة الي معاك هل قريب هالموقع ؟» went silent to Ahmed):
+// when the client sent his own location in the last messages, the drive from it to each property is computed too (one OSRM call).
+export function clientPoint(text: string): { lat: number; lng: number } | null {
+  const m = String(text || "").match(/(-?\d{1,2}\.\d{3,})\s*[|,،]\s*(-?\d{1,3}\.\d{3,})/) || String(text || "").match(/[?&](?:q|query|ll)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);
+  if (!m) return null;
+  const lat = Number(m[1]), lng = Number(m[2]);
+  return lat >= 16 && lat <= 27 && lng >= 51 && lng <= 60.5 ? { lat, lng } : null;
+}
+async function attachClientDistances(props: any[], said: string) {
+  const c = clientPoint(said);
+  const ps = props.filter((p: any) => p.coords).slice(0, 24);
+  if (!c || !ps.length) return;
+  const coords = [`${c.lng},${c.lat}`, ...ps.map((p: any) => `${p.coords.lng},${p.coords.lat}`)].join(";");
+  try {
+    const t = await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=distance,duration`, { signal: AbortSignal.timeout(5000) });
+    const j: any = t.ok ? await t.json() : null;
+    if (j?.code !== "Ok") return;
+    ps.forEach((p: any, i: number) => {
+      const d = j.distances?.[0]?.[i + 1], s = j.durations?.[0]?.[i + 1];
+      if (Number.isFinite(d) && Number.isFinite(s)) p.clientDist = { km: roundKm(d), min: roundMin(s) };
+    });
+  } catch (_) { /* no answer: nothing is added */ }
+}
+export const distanceText = (p: any) => ((p.distances || []).length || p.clientDist)
+  ? `\n  المسافة بالسيارة من لوكيشن هذا العقار (محسوبة من الخريطة، تقريبية، لهذا العقار بس): ${[...(p.distances || []) as any[], ...(p.clientDist ? [{ name: "الموقع اللي أرسله العميل", ...p.clientDist }] : [])].map((d) => `${d.name} حوالي ${d.km} كم (تقريباً ${d.min} دقيقة)`).join(" · ")}`
   : "";
 // Office titles carry owner names ("فيلا الرميس 59 سلطان"), so the agent only sees a neutral label.
 function propLine(p: any) {
@@ -1899,6 +1934,7 @@ Deno.serve(async (req) => {
     }
     // R134 / SQL174: the drive from each property's own location (cached; computed once per location link)
     try { await attachDistances(props); } catch (e) { console.error("[reply-agent] distances", String((e as any)?.message || e)); }
+    try { await attachClientDistances(props, history.filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.body || "")).join("\n")); } catch (_) { /* never in the way */ }
     // decision 42 (Ahmed 18 Nov 2026: «العقل يبلغه أكيد»): a sold / reserved notice that was skipped because the client wrote
     // after it was queued (kind property_sold, status skipped, reason sold_client_wrote_after, older rows client_wrote_after) is
     // said by the agent in its first reply, while the property is still gone (not in the available list). Then its reason

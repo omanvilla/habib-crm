@@ -131,3 +131,26 @@ test('R135 a video link nobody gave the model never goes out; a property reel or
   const said = factGuard(sent(['https://www.instagram.com/reel/AbCclient9/', 'هذا الإعلان انباع']), own, ALL, 'https://www.instagram.com/reel/AbCclient9/?igsh=x');
   assert.strictEqual(said.reply_messages.length, 2);
 });
+
+test('R135 the client\'s own location is read from what he sent', () => {
+  const b = strip(idx.slice(idx.indexOf('export function clientPoint'), idx.indexOf('async function attachClientDistances')).replace(/\): \{ lat: number; lng: number \} \| null \{/, ') {'));
+  const clientPoint = new Function(`${b}; return clientPoint;`)();
+  assert.deepStrictEqual(clientPoint('انا فالرميس الحبيب 23.6692507 | 58.0134688 الإستراحة'), { lat: 23.6692507, lng: 58.0134688 });
+  assert.deepStrictEqual(clientPoint('https://maps.google.com/?q=23.61,58.2'), { lat: 23.61, lng: 58.2 });
+  assert.strictEqual(clientPoint('السعر 64.000 | 290.000'), null);
+  assert.strictEqual(clientPoint('كم السعر'), null);
+});
+
+test('R135 98272287: he says he saw it and asks the last price: no «شوف العقار أول», Ahmed answers (مشتري جاد)', () => {
+  const said = 'صراحة مرينا هناك وحصلت المالك موجود، طيب دخلت وألقيت نظرة على كل المرافق. ما شاء الله البيت زين، فمبدئياً عجبني … تقريباً كم آخر سعر البيت؟';
+  const out = factGuard(sent(['الحمدلله', 'شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟']), RUMAIS, ALL, said);
+  assert.strictEqual(out.action, 'handoff'); assert.deepStrictEqual(out.reply_messages, []);
+  assert.match(out.handoff_reason, /^مشتري جاد:/);
+  // a client who has not seen it still gets «شوف العقار أول»
+  const r = ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟'];
+  assert.deepStrictEqual(factGuard(sent([...r]), RUMAIS, ALL, 'كم آخر سعر للفيلا').reply_messages, r);
+});
+test('R135 «شفت الإعلان وعجبني» is not a visit', () => {
+  const r = ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟'];
+  assert.deepStrictEqual(factGuard(sent([...r]), RUMAIS, ALL, 'شفت الاعلان وعجبني كم آخر سعر').reply_messages, r);
+});
