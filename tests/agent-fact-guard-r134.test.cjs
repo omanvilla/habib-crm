@@ -154,3 +154,7 @@ test('R135 «شفت الإعلان وعجبني» is not a visit', () => {
   const r = ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟'];
   assert.deepStrictEqual(factGuard(sent([...r]), RUMAIS, ALL, 'شفت الاعلان وعجبني كم آخر سعر').reply_messages, r);
 });
+test('R135 the «شوف العقار أول» line comes before the questions', () => {
+  const out = factGuard(sent(['متى يناسبك تزور ؟', 'اسمك الكريم ؟', 'شوف العقار أول واذا ناسبك نتكلم في السعر']), RUMAIS, ALL, 'كم آخر سعر');
+  assert.deepStrictEqual(out.reply_messages, ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟', 'اسمك الكريم ؟']);
+});

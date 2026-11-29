@@ -243,6 +243,13 @@ export function factGuard(out: any, own: string, all: string, said = "") {
     out.fact_guard = ["seen_asks_last_price"];
     return out;
   }
+  // R135 (dry run: «متى يناسبك تزور ؟ / اسمك الكريم ؟ / شوف العقار أول واذا ناسبك نتكلم في السعر»): the price line comes before the
+  // questions, so the reply still ends with the question
+  {
+    const pi = msgs.findIndex((m: string) => /^شوف (العقار|الفيلا|البيت|الشقه|الارض) اول/.test(fxNorm(m)) && !/؟/.test(m));
+    const qi = msgs.findIndex((m: string) => /؟\s*$/.test(m) && m.length <= 80);
+    if (pi > 0 && qi >= 0 && qi < pi) { const [line] = msgs.splice(pi, 1); msgs.splice(qi, 0, line); out.reply_messages = [...msgs]; }
+  }
   const ownN = fxNorm(own), ownNums = fxNumbers(own), saidNums = fxNumbers(said), allNums = fxNumbers(all);
   const fixes: string[] = [];
   let distGone = false, whenGone = false, noteGone = false, negoGone = false, linkGone = false;
@@ -1470,7 +1477,7 @@ async function attachDistances(props: any[]) {
   for (const p of withMap) {
     const c: any = cache.get(p.id);
     // a failed lookup is tried again after a day; a good one stays while the location link is the same
-    if (c && c.src === p.map_url + DIST_VER && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; if (Number.isFinite(c.lat) && c.lat !== null) p.coords = { lat: c.lat, lng: c.lng }; continue; }
+    if (c && c.src === p.map_url + DIST_VER && (c.items?.length || Date.now() - new Date(c.computed_at).getTime() < 86400000)) { if (c.items?.length) p.distances = c.items; if (!c.error && c.lat >= 16 && c.lat <= 27 && c.lng >= 51 && c.lng <= 60.5) p.coords = { lat: c.lat, lng: c.lng }; continue; }
     todo.push(p);
   }
   if (!todo.length) return;
