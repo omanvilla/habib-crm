@@ -16,7 +16,7 @@
   const allowed=()=>['owner','manager','agent'].includes(role());
   const isBoss=()=>['owner','manager'].includes(role());
   const muscatToday=()=>new Date(Date.now()+4*3600000).toISOString().slice(0,10);
-  let day=null,data=null,loading=false,openId=null,tab=null;try{tab=localStorage.getItem('crmDayTasksTab');}catch(_){}const picked=new Map(),notes=new Map(),meets=new Map();
+  let day=null,data=null,brain=null,loading=false,openId=null,tab=null;try{tab=localStorage.getItem('crmDayTasksTab');}catch(_){}const picked=new Map(),notes=new Map(),meets=new Map();
   const ERR={not_your_task:'هذي المهمة مب لك',result_required:'لازم تختار وش صار أول',day_task_not_found:'المهمة ما عادت موجودة',not_authorized:'ما عندك صلاحية',meet_details_required:'اختاري وين الموعد (المكتب ولا عند العقار) ومتى (اليوم والساعة)'};
   const errText=e=>{const raw=String(e&&(e.message||e.error)||e||'');for(const k of Object.keys(ERR))if(raw.includes(k))return ERR[k];return 'ما انحفظ: '+raw;};
 
@@ -149,6 +149,29 @@
       +'<div class="dt-lab">🕓 متى؟</div><div class="dt-chips">'+chip('day','اليوم','اليوم')+chip('day','بكره','بكره')+chip('day','other','يوم ثاني')+'</div>'
       +'<input type="text" class="fta dt-meet-time" dir="auto" maxlength="60" data-id="'+esc(it.id)+'" placeholder="'+(m.day==='other'?'اليوم والساعة، مثلاً الخميس 10 الصبح':'الساعة، مثلاً 4:30 لين 5 العصر')+'" value="'+esc(m.time||'')+'"></div>';
   }
+  // «مهام العقل» (SQL177 crm_brain_day): what the WhatsApp agent did today on each of its tasks, and what it could not do
+  function brainProgress(b){
+    let done=0,total=0,esc2=0;(b.tasks||[]).forEach(t=>{if(t.target==null)return;const tg=Number(t.target)||0;total+=tg;done+=Math.min(Number(t.done)||0,tg);esc2+=Number(t.escalated)||0;});
+    return {done,total,hot:0,esc:esc2};
+  }
+  const BSTATE={done:['✅','dt-bs-done','خلص'],asked:['⏳','dt-bs-asked','سأله وينتظر رده'],escalated:['🙋','dt-bs-esc','ما قدر، راح لإنسان'],human:['👤','dt-bs-esc','عند إنسان'],waiting:['⌛','dt-bs-wait','باقي ما سواه']};
+  function brainView(b){
+    const g=b.goal||{},ts=b.tasks||[];
+    let h='<div class="dt-goal"><b>🎯 '+esc(g.title||'')+'</b><span>باقي '+esc(g.days_left)+' يوم · زيارات هالأسبوع '+esc(g.visits_week)+' من '+esc(g.visits_week_goal)+'</span></div>';
+    h+='<p class="dt-tabnote">العقل يحاول أول بنفسه في الواتساب. اللي عليه 🙋 يعني ما قدر وراح لمرام (اتصال) أو لك (قرار أو فلوس). الأرقام من اللي صار فعلاً في هاليوم.</p>';
+    h+=ts.map(t=>{
+      const tg=t.target,dn=Number(t.done)||0,pct=tg?Math.min(100,Math.round(dn/tg*100)):(dn?100:0);
+      const items=(t.items||[]).slice(0,25);
+      return '<div class="dt-card dt-brain'+(tg!=null&&dn>=tg&&!t.escalated?' dt-done':'')+'"><div class="dt-bhead"><span class="dt-bicon">'+esc(t.icon)+'</span><span class="dt-main"><b>'+esc(t.title)+'</b>'
+        +'<span class="dt-when">'+esc(t.why)+'</span></span><span class="dt-bnum">'+(tg==null?esc(dn):esc(dn)+' من '+esc(tg))+(t.escalated?'<small>🙋 '+esc(t.escalated)+'</small>':'')+'</span></div>'
+        +'<div class="dt-body"><div class="dt-bar"><i style="width:'+pct+'%"></i></div>'
+        +(items.length?'<ul class="dt-blist">'+items.map(i=>{const st=BSTATE[i.state]||BSTATE.waiting;
+          return '<li class="'+st[1]+'"><span title="'+esc(st[2])+'">'+st[0]+'</span> <b>'+esc(i.name||'')+'</b>'+(i.phone?' <small dir="ltr">'+esc(i.phone)+'</small>':'')+'<div>'+esc(i.note||'')+'</div></li>';}).join('')+'</ul>'
+          :(tg===0?'<div class="dt-when">ما في شي من هالنوع اليوم.</div>':''))
+        +'</div></div>';
+    }).join('');
+    return h;
+  }
   function bar(p){
     const pct=p.total?Math.round(p.done/p.total*100):0;
     return '<div class="dt-prog"><div class="dt-prog-top"><b>'+esc(p.name)+'</b><span>خلصت '+p.done+' من '+p.total+(p.hot?' · 🔥 '+p.hot+' حارة':'')
@@ -168,7 +191,7 @@
     if(title)title.textContent=boss?'مهام اليوم':(isToday?'مهامي اليوم':'مهامي');
     if(sub)sub.textContent=fmtDay(data.date)+(isToday?' (اليوم)':'');
     let h='';
-    if(!items.length){
+    if(!items.length&&!(boss&&brain)){
       h='<div class="dt-empty">'+(isToday?(boss?'ما في مهام لليوم لين الحين. القائمة تنكتب كل صبح الساعة 7.':'ما في مهام لك اليوم لين الحين 🌷 القائمة تجهز كل صبح.'):'ما في مهام في هاليوم.')+'</div>';
       body.innerHTML=h;return;
     }
@@ -176,12 +199,15 @@
       // 29 Nov (Ahmed): two clear tabs, his own tasks and each staff member's, never mixed on one list
       const others=people.filter(p=>p.id!==me),myP=people.find(p=>p.id===me)||{done:0,total:0};
       const tabs=[{k:'me',label:'🧑‍💼 مهامي أنا',p:myP}].concat(others.map(p=>({k:p.id,label:'👤 مهام '+p.name,p})));
+      // 29 Nov (Ahmed: «حتى العقل … حاله مهام … يسويها يوميا ونشوف ونتابع النتيجة»): the agent's tab, after the people
+      if(brain)tabs.push({k:'brain',label:'🤖 مهام العقل',p:brainProgress(brain)});
       if(!tabs.some(t=>t.k===tab))tab=myP.total?'me':(tabs[1]||tabs[0]).k;
       h+='<div class="dt-tabs" role="tablist">'+tabs.map(t=>'<button type="button" role="tab" class="dt-tab'+(t.k===tab?' on':'')+'" aria-selected="'+(t.k===tab)+'" data-dt="tab" data-k="'+esc(t.k)+'">'
         +esc(t.label)+'<small>خلصت '+t.p.done+' من '+t.p.total+(t.p.hot?' · 🔥 '+t.p.hot:'')+'</small></button>').join('')+'</div>';
+      if(tab==='brain'&&brain){h+=brainView(brain);body.innerHTML=h;return;}
       const who=tab==='me'?me:tab,list=items.filter(i=>i.assignee===who);
       const tp=(tabs.find(t=>t.k===tab)||{}).p||{done:0,total:0};
-      h+=tab==='me'?'<p class="dt-tabnote">هذي مهامك أنت: مواعيد المكتب اللي ترتبها مرام مع المشترين، وقرارات الملاك والمكاتب اللي ما يقدر الموظف ياخذها.</p>'
+      h+=tab==='me'?'<p class="dt-tabnote">هذي مهامك أنت بس: المواعيد اللي ثبتها العقل أو مرام مع المشترين الجادين، وقرارات الملاك والمكاتب والعربون. الباقي على العقل أول، وبعده مرام.</p>'
         :bar(tp)+'<p class="dt-tabnote">هذي مهام '+esc(tp.name||'')+'. تحت كل وحدة: متى بدأت (أول ما اتصلت أو فتحت الواتساب أو اختارت نتيجة)، ومتى سكّرت، وكم أخذت تقريباً، ووش النتيجة.</p>';
       const todo=list.filter(i=>i.status!=='done'),fin=list.filter(i=>i.status==='done');
       h+=todo.map((it,i)=>card(it,i+1,true)).join('')||'<div class="dt-empty">'+(list.length?'كلها خلصت ✅':'ما في مهام هنا اليوم.')+'</div>';
@@ -204,8 +230,11 @@
     if(loading||!allowed())return;loading=true;
     const body=byId('dtBody');if(body&&!quiet&&!data)body.innerHTML='<div class="dt-empty">جاري التحميل…</div>';
     try{
-      const r=await supa.rpc('crm_day_tasks',{p_date:day||muscatToday()});if(r.error)throw r.error;
-      data=r.data||{items:[],people:[]};if(!day)day=data.date;render();homeTile();
+      const dd=day||muscatToday();
+      // SQL177: the agent's own daily tasks, for the owner only (a failure here never hides the people's lists)
+      const [r,b]=await Promise.all([supa.rpc('crm_day_tasks',{p_date:dd}),role()==='owner'&&(!quiet||tab==='brain'||!brain)?supa.rpc('crm_brain_day',{p_date:dd}).then(x=>x,()=>({error:1})):Promise.resolve({data:null})]);
+      if(r.error)throw r.error;
+      data=r.data||{items:[],people:[]};if(!b||b.error)brain=null;else if(b.data)brain=b.data;if(!day)day=data.date;render();homeTile();
     }catch(e){if(body&&!quiet)body.innerHTML='<div class="dt-empty dt-err">تعذر تحميل المهام: '+esc(e.message||e)+'</div>';}
     finally{loading=false;}
   }

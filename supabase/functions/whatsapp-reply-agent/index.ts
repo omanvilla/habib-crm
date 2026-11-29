@@ -326,6 +326,43 @@ export function factGuard(out: any, own: string, all: string, said = "") {
   out.fact_guard = fixes;
   return out;
 }
+// R136 (Ahmed 29 Nov 2026: «اللي يزور … بعد الزياره العقل المفروض يسالهم ويتابع معاهم … حتى بخصوص الجادين … ما لازم مرام
+// تتدخل هنا»): a buyer who visited and asks the last price is no longer left with no reply while Ahmed is alerted. The agent
+// answers that the price is talked about face to face and invites him to meet (office or at the property); his yes or his time
+// books the meeting (R45 / meetingYes) and that alert reaches Ahmed with the time. Only once per chat in 7 days: asked again
+// after the invitation, or a deposit / booking question (R79 / R81), or a fixed price (R42) stays as before.
+export const R136_PRICE = "بالنسبة للسعر نتكلم فيه لما نلتقي في المكتب او عند العقار";
+// the invitation names the office only: a meeting «عند العقار» is read as a visit by R121 and meetingYes books «office"
+export const R136_INVITE = "نرتب لك اجتماع في المكتب، متى يناسبك ؟";
+// He already said when or where (dry run 98272287 29 Nov: «افضل عند الڤيلا فترة العصر … من 4 ونص لحد 5»): no second invitation, the
+// silent handoff stays so a person confirms the time he gave. (Review 29 Nov: «المساحة» and «اقل من 60» are not a time.)
+const R136_WHEN = /الساع[ةه]|[0-9٠-٩]{1,2}\s*(و\s*نص|ونص|:[0-9٠-٩])|من\s*[0-9٠-٩]{1,2}\s*(ل|الى|إلى|لين|لحد|-)|العصر|عصرا|الصبح|الصباح|المغرب|الظهر|بالليل|المساء|(^|\s)(المسا|مسا)(\s|$)|بكره|بكرة|بكرا|باجر|السبت|الاحد|الأحد|الاثنين|الإثنين|الثلاثاء|الاربعاء|الأربعاء|الخميس|الجمعه|الجمعة|عند\s*ال(ڤ|ف)يل|عند\s*(البيت|العقار)/;
+const R136_ASK = /اخر\s*سعر|آخر\s*سعر|اخرك|آخرك|اخر\s*شي|السعر\s*(ال)?نهائي|نهائي|ينزل|تنزل|تفاوض|مجال|خصم|كم\s*تبيع|بكم|كم\s*السعر|كم\s*سعر/;
+const R136_MONEY = /عربون|العربون|حجز|احجز|أحجز|نحجز|يحجز|دفعه|دفعة|مقدم|تحويل|عقد|اوقع|أوقع|توقيع/;
+// cheap check first (no database read on most messages)
+export function seriousEligible(out: any, fixedPrice: boolean, said = "") {
+  const why = String(out.handoff_reason || "");
+  if (out.action !== "handoff" || !/^\s*مشتري جاد\s*:/.test(why)) return false;
+  if (out.guard_deposit_serious || out.guard_booking_serious) return false; // R79 / R81: money stays with Ahmed
+  if (out.category && out.category !== "buyer") return false; // active deal, investor, owner…
+  const s = String(said || "");
+  if (R136_MONEY.test(s) || R136_MONEY.test(why)) return false;
+  if (!R136_ASK.test(s)) return false; // the label alone is not a price question
+  if (fixedPrice) return false; // R42: «ثابت» is answered by its own rule
+  if (R136_WHEN.test(s)) return false; // he gave a time or place: a person confirms it
+  if (out.redo || out.owner_instruction) return false; // an owner rewrite is never overridden
+  return true;
+}
+export function seriousInvite(out: any, recentOurs: string[], fixedPrice: boolean, said = "") {
+  if (!seriousEligible(out, fixedPrice, said)) return out;
+  if (recentOurs.some((t) => /نرتب لك اجتماع/.test(String(t || "")))) return out; // invited already: a human takes it
+  const why = String(out.handoff_reason || "");
+  out.reply_messages = [R136_PRICE, R136_INVITE];
+  out.action = "none";
+  out.crm_note = `مشتري جاد (R136): العقل عزمه يلتقي عشان السعر. ${why.replace(/^\s*مشتري جاد\s*:\s*/, "")}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1500);
+  out.handoff_reason = null; out.fact_handoff = false; out.serious_invite = true;
+  return out;
+}
 // </fact-guard>
 function ownerDecisions(out: any, lines: string[], c: any) {
   let texts = [...lines];
@@ -3026,6 +3063,17 @@ Deno.serve(async (req) => {
       factGuard(out, `${factsSeen}\n${generalText}`, `${context}\n${BRAIN}\n${INVESTOR_KNOWLEDGE}\n${projectReel || ""}`, saidRecent);
       if (out.fact_handoff) actionMsgs.length = 0;
     } catch (e) { console.error("[reply-agent] fact guard", String((e as any)?.message || e)); }
+    // R136: the serious buyer is invited to meet instead of waiting in silence (seriousInvite above)
+    try {
+      let lo136 = -1; history.forEach((h: any, i: number) => { if (h.direction === "outbound") lo136 = i; });
+      const newestSaid = history.slice(lo136 + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
+      if (!redo && seriousEligible(out, prop?.price_negotiable === "fixed", newestSaid)) {
+        const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
+        const ours = await db.from("whatsapp_messages").select("body").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since7).limit(200);
+        seriousInvite(out, (ours.data || []).map((r: any) => r.body), prop?.price_negotiable === "fixed", newestSaid);
+      }
+      if (out.serious_invite) actionMsgs.length = 0;
+    } catch (e) { console.error("[reply-agent] serious invite", String((e as any)?.message || e)); }
     try {
       const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
