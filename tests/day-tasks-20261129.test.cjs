@@ -23,12 +23,13 @@ test('page: reads only through the RPCs, no money words, wired in index and menu
   assert(read('crm-simple-ui.js').includes("['اليوم',['mytasks',"));
 });
 
-test('SQL174: start time only by the assignee, owner tabs, owner tasks in his own voice',()=>{
-  const f=read('db/changes/174-day-tasks-times.forward.sql');
-  assert(f.includes("IF t.assignee = u AND t.started_at IS NULL AND t.status = 'todo' THEN"));
+test('SQL175: start time only by the assignee, owner tabs, owner tasks in his own voice',()=>{
+  const f=read('db/changes/175-day-tasks-times.forward.sql');
+  assert(f.includes("IF t.assignee = u AND t.started_at IS NULL AND t.status = 'todo' AND t.task_date ="));
   assert(f.includes('REVOKE ALL ON FUNCTION public.crm_day_task_start(uuid) FROM PUBLIC, anon;'));
   assert.strictEqual(f,read('supabase/migrations/20261129090000_day_tasks_times.sql'));
   const ui=read('crm-day-tasks.js');
   assert(ui.includes("supa.rpc('crm_day_task_start'")&&ui.includes('data-dt="tab"')&&ui.includes("G(it,'اتصل','اتصلي')"));
-  assert(ui.includes('if(!it||!mine(it)||'),'only her own task starts the clock');
+  assert(ui.includes('if(isBoss())return;')&&ui.includes('a[data-start]'),'only her own action starts the clock');
+  assert(!ui.includes('if(openId)start(id)'),'reading a task does not start it');
 });
