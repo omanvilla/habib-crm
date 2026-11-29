@@ -65,3 +65,10 @@
 .dt-meet{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:8px 10px;margin-bottom:10px}
 .dt-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.dt-chip{flex:1 1 120px;text-align:center}
 .dt-meet-time{width:100%;box-sizing:border-box}
+/* «مهام العقل» (SQL177) */
+.dt-goal{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:10px 12px;margin:8px 0}
+.dt-goal span{color:#065f46;font-size:13.5px}
+.dt-bhead{display:flex;gap:10px;align-items:flex-start;padding:12px 14px}
+.dt-bicon{font-size:22px;line-height:1}.dt-bnum{font-weight:800;white-space:nowrap;text-align:end}.dt-bnum small{display:block;font-weight:600;color:#b45309;font-size:12px}
+.dt-blist{list-style:none;margin:8px 0 0;padding:0;font-size:14px}.dt-blist li{padding:6px 0;border-top:1px solid var(--border,#eef2f7);line-height:1.6}
+.dt-blist li div{color:var(--muted,#6b7280);font-size:13px}.dt-bs-esc b{color:#b45309}
