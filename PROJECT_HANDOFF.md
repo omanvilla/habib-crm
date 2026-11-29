@@ -13,6 +13,12 @@
 
 ---
 
+## 29 Nov 2026 (evening) — R137 + SQL178 locked villa + Maram calls only
+- **R137 live** (whatsapp-reply-agent v126 → 90f2eb0, Ahmed «انشرها الحين» 13:17Z; rollback: d760dd2). Buyer asks last price: not said it suits him → «الفيلا ناسبتك ؟»; liked (no negation) / yes to it / asked again → «بالنسبة للسعر نتكلم فيه في المكتب» + «نرتب لك اجتماع في المكتب، متى يناسبك ؟». Never the owner, never «عند العقار». Audit v20 → 90f2eb0 knows R136/R137 (it used to mute every serious buyer).
+- **SQL178 live**: `crm_repair_private.locked_visit_tick` (cron `locked_visit_tick`, every 5 min 7–22 Muscat). Visitor (viewing yesterday/today) says locked: key unknown → outreach kind `owner_key` to the owner (owner found by owner_client_id or owners.phone; muted owner chat allowed, negotiation not); key known → no owner message, alert Ahmed if still not found / nobody told him in 10 min; unsent ask after 10 min → alert; owner answer → alert with visitor. whatsapp-outreach v17 and whatsapp-visit-templates v8 → 90f2eb0; template owner_key_ask_ar_v1 PENDING at Meta. Rollback: db/changes/178-*.rollback.sql.
+- **7:12 list** recreated as `trig_0125nTfhgnLSFJCLiG2JsvQ8` (prompt docs/prompt-day-tasks-0712.txt): Maram calls + hard interventions only, wa_text null (her manual WhatsApp sets manual_reply and silences the brain), result_key 'moved_to_brain' never carried over. 8 chats handed back to the brain 29 Nov (agent_returned_at).
+- Next SQL 179, next rule R138. Open idea: save the owner's key answer into visit_instructions and tell the visitor automatically.
+
 ## 29 Nov 2026 — Brain first, Maram for calls, Ahmed last: R136 + SQL177 «مهام العقل» + the 7:12 list rewritten
 - **Ahmed:** «الأشياء اللي العقل يقدر يسويها خليه يسويها … مرام … اتصالات … العقل نحن لازم نخليه حاله مهام يسويها يوميا ونشوف النتيجة … أول شيء يحاول العقل وحده». The full split is `docs/تقسيم-الشغل-العقل-مرام-أحمد.md` (wins over older lines).
 - **Found:** Maram's list duplicated the agent: Yousef 77341712 got the automatic «كيف شفت العقار» at 9:08 and Maram had a call for the same thing; Musa the same on 27 Nov. And the «serious buyer» was NOT handled by the agent: it went silent («مشتري جاد:» handoff to Ahmed), so Maram's call was the only follow-up.
