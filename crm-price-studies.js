@@ -233,19 +233,23 @@
     if(i.status==='kept_internal')return '<span class="cps-chip ok">داخلية: ما انرسلت للمالك · طلعت مهمة «زيارة وتوقيع»</span>';
     return '';
   }
-  /* SQL150 (Ahmed 21 Nov 2026): the office called this owner, he did not ask for a study. «موافق» keeps it inside the office
-     when his price is not above our asking price (and opens «زيارة وتوقيع»); above it, the «السعر أعلى من السوق» message goes. */
+  /* SQL150 (Ahmed 21 Nov 2026) + SQL185 (Ahmed 30 Nov 2026: «هذه الرسالة زين نوقفها»): the office went to this owner, he did
+     not ask for a study. Nothing is sent to him, whatever his price: «موافق» keeps it inside the office and opens «زيارة وتوقيع»,
+     or a decision for Ahmed when his price is above ours. A broker's property: studied, kept inside, Ahmed decides. */
+  const internal=i=>i.internal_reason==='office'||i.internal_reason==='broker';
   function outreachLine(i){
+    if(!['awaiting_approval','approved','send_failed','waiting_owner'].includes(i.status))return '';
+    if(i.internal_reason==='broker')return '<p class="cps-note"><b>عقار وسيط</b>: الدراسة لنا احنا بس، ما تنرسل للوسيط. «موافق» يخليها داخلية وتطلع لأحمد مهمة «قرار: عقار وسيط». شرطنا مع أي وسيط (حتى حلمي): ينزّل لوحته من العقار'+(i.broker_sign_down_at?' · ✅ نزّل لوحته':'')+'.</p>';
+    if(i.internal_reason==='office'){
+      const ask=Number(i.owner_price||0),high=ask&&ask>Number(i.asking_price||0);
+      return '<p class="cps-note"><b>احنا اللي رحنا له</b> (مرام اتصلت أو جبناه من السوق): الدراسة لنا احنا بس، ما ينرسل له شي. «موافق» يخليها داخلية و'
+        +(high?'تطلع لأحمد مهمة «قرار: سعر المالك أعلى من سعرنا»':ask?'تطلع مهمة «زيارة وتوقيع»':'تطلع مهمة «زيارة وتوقيع» تسأله فيها عن سعره')+'.</p>';
+    }
     if(!['awaiting_approval','approved','send_failed'].includes(i.status))return '';
     // 21 Nov 2026 (Ahmed): a villa or building gets no number before the office inspected it
     const sv=i.task_id?saved(i.task_id):null,seen=!!(sv&&(String(sv.note||'').trim()||(sv.photos||[]).length));
     if(i.property_kind==='مبنى'&&!seen)return '<p class="cps-note">فيلا أو مبنى بدون معاينة: ما نرسل رقم للمالك قبل المعاينة. «موافق» يخليها داخلية وتطلع مهمة «زيارة وتوقيع»، والسعر تعطيه له في الزيارة مع ورقة التكلفة اللي في التقرير الداخلي. بعد المعاينة احفظها تحت واضغط «أعد الدراسة بعد المعاينة»</p>';
-    if(!i.office_outreach)return '';
-    const ask=Number(i.owner_price||0),fits=!ask||ask<=Number(i.asking_price||0);
-    return '<p class="cps-note">من اتصال المكتب: المالك ما طلب دراسة. '+(fits
-      ?(ask?'سعره مناسب (مب أعلى من سعر العرض)، فـ«موافق» يخليها داخلية وما ترسل له شي، وتطلع مهمة «زيارة وتوقيع»'
-        :'سعره مب مسجل، فـ«موافق» يخليها داخلية وتطلع مهمة «زيارة وتوقيع» تسأله فيها عن سعره')
-      :'سعره أعلى من سعر العرض، فـ«موافق» يرسل له الرسالة تحت (السعر أعلى من السوق) مع التقرير')+'</p>';
+    return '';
   }
   /* SQL152 (Ahmed 21 Nov 2026): the document grade. A: deed + krookie (+ completion certificate for a building).
      B: deed + krookie, something else missing. C: deed or krookie missing: no study, no listing until the papers come. */
@@ -255,7 +259,7 @@
     return '<p class="cps-note cps-grade cps-grade-'+esc(i.doc_grade)+'"><b>درجة العقار '+esc(i.doc_grade)+'</b>: '+esc(GRADE[i.doc_grade])+(i.doc_grade_note?' · '+esc(i.doc_grade_note):'')+'</p>';
   }
   // a study that can still be sent from the phone (SQL146)
-  const phoneable=i=>['awaiting_approval','approved','waiting_owner','send_failed'].includes(i.status);
+  const phoneable=i=>['awaiting_approval','approved','waiting_owner','send_failed'].includes(i.status)&&!internal(i);
   function card(i){
     const id=esc(i.id),open=i.status==='awaiting_approval',retry=i.status==='approved'||i.status==='send_failed';
     const place=[i.area,i.wilayat].filter(Boolean).join(' ، ');
@@ -281,8 +285,8 @@
       +(i.task_id&&!['sent','sending','waiting_owner'].includes(i.status)?inspBox(i.task_id)
         +(open?'<div class="cps-restudy"><button type="button" class="btn-secondary" data-cps="restudy" data-id="'+id+'">أعد الدراسة بعد المعاينة</button>'
           +'<small class="cps-facts">يحفظ المعاينة ويرجّع الدراسة لـ Claude بملاحظة «معاينة المكتب» عشان يدرسها من جديد</small></div>':''):'')
-      +'<label class="cps-label">الرسالة اللي توصل المالك'+(open?' (تقدر تعدلها)':'')
-      +'<textarea class="fi" rows="6" dir="auto" data-cps-msg="'+id+'"'+(open?'':' readonly')+'>'+esc(i.owner_message||'')+'</textarea></label>'
+      +(internal(i)?'':'<label class="cps-label">الرسالة اللي توصل المالك'+(open?' (تقدر تعدلها)':'')
+      +'<textarea class="fi" rows="6" dir="auto" data-cps-msg="'+id+'"'+(open?'':' readonly')+'>'+esc(i.owner_message||'')+'</textarea></label>')
       /* R88 / SQL108 (Ahmed 16 Nov 2026): the owner did not answer «دراسة سعر عقارك جاهزة» (WhatsApp lets the system send only that
          after 24 hours), or the send failed: the office sends it from the phone's WhatsApp, message and report ready here. */
       /* SQL146 (Ahmed 19 Nov 2026): also while it waits for approval, for the owner and the staff: the same message and the same
@@ -292,11 +296,11 @@
         +'<div class="cps-actions"><button type="button" class="btn-primary" data-cps="phone" data-id="'+id+'">1) افتح واتساب والرسالة جاهزة</button>'
         +'<button type="button" class="btn-secondary" data-cps="phone-file" data-id="'+id+'">2) ملف التقرير (شارك أو حمّل)</button>'
         +'<button type="button" class="btn-secondary" data-cps="phone-done" data-id="'+id+'">3) تم الإرسال</button></div></div>':'')
-      +(open?'<div class="cps-actions"><button type="button" class="btn-primary" data-cps="approve" data-id="'+id+'">موافق</button>'
+      +(open?'<div class="cps-actions"><button type="button" class="btn-primary" data-cps="approve" data-id="'+id+'">'+(internal(i)?'موافق (تظل داخلية)':'موافق')+'</button>'
         +'<button type="button" class="btn-secondary" data-cps="reject" data-id="'+id+'">رفض مع ملاحظة</button></div>'
         +'<div class="cps-reject" data-cps-reject="'+id+'" hidden><textarea class="fi" rows="3" dir="auto" data-cps-note="'+id+'" placeholder="اكتب ملاحظتك لـ Claude: وش يعدل في الدراسة"></textarea>'
         +'<button type="button" class="btn-primary" data-cps="reject-send" data-id="'+id+'">رجّعها لـ Claude</button></div>':'')
-      +(retry?'<div class="cps-actions"><button type="button" class="btn-primary" data-cps="approve" data-id="'+id+'">ارسل الحين</button>'
+      +(retry?'<div class="cps-actions"><button type="button" class="btn-primary" data-cps="approve" data-id="'+id+'">'+(internal(i)?'موافق (تظل داخلية)':'ارسل الحين')+'</button>'
         +'<button type="button" class="btn-secondary" data-cps="reject" data-id="'+id+'">رفض مع ملاحظة</button></div>'
         +'<div class="cps-reject" data-cps-reject="'+id+'" hidden><textarea class="fi" rows="3" dir="auto" data-cps-note="'+id+'" placeholder="اكتب ملاحظتك لـ Claude: وش يعدل في الدراسة"></textarea>'
         +'<button type="button" class="btn-primary" data-cps="reject-send" data-id="'+id+'">رجّعها لـ Claude</button></div>':'')

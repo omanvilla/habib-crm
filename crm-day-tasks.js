@@ -93,6 +93,23 @@
     if(dn)return '✅ سكّرت '+fmtTime(dn)+' (ما انعرف متى بدأت)';
     return '';
   }
+  /* SQL185 (Ahmed 30 Nov 2026, rulebook 6.3ب/ج): every task has an estimated time, counted a bit generously (a call + writing
+     what happened = 5 minutes), and the list runs in order from 8:00, the most important first. The clock time next to each one is
+     where she should be if she goes in order: a guide, not an appointment. */
+  const DAY_START=8*60;
+  const estOf=it=>Number(it.est_minutes||0)||0;
+  function planOf(list){
+    const m=new Map();let t=DAY_START;
+    list.slice().sort((a,b)=>(a.sort||0)-(b.sort||0)).forEach(it=>{const e=estOf(it);if(!e)return;m.set(it.id,{at:t,est:e});t+=e;});
+    return m;
+  }
+  const clock=mn=>{const h=Math.floor(mn/60),mm=mn%60,h12=h>12?h-12:h;return h12+':'+String(mm).padStart(2,'0')+(h<12?' الصبح':h<15?' الظهر':' العصر');};
+  let plan=new Map();
+  const planLine=it=>{const p=plan.get(it.id);return p?'<span class="dt-when dt-est">⏱️ حوالي '+esc(dur(p.est))+' · 🕗 تقريباً '+esc(clock(p.at))+'</span>':'';};
+  function totalLine(list){
+    const sum=list.reduce((a,it)=>a+estOf(it),0),left=list.filter(i=>i.status!=='done').reduce((a,it)=>a+estOf(it),0);
+    return sum?'<p class="dt-tabnote">⏱️ وقت القائمة كلها تقريباً '+esc(dur(sum))+(left&&left<sum?' · الباقي '+esc(dur(left)):'')+'. الأهم فوق، ابدي من أول وحدة الساعة 8.</p>':'';
+  }
   function card(it,n,boss){
     const done=it.status==='done',open=openId===it.id;
     const badge=it.priority==='close'?'<span class="dt-badge dt-close">🔥 أهم شي اليوم</span>':it.priority==='hot'?'<span class="dt-badge dt-hot">⚡ مستعجل</span>':'';
@@ -101,7 +118,7 @@
       +'<span class="dt-num">'+(done?'✓':n)+'</span><span class="dt-main"><b>'+esc(it.person_name)+'</b>'+badge
       +'<span class="dt-title">'+esc(it.title)+'</span>'
       +(done?'<span class="dt-res'+(RES_HOT(it,it.result_key)?' dt-res-hot':'')+'">'+esc(it.result_label||'خلصت')+' · '+esc(fmtTime(it.done_at))+(meetText(it)?' · '+esc(meetText(it)):'')+(it.result_note?' · '+esc(it.result_note):'')+'</span>'
-            :(it.time_hint?'<span class="dt-when">🕐 '+esc(it.time_hint)+'</span>':''))
+            :(it.time_hint?'<span class="dt-when">🕐 '+esc(it.time_hint)+'</span>':'')+planLine(it))
       +(boss&&!mine(it)&&timeLine(it)?'<span class="dt-time">'+esc(timeLine(it))+'</span>':'')
       +'</span><span class="dt-arrow">'+(open?'▲':'▼')+'</span></button>';
     if(open)h+=detail(it,boss);
@@ -178,9 +195,11 @@
       +(p.last_done_at?' · آخر وحدة '+esc(fmtTime(p.last_done_at)):'')+'</span></div><div class="dt-bar"><i style="width:'+pct+'%"></i></div></div>';
   }
   const HELP='<details class="dt-help"><summary>❔ كيف أشتغل على هالصفحة؟</summary><ol>'
-    +'<li>ابدي من فوق. الأهم دايماً أول (عليه 🔥).</li><li>اضغطي على الاسم، تطلع لك كل القصة: مين هو، وش يبي، وش صار معه أمس.</li>'
+    +'<li>ابدي من فوق الساعة 8. الأهم دايماً أول (عليه 🔥). ما في رقم لازم توصلينه: المطلوب تخلصين القائمة بالترتيب.</li>'
+    +'<li>جنب كل وحدة وقتها التقريبي (⏱️) والساعة اللي المفروض توصلينها فيها لو مشيتي بالترتيب (🕗). مثال: اتصال + كتابة إيش صار = 5 دقايق.</li><li>اضغطي على الاسم، تطلع لك كل القصة: مين هو، وش يبي، وش صار معه أمس.</li>'
     +'<li>اضغطي «📞 اتصلي» وقولي الكلام اللي في المربع الأخضر، بنفس الكلمات.</li><li>لو قال شي ثاني، شوفي «لو قال كذا… قولي كذا».</li>'
-    +'<li>لو ما رد: اضغطي «💬 افتحي الواتساب بالرسالة» وأرسليها.</li><li>بعدها اختاري وش صار، واكتبي ملاحظة قصيرة، واضغطي «✅ خلصت».</li>'
+    +'<li>لو ما رد: اختاري «📵 ما رد» وخلاص، مهمتك خلصت. لا تكتبين له واتساب بيدك: العقل يسكت في المحادثة لو كتبتي.</li><li>بعدها اختاري وش صار، واكتبي ملاحظة قصيرة (وش قال بالضبط)، واضغطي «✅ خلصت». المهمة تتسكر لما تسوين خطوتك، مب لما يرد هو.</li>'
+    +'<li>لو رد عليك بعدين: لو رد بالواتساب يبين لحاله. لو اتصل: اكتبي وش قال في ملاحظات الزبون.</li>'
     +'<li>لو العميل اتفق على موعد: اختاري الزر اللي عليه 🔥، وبعدها وين (المكتب ولا عند العقار) ومتى (اليوم ولا بكره والساعة). أحمد يوصله واتساب بعد 3 إلى 5 دقايق.</li>'
     +'<li>بالتلفون ما تعطين أي سعر غير السعر المعروض، ولا تاخذين عربون. التفاوض في المكتب بس، وقبل أي عربون أو توقيع اتصلي بأحمد.</li></ol></details>';
 
@@ -209,6 +228,7 @@
       const tp=(tabs.find(t=>t.k===tab)||{}).p||{done:0,total:0};
       h+=tab==='me'?'<p class="dt-tabnote">هذي مهامك أنت بس: المواعيد اللي ثبتها العقل أو مرام مع المشترين الجادين، وقرارات الملاك والمكاتب والعربون. الباقي على العقل أول، وبعده مرام.</p>'
         :bar(tp)+'<p class="dt-tabnote">هذي مهام '+esc(tp.name||'')+'. تحت كل وحدة: متى بدأت (أول ما اتصلت أو فتحت الواتساب أو اختارت نتيجة)، ومتى سكّرت، وكم أخذت تقريباً، ووش النتيجة.</p>';
+      plan=planOf(list);if(tab!=='me')h+=totalLine(list);
       const todo=list.filter(i=>i.status!=='done'),fin=list.filter(i=>i.status==='done');
       h+=todo.map((it,i)=>card(it,i+1,true)).join('')||'<div class="dt-empty">'+(list.length?'كلها خلصت ✅':'ما في مهام هنا اليوم.')+'</div>';
       if(fin.length)h+='<h3 class="dt-h">✅ اللي خلص ('+fin.length+')</h3>'+fin.map(it=>card(it,0,true)).join('');
@@ -217,12 +237,12 @@
       const left=p.total-p.done;
       h+='<div class="dt-hero"><div class="dt-hero-n">'+p.done+' من '+p.total+'</div><div><b>'+(left===0?'خلصتي كل مهام اليوم 🌟 ما قصرتي!':'باقي لك '+left+' '+(left===1?'مهمة':'مهام'))+'</b>'
         +'<small>اضغطي على أي اسم عشان تشوفين كل شي عنه</small></div></div><div class="dt-bar dt-bar-big"><i style="width:'+(p.total?Math.round(p.done/p.total*100):0)+'%"></i></div>';
-      h+=HELP;
+      h+=HELP;plan=planOf(items);h+=totalLine(items);
       const todo=items.filter(i=>i.status!=='done'),fin=items.filter(i=>i.status==='done');
       h+=todo.map((it,i)=>card(it,i+1,false)).join('');
       if(fin.length)h+='<h3 class="dt-h">✅ اللي خلصتيه ('+fin.length+')</h3>'+fin.map(it=>card(it,0,false)).join('');
     }
-    if(boss)h+='<p class="dt-foot">القائمة تنكتب كل صبح من المحادثات الحقيقية (8–15 تواصل، اللي أقرب للصفقة أول). أي موعد ترتبه الموظفة يوصلك واتساب وحدة بعد 3 إلى 5 دقايق، فيها وين ومتى وآخر شي كتبه العميل. الصافي والعمولة ما يطلعون للموظفة.</p>';
+    if(boss)h+='<p class="dt-foot">القائمة تنكتب كل صبح من المحادثات الحقيقية، بدون رقم ثابت: على حسب شغل اليوم، اللي أقرب للصفقة أول من الساعة 8، ولكل مهمة وقت تقديري. أي موعد ترتبه الموظفة يوصلك واتساب وحدة بعد 3 إلى 5 دقايق، فيها وين ومتى وآخر شي كتبه العميل. الصافي والعمولة ما يطلعون للموظفة.</p>';
     body.innerHTML=h;
   }
 
