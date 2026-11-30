@@ -537,7 +537,7 @@ export function r145Lines(texts: string[], c: any) {
   const outbound = (c.history || []).filter((h: any) => h.direction === "outbound").map((h: any) => String(h.transcript || h.body || ""));
   const serving = ["send_location", "send_lockbox", "book_viewing"].includes(String(c.action || ""));
   if (serving && c.prop && ["open", "lockbox"].includes(String(c.prop.visit_method || "")) && !c.viewingTime && ["buyer", "tenant"].includes(String(c.category || ""))
-    && !c.hourSaidRe.test(inbound.slice(-3).join(" \n ")) && !t.some((x) => c.askHourRe.test(x))) {
+    && !c.hourSaidRe.test(inbound.slice(-3).join(" \n ")) && !t.some((x) => c.askHourRe.test(x) || /متى\s*(ناوي|بت?مر|تقدر|يناسبك|تبي|تبغى)/.test(x))) {
     t.push("كم الساعة تقريباً بتمر عليها ؟"); f145.guard_open_hour = true;
   }
   if ((serving || !!c.viewingTime) && c.category === "buyer" && c.purpose !== "rent" && !c.paymentKnown

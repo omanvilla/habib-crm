@@ -74,6 +74,7 @@ test('R145 open villa: the hour is asked; a buyer is asked cash or bank once', (
   assert.ok(!r145Lines(['تمام'], ctx({ action: 'none', viewingTime: '16:00', history: [{ direction: 'inbound', body: 'عن طريق البنك' }] })).flags.guard_pay_asked);
   assert.ok(!r145Lines(['تمام'], ctx({ action: 'none', viewingTime: '16:00', history: [{ direction: 'outbound', body: 'وبالنسبة للشراء بيكون كاش ولا عن طريق البنك ؟' }] })).flags.guard_pay_asked);
   assert.ok(!r145Lines(['تمام'], ctx({ action: 'none', viewingTime: '16:00', purpose: 'rent' })).flags.guard_pay_asked);
+  assert.ok(!r145Lines(['تفضل هذا الموقع الفيلا مفتوحة\nمتى ناوي تمر تشوفها ؟'], ctx({})).flags.guard_open_hour);
   // he said now: no hour question
   assert.ok(!r145Lines(['تفضل'], ctx({ history: [{ direction: 'inbound', body: 'انا الحين في بركاء' }] })).flags.guard_open_hour);
 });
