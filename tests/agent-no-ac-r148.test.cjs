@@ -48,7 +48,7 @@ const pickA = (start, end) => { const a = idx.indexOf(start); assert(a >= 0, sta
 test('R44: a short line that named «حي عاصم» and now names «الرميس» twice says where it is', () => {
   const a = idx.indexOf('export function r44Line'); const fn = idx.slice(a, idx.indexOf('\n}\n', a) + 3).replace('export function', 'function').replace(/: string/g, '');
   const r44Line = new Function(`${fn}; return r44Line;`)();
-  for (const t of ['حي عاصم هو الرميس', 'حي عاصم هو نفسه الرميس في بركاء', 'الفيلا في حي عاصم ببركاء مو الرميس', 'حي عاصم في الرميس بركاء', 'حي عاصم غير عن الرميس والاثنين في بركاء'])
+  for (const t of ['حي عاصم هو الرميس', 'حي عاصم هو نفسه الرميس في بركاء', 'الفيلا في حي عاصم ببركاء مو الرميس', 'حي عاصم في الرميس بركاء', 'حي عاصم غير عن الرميس والاثنين في بركاء', 'حي عاصم غير عن الرميس والفيلا اللي نتكلم عنها في الرميس ببركاء'])
     assert.strictEqual(r44Line(t), 'في الرميس في بركاء', t);
   assert.strictEqual(r44Line('الفيلا في حي عاصم'), 'الفيلا في الرميس');
   assert.strictEqual(r44Line('في حي عاصم عندنا فيلا في الرميس بـ 59 الف'), 'في الرميس عندنا فيلا في الرميس بـ 59 الف');

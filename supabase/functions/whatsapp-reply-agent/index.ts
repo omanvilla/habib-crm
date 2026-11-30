@@ -742,7 +742,7 @@ export function r44Line(t: string) {
   if (!/حي\s*(ال)?عاصم/.test(t)) return t;
   const r = t.replace(/حي\s*(ال)?عاصم/g, "الرميس");
   // (Codex review: «في حي عاصم عندنا فيلا في الرميس بـ 59 الف» kept its offer: a line with a figure is never collapsed)
-  if (r.length <= 60 && !/[0-9٠-٩]/.test(r) && (r.match(/(?<![ء-ي])(ال)?رميس(?![ء-ي])/g) || []).length >= 2 && !/(?<![ء-ي])(او|أو|ولا|و)\s*(في\s*|ب)?الرميس(?![ء-ي])/.test(r)) return "في الرميس في بركاء";
+  if (r.length <= 100 && !/[0-9٠-٩]/.test(r) && (r.match(/(?<![ء-ي])(ال)?رميس(?![ء-ي])/g) || []).length >= 2 && !/(?<![ء-ي])(او|أو|ولا|و)\s*(في\s*|ب)?الرميس(?![ء-ي])/.test(r)) return "في الرميس في بركاء";
   return r;
 }
 function ownerDecisions(out: any, lines: string[], c: any) {
