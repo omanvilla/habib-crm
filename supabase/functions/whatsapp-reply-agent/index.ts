@@ -1139,7 +1139,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // R140 (Ahmed 30 Nov 2026: «بالليل ما تخليهم يزوروا، بالليل أفضل الفترة النهارية، يعني يقولهم الزيارة من الساعة كذا للساعة كذا …
   // إلا إذا كنا شايفين يعني زبون جاد»; بني جابر wrote at 9:52 PM «أنا الحين قريب الفيلا»): a visit after Maghrib gets no location
   // and no booking. He is told visits are by day and asked for a day time instead. Not for a client who already visited one of
-  // our properties or whom the agent reads as strong (a serious buyer), not where the owner arranges the visit himself (R77),
+  // our properties (a recorded visit: a serious buyer), not where the owner arranges the visit himself (R77),
   // not for the R74 area location.
   {
     const NIGHT_WORD = /(^|[^ء-ي])(الليل[ةه]?|بالليل|في\s*الليل|ليلا|ليلاً|(ال|بال|بعد\s*ال|بعد\s*)?(عشا|عشاء|مغرب)|بعد\s*صلا[ةه]\s*(المغرب|العشا|العشاء))(?![ء-ي])/;
@@ -1149,9 +1149,13 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     const nightClock = (t: string) => /^\d{2}:\d{2}/.test(t) && (t.slice(0, 5) >= "17:30" || t.slice(0, 5) < "06:00");
     const lastSaid140 = inbound.slice(-3).map(body).join(" \n ");
     const placeAction = ["send_location", "send_lockbox"].includes(out.action);
-    const serious = out.seriousness === "strong" || c.visitedSome === true || c.visitedProp === true;
+    // (only a recorded visit counts: the model's own «strong» was given to nearly every buyer in the dry run of 30 Nov)
+    const serious = c.visitedSome === true || c.visitedProp === true;
     const atNight = nightClock(String(out.viewing_time || "")) || NIGHT_WORD.test(lastSaid140) || (nightClock(hm) && NOW_WORD.test(lastSaid140));
-    if (placeAction && atNight && !serious && !out.location_for_area && c.prop?.visit_method !== "owner_lives" && !c.hardHandoff) {
+    // (the model may also «confirm» the night visit in words with no location: «تقدر تشوفها اليوم الساعة 8»)
+    const nightOk = out.action === "none" && ["buyer", "tenant"].includes(out.category) && (nightClock(String(out.viewing_time || "")) || NIGHT_WORD.test(lastSaid140))
+      && texts.some((t) => t.length <= 250 && /مفتوح|تقدر\s*ت?شوف|تشوفو?ن?ها|الموقع/.test(t) && !/النهار|الصبح|بكر|باكر/.test(t));
+    if ((placeAction || nightOk) && atNight && !serious && !out.location_for_area && c.prop?.visit_method !== "owner_lives" && !c.hardHandoff) {
       const VISIT_LINE = /مفتوح|تشوف|الموقع|لوكيشن|تفضل|الساع[ةه]|متى\s*يناسبك|يناسبك|https?:\/\//;
       texts = texts.filter((t) => !(t.length <= 250 && VISIT_LINE.test(t)));
       texts.push("الزيارات تكون بالنهار من الصبح لين قبل المغرب، عشان تشوف الفيلا زين في الضوء");

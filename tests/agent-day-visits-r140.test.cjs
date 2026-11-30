@@ -26,6 +26,8 @@ test('R140: «الليلة بعد العشا» in the morning is still a night v
 test('R140: a day visit and a serious buyer are untouched',()=>{
  assert.equal(decide(['البيت مفتوح تقدر تشوفه'],[OUT('متى يناسبك تزور ؟'),IN('بكره العصر الساعة 4')],{action:'send_location',viewing_time:'16:00'}).out.action,'send_location');
  assert.equal(decide(['البيت مفتوح تقدر تشوفه'],[OUT('متى يناسبك تزور ؟'),IN('الحين')],{action:'send_location'},{nowHM:'20:30',visitedSome:true}).out.action,'send_location');
- assert.equal(decide(['البيت مفتوح تقدر تشوفه'],[OUT('متى يناسبك تزور ؟'),IN('الليلة')],{action:'send_location',seriousness:'strong'}).out.action,'send_location');
+ assert.equal(decide(['البيت مفتوح تقدر تشوفه'],[OUT('متى يناسبك تزور ؟'),IN('الليلة')],{action:'send_location',seriousness:'strong'}).out.action,'none',' (the model\'s «strong» is not enough)');
+ assert.equal(decide(['تمام الفيلا مفتوحة تقدر تشوفها اليوم الساعة 8'],[OUT('متى يناسبك تزور ؟'),IN('بنجي الساعة 8 بالليل')],{viewing_time:'20:00'}).out.guard_r140_day_visit,true);
+ assert.equal(decide(['تمام'],[OUT('متى يناسبك تزور ؟'),IN('بكره الصبح')],{}).out.guard_r140_day_visit,undefined);
  assert.equal(decide(['البيت مفتوح تقدر تشوفه'],[OUT('متى يناسبك تزور ؟'),IN('بمر الحين')],{action:'send_location'},{nowHM:'10:15'}).out.action,'send_location');
 });
