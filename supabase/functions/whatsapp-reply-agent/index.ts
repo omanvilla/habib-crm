@@ -3474,10 +3474,10 @@ Deno.serve(async (req) => {
         history.filter((h: any) => h.direction === "outbound").slice(-12).map((h: any) => String(h.body || "")).join("\n"));
     } catch (_) { /* optional */ }
     // R147: the client named an area and the property picked is in another one: ask Ahmed, never guess. Only his words since
-    // the office last wrote by hand (an answer from Ahmed settles it), and only the last 4.
+    // the office last wrote by hand (an answer from Ahmed settles it), and only the last 6 (photos and voice notes count).
     if (!redo && !ignored) try {
       let fromIdx = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound" && h.actor_type === "human") fromIdx = i + 1; });
-      r147Guard(out, history.slice(fromIdx).filter((h: any) => h.direction === "inbound").slice(-4).map((h: any) => String(h.transcript || h.body || "")).join(" "), props, goneRows);
+      r147Guard(out, history.slice(fromIdx).filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.transcript || h.body || "")).join(" "), props, goneRows);
     } catch (_) { /* optional */ }
     // decision 42: the skipped sold notice opens the first reply, once (not over silence, an ignored chat or a line that already says it)
     if (soldLine && out.reply_messages.length && !ignored) {
