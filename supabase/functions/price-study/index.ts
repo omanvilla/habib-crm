@@ -419,7 +419,7 @@ async function templateApproved(companyId: string, routeKey: string) {
   const fresh = await templates("status", companyId); // Meta may have approved it since the last check
   return pick(fresh.filter((x: any) => x.route === routeKey));
 }
-async function sendStudy(studyId: string, from: "approved" | "waiting_owner", sendNow = false) {
+async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
   const claim = await db.from("owner_price_studies").update({ status: "sending", updated_at: new Date().toISOString() }).eq("id", studyId).eq("status", from).select("*");
   const s: any = (claim.data || [])[0];
   if (!s) return { study_id: studyId, skipped: `not_${from}` };
@@ -437,10 +437,8 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner", se
     // no number before the office inspected it. The study stays inside the office and «زيارة وتوقيع» opens; the price is given
     // to the owner at the visit, with the cost sheet. Land is unchanged. After the inspection the run studies it again (final).
     const ask = Number(s.owner_price ?? lead?.price ?? 0);
-    // 30 Nov 2026 (Ahmed: «على طول يرسلهم الدراسة وهم يحددوا إذا كان يناسبهم ولا لا»): a study Ahmed sends by hand
-    // (action send with send_now) skips both holds; the owner message already says the number is confirmed at the inspection.
-    if (!sendNow && isBuilding(lead) && !(await inspected(s.task_id))) return await keptInternal(s, conv, lead, property, ask, "building");
-    if (!sendNow && s.office_outreach && (!ask || ask <= Number(s.asking_price || 0))) return await keptInternal(s, conv, lead, property, ask, "office");
+    if (isBuilding(lead) && !(await inspected(s.task_id))) return await keptInternal(s, conv, lead, property, ask, "building");
+    if (s.office_outreach && (!ask || ask <= Number(s.asking_price || 0))) return await keptInternal(s, conv, lead, property, ask, "office");
     const phoneId = digits(conv.meta_phone_number_id);
     if (!to || !phoneId) return await set("send_failed", "owner_number_or_branch_number_missing");
     if (!s.owner_report_path) return await set("send_failed", "owner_report_missing");
@@ -858,7 +856,7 @@ Deno.serve(async (req) => {
     if (action === "sign") { const id = uuid(body?.conversation_id); return id ? json({ ok: true, documents: await signDocs(id, uuid(body?.task_id)) }) : json({ ok: false, error: "conversation_id_required" }, 400); }
     if (action === "sign_inspection") { const id = uuid(body?.task_id); return id ? json({ ok: true, photos: await signInspection(id) }) : json({ ok: false, error: "task_id_required" }, 400); }
     if (action === "pull_files") { const id = uuid(body?.study_id); return id ? json({ ok: true, result: await pullFiles(id, secret) }) : json({ ok: false, error: "study_id_required" }, 400); }
-    if (action === "send") { const id = uuid(body?.study_id); return id ? json({ ok: true, result: await sendStudy(id, "approved", body?.send_now === true) }) : json({ ok: false, error: "study_id_required" }, 400); }
+    if (action === "send") { const id = uuid(body?.study_id); return id ? json({ ok: true, result: await sendStudy(id, "approved") }) : json({ ok: false, error: "study_id_required" }, 400); }
     if (action === "sent_by_phone") { const id = uuid(body?.study_id); return id ? json({ ok: true, result: await sentByPhone(id, uuid(body?.by), body?.via === "echo" ? "echo" : "") }) : json({ ok: false, error: "study_id_required" }, 400); }
     if (action === "owner_inbound") { const id = uuid(body?.conversation_id); return id ? json({ ok: true, result: await ownerInbound(id, uuid(body?.message_id), secret) }) : json({ ok: false, error: "conversation_id_required" }, 400); }
     if (action === "held_tick") return json({ ok: true, results: await heldTick(secret) });
