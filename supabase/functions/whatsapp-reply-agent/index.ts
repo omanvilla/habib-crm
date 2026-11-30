@@ -440,10 +440,13 @@ export function ownerQuestionReply(out: any, prop: any, oursRecent: string[], sa
   if (ours.some((t) => /سألنا\s*صاحب/.test(t))) return out;
   let texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
   texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم/.test(t));
-  texts.push(line);
+  // the line goes after the answers and before the questions that end the reply («اسمك الكريم ؟», the visit question)
+  let at = texts.length;
+  while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
+  texts.splice(at, 0, line);
   const visitAsked = ours.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t)) || texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t));
-  if (!visitAsked && out.category !== "active_deal") texts.push("متى يناسبك تزور ؟");
-  out.reply_messages = texts.slice(-3);
+  if (!visitAsked && out.category !== "active_deal") texts.splice(at + 1, 0, "متى يناسبك تزور ؟");
+  out.reply_messages = texts.length > 3 ? [texts.slice(0, -2).join("\n\n"), ...texts.slice(-2)] : texts;
   out.owner_question = { property_id: prop.id, question: ownerQuestionTopic(out.handoff_reason), client_words: String(said || "").slice(-300) };
   out.crm_note = `سؤال للمالك (R138): ${ownerQuestionTopic(out.handoff_reason)}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1000);
   out.action = "none"; out.handoff_reason = null; out.guard_owner_question = true;
@@ -466,9 +469,14 @@ export function adFirstReply(out: any, texts: string[], prop: any, history: any[
   const visitQ = texts.flatMap((t) => t.split("\n")).map((l) => l.trim()).find((l) => /(تزور|تزورون|تزورين)\s*؟$/.test(l)) || "متى يناسبك تزور ؟";
   const noun = r138Noun(prop.type);
   const open = prop.visit_method === "open" && noun ? (noun === "البيت" ? "البيت مفتوح تقدر تشوفه على راحتك" : `${noun} مفتوحة تقدر تشوفها على راحتك`) : "";
+  // what else the model answered (a price or financing line, an answer to his question) is kept after the video; a line that
+  // only restates availability, price or area (the ad says it), the greeting and the questions are not
+  const rest = texts.flatMap((t) => t.split("\n")).map((l) => l.trim()).filter((l) => l
+    && !/^\s*وعليكم\s*السلام/.test(l) && !/(تزور|تزورون|تزورين)\s*؟$/.test(l) && !/^اسمك\s*الكريم/.test(l) && !/مفتوح/.test(l)
+    && !(/متوفر|متاح/.test(l) && l.length <= 120) && !(/^(السعر|المساح|مساح[ةه]|الارض|الأرض|البناء)/.test(l) && l.length <= 120));
   const out3 = [[greet, ad].filter(Boolean).join("\n\n")];
   if (prop.video && /^https:\/\//.test(String(prop.video))) out3.push(String(prop.video));
-  out3.push([open, visitQ, "", "اسمك الكريم ؟"].filter((x, i) => x || i === 2).join("\n").replace(/^\n+/, ""));
+  out3.push([...rest, ...(rest.length ? [""] : []), open, visitQ, "", "اسمك الكريم ؟"].filter((x, i, a) => x || (i > 0 && a[i - 1])).join("\n").replace(/^\n+/, ""));
   out.guard_ad_first_reply = true;
   return out3;
 }

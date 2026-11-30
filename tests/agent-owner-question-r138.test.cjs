@@ -67,3 +67,13 @@ test('R138a untouched: not first reply, not an ad, ad already in the reply, book
   assert.deepStrictEqual(F.adFirstReply({ action: 'none', category: 'buyer' }, long, villa, adIn), long);
   assert.deepStrictEqual(F.adFirstReply({ action: 'book_viewing', category: 'buyer' }, base, villa, adIn), base);
 });
+test('R138 review: the owner line goes before the closing questions; more than 3 lines are merged, none dropped', () => {
+  const out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: العزل عن الفيلا', { reply_messages: ['الطابوق اوتوماتيك', 'اسمك الكريم ؟'] }), villa, ['متى يناسبك تزور ؟'], 'العزل؟');
+  assert.deepStrictEqual(out.reply_messages, ['الطابوق اوتوماتيك', 'بخصوص سؤالك سألنا صاحب الفيلا ونرد عليك أول ما يوصلنا الجواب', 'اسمك الكريم ؟']);
+  const o2 = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: العزل عن الفيلا', { reply_messages: ['أ', 'ب', 'اسمك الكريم ؟'] }), villa, [], 'العزل؟');
+  assert.deepStrictEqual(o2.reply_messages, ['أ\n\nب\n\nبخصوص سؤالك سألنا صاحب الفيلا ونرد عليك أول ما يوصلنا الجواب', 'متى يناسبك تزور ؟', 'اسمك الكريم ؟']);
+});
+test('R138a review: the model answer to another question is kept (not replaced by the ad)', () => {
+  const t = F.adFirstReply({ action: 'none', category: 'buyer' }, ['الفيلا متوفره بـ 64 الف', 'بالنسبة للأقساط الشراء يكون كاش او عن طريق البنك', 'متى يناسبك تزور ؟'], villa, adIn);
+  assert.strictEqual(t[2], 'بالنسبة للأقساط الشراء يكون كاش او عن طريق البنك\n\nالفيلا مفتوحة تقدر تشوفها على راحتك\nمتى يناسبك تزور ؟\n\nاسمك الكريم ؟');
+});
