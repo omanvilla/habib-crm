@@ -43,7 +43,7 @@ test('nothing reaches an owner before the approval, and test mode only reaches t
   assert(fn.includes('if (mode !== "live" && !isTest) return await set("approved", "test_mode_hold");'));
   // a study is delivered from four places, every one of them from a status only Ahmed's approval leads to
   assert.equal((fn.match(/sendStudy\(/g)||[]).length,5);
-  assert.equal((fn.match(/sendStudy\([\w.]+, "approved"\)/g)||[]).length,3);
+  assert.equal((fn.match(/sendStudy\([\w.]+, "approved"(, body\?\.send_now === true)?\)/g)||[]).length,3);
   assert(fn.includes('return await sendStudy(waiting.id, "waiting_owner");'));
   // only the decide RPC (owner) sets «approved»
   assert.equal((fwd.match(/set status = 'approved'/g)||[]).length,1);
