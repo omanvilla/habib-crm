@@ -77,7 +77,7 @@ test('SQL95: an approved study held for the template goes by itself when the own
   assert(fn.includes('.eq("action_type", "owner_notify").eq("status", "applied").eq("reason", key).limit(1)'),'told once per number');
   // test mode and «off» hold with another reason, so neither path ever sends those
   assert(!/test_mode_hold|sending_off/.test(f95));
-  assert(ui.includes("if(now&&now.status==='approved'&&now.send_error)toast(HOLD[now.send_error]"),'the screen says why an approved study was not sent');
+  assert(ui.includes("if(now&&now.status==='approved'&&now.send_error)toast(holdText(now.send_error)"),'the screen says why an approved study was not sent');
 });
 test('after the send: the task closes, the offer becomes studied, the chat stays with Ahmed',()=>{
   assert(fn.includes('db.from("tasks").update({ done: true, completed_at: now }).eq("id", s.task_id)'));

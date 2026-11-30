@@ -9,6 +9,10 @@
   const $=id=>document.getElementById(id);
   const esc=v=>escapeHtml(String(v==null?'':v));
   const TZ={timeZone:'Asia/Muscat'};
+  // SQL188 (Ahmed 30 Nov 2026): owner net is for Ahmed only. Our outbound study messages («يوصلك … صافي X») show the figures
+  // to the owner role only; staff see ••• (screen only, the message itself is unchanged).
+  const netMask=(m,t)=>{const r=(typeof currentProfile!=='undefined'&&currentProfile)?currentProfile.role:'';
+    return r!=='owner'&&m&&m.direction==='outbound'&&/يوصلك|صافي/.test(String(t||''))?String(t).replace(/[0-9٠-٩][0-9٠-٩,.]*/g,'•••'):String(t||'');};
   const media=new Map();            // message id → {url,type,filename} (object URLs)
   let stripOpen=false,reply=null,pending=null,recorder=null,recAfterStop=null,recChunks=[],recStart=0,recTimer=null,pollTimer=null,polling=false,observer=null;
   const EMOJI='😀 😁 😂 🤣 😊 😍 😘 😎 🤔 😅 😉 🙏 👍 👌 👏 🤝 💪 🙌 ❤️ 💚 🌹 🎉 ✅ ❌ ⭐ 🔥 💯 🏠 🏡 🏢 🏗️ 🔑 📍 📞 📅 ⏰ 💰 💵 📄 📷 🎥 🚗 ☀️ 🌙 👋 🤲 😢 😔 🙂 😃 🥰 😇 🤗 🤩 😴 🤷 👀 💡 📌 ✍️ 🕌 🎁'.split(' ');
@@ -34,7 +38,7 @@
   const kindLabel={image:'📷 صورة',sticker:'ملصق',audio:'🎙️ رسالة صوتية',video:'🎬 فيديو',document:'📄 ملف',location:'📍 موقع',contacts:'👤 جهة اتصال'};
   function snippet(m){
     if(!m)return 'رسالة';
-    if(m.message_type==='text'||!kindLabel[m.message_type])return String(m.body||m.transcript||'').slice(0,120)||'رسالة';
+    if(m.message_type==='text'||!kindLabel[m.message_type])return netMask(m,String(m.body||m.transcript||'')).slice(0,120)||'رسالة';
     return kindLabel[m.message_type]+(m.body?' · '+String(m.body).slice(0,80):'');
   }
   function contactsHtml(list){
@@ -61,7 +65,7 @@
       h+=mediaBox(m);
       if(k==='audio'&&m.transcript)h+='<div class="wa2-transcript" dir="auto">'+esc(m.transcript)+'</div>';
       else if(k==='audio'&&m.transcription_status==='failed')h+='<div class="wa2-transcript muted">تعذر تحويل الصوت إلى نص</div>';
-      if(m.body&&k!=='document')h+='<div class="wa2-text" dir="auto">'+linkify(state.edited||m.body)+'</div>';
+      if(m.body&&k!=='document')h+='<div class="wa2-text" dir="auto">'+linkify(state.edited||netMask(m,m.body))+'</div>';
       return h;
     }
     if(k==='location'&&m.location){const lat=Number(m.location.latitude),lng=Number(m.location.longitude);
@@ -473,7 +477,7 @@
     const t=e.target;
     const load=t.closest('[data-wa2-load]');if(load){e.preventDefault();openMedia(load.dataset.wa2Load,load);return;}
     const r=t.closest('[data-wa2-reply]');if(r){setReply(waInboxMessages.find(m=>m.id===r.dataset.wa2Reply));return;}
-    const c=t.closest('[data-wa2-copy]');if(c){const m=waInboxMessages.find(x=>x.id===c.dataset.wa2Copy);navigator.clipboard?.writeText(String(m?.body||m?.transcript||'')).then(()=>showToast('تم النسخ','success'));return;}
+    const c=t.closest('[data-wa2-copy]');if(c){const m=waInboxMessages.find(x=>x.id===c.dataset.wa2Copy);navigator.clipboard?.writeText(netMask(m,String(m?.body||m?.transcript||''))).then(()=>showToast('تم النسخ','success'));return;}
     const g=t.closest('[data-wa2-goto]');if(g){const row=document.querySelector('[data-wa2-row="'+CSS.escape(g.dataset.wa2Goto)+'"]');if(row){row.scrollIntoView({block:'center',behavior:'smooth'});row.classList.add('wa2-flash');setTimeout(()=>row.classList.remove('wa2-flash'),1600);}return;}
     const sb=t.closest('[data-wa2-strip]');if(sb){stripOpen=!stripOpen;const strip=$('waClientStrip');strip?.classList.toggle('collapsed',!stripOpen);sb.textContent=stripOpen?'إخفاء التفاصيل ▴':'تفاصيل الطلب والتنبيهات ▾';return;}
     if(t.closest('[data-wa2-handback]')){if(typeof clearWhatsAppHandoff==='function')clearWhatsAppHandoff();return;}

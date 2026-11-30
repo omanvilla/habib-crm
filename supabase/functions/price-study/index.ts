@@ -529,7 +529,7 @@ async function keptInternal(s: any, conv: any, lead: any, property: string, ask:
   if (s.task_id) { const t = await db.from("tasks").update({ done: true, completed_at: now }).eq("id", s.task_id); if (t.error) after.push("task"); }
   const fits = ask ? `السعر اللي طالبه المالك ${money(ask)} مناسب (سعر العرض عندنا ${money(s.asking_price)})` : "المالك ما حدد سعره";
   const line = why === "building"
-    ? `دراسة داخلية ${dayAr()} (فيلا أو مبنى بدون معاينة): ما ينرسل رقم للمالك قبل المعاينة. ${ask ? `طالب ${money(ask)}، والسعر العادل عندنا ${money(s.owner_net)} صافي (سعر العرض ${money(s.asking_price)})` : "المالك ما حدد سعره"}. الخطوة الجاية: زيارة ومعاينة، والسعر يتعطى له في الزيارة مع ورقة التكلفة (في التقرير الداخلي)`
+    ? `دراسة داخلية ${dayAr()} (فيلا أو مبنى بدون معاينة): ما ينرسل رقم للمالك قبل المعاينة. ${ask ? `طالب ${money(ask)}، وسعر العرض عندنا ${money(s.asking_price)} (صافي المالك في الدراسة، لأحمد بس: SQL188)` : "المالك ما حدد سعره"}. الخطوة الجاية: زيارة ومعاينة، والسعر يتعطى له في الزيارة مع ورقة التكلفة (في التقرير الداخلي)`
     : why === "broker"
     ? `دراسة داخلية ${dayAr()} (عقار وسيط): ما انرسلت للوسيط. ${ask ? `طالب ${money(ask)}، وسعر العرض عندنا ${money(s.asking_price)}` : "ما حدد السعر"}. شرطنا: الوسيط ينزّل لوحته من العقار قبل ما نشتغل عليه. القرار لأحمد`
     : why === "office_high"
@@ -545,7 +545,7 @@ async function keptInternal(s: any, conv: any, lead: any, property: string, ask:
   const open = lead?.id ? await db.from("tasks").select("id").eq("owner_lead_id", lead.id).eq("done", false).ilike("title", `${head}%`).limit(1) : { data: [] };
   if (!(open.data || []).length) {
     const owner = await db.from("profiles").select("id").eq("company_id", s.company_id).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
-    const notes = [line, ask || why === "broker" ? "" : "اسأل المالك عن السعر اللي يبيه قبل الزيارة.", `القيمة السوقية ${money(s.market_value)} · سعر العرض ${money(s.asking_price)} · صافي المالك ${money(s.owner_net)}`].filter(Boolean).join("\n");
+    const notes = [line, ask || why === "broker" ? "" : "اسأل المالك عن السعر اللي يبيه قبل الزيارة.", `القيمة السوقية ${money(s.market_value)} · سعر العرض ${money(s.asking_price)} (صافي المالك في شاشة الدراسات لأحمد بس، SQL188)`].filter(Boolean).join("\n");
     const t = await db.from("tasks").insert({ company_id: s.company_id, user_id: owner.data?.id || null, client_id: s.client_id || conv.client_id || null, owner_lead_id: lead?.id || null,
       title, notes: short(notes, 1000), due_date: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat" }).format(new Date()), priority: "high", done: false });
     if (t.error) after.push("visit_task");

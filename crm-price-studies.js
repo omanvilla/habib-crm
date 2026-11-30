@@ -14,6 +14,8 @@
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   const num=v=>v==null||v===''?'—':Number(v).toLocaleString('en-US');
   // R59 (14 Nov 2026, Ahmed, SQL104): the owner and the staff (manager, agent) see the studies, decide them and save the inspection
+  // SQL188: the phone send is the owner's only now, so staff are not told to send it themselves
+  const holdText=k=>{const t=HOLD[k];return t&&!isOwner()?t.replace('، أو ارسلها أنت من واتساب الجوال تحت','، أو يرسلها أحمد من واتساب الجوال'):t;};
   const isOwner=()=>typeof currentProfile!=='undefined'&&currentProfile&&currentProfile.role==='owner';
   const canSee=()=>typeof currentProfile!=='undefined'&&currentProfile&&['owner','manager','agent'].includes(currentProfile.role);
   const toast=(m,t)=>{if(typeof showToast==='function')showToast(m,t);};
@@ -266,8 +268,8 @@
     const place=[i.area,i.wilayat].filter(Boolean).join(' ، ');
     const facts=[i.property_kind,place,i.land_size?'أرض '+num(i.land_size)+' م²':'',i.built_size?'بناء '+num(i.built_size)+' م²':'',i.plot_no?'قطعة '+esc(i.plot_no):''].filter(Boolean).join(' · ');
     const cell=(l,v,priv)=>'<div class="cps-num'+(priv?' priv':'')+'"><strong dir="ltr">'+num(v)+'</strong><small>'+esc(l)+'</small></div>';
-    const note=i.status==='send_failed'?(HOLD[i.send_error]||('السبب: '+(i.send_error||'غير معروف')))
-      :i.status==='approved'?(HOLD[i.send_error]||'وافقت عليها والإرسال في الطريق')
+    const note=i.status==='send_failed'?(holdText(i.send_error)||('السبب: '+(i.send_error||'غير معروف')))
+      :i.status==='approved'?(holdText(i.send_error)||'وافقت عليها والإرسال في الطريق')
       :i.status==='rejected'?('ملاحظتك: '+(i.reject_note||''))
       :i.status==='sent'&&i.owner_reaction?(REACTION[i.owner_reaction]+(i.owner_reaction_note?': «'+i.owner_reaction_note+'»':'')):'';
     return '<li class="cps-card'+(focusId===i.id?' focus':'')+'" data-cps-card="'+id+'">'
@@ -279,22 +281,22 @@
       // SQL186 (Ahmed 30 Nov 2026): owner net, commission and the internal report are for Ahmed only, not staff
       +(isOwner()?'<p class="cps-private">داخلي للمكتب، ما يوصل للمالك</p>'
       +'<div class="cps-nums">'+cell('صافي المالك',i.owner_net,true)+cell('العمولة',i.commission,true)+'</div>':'')
-      +'<div class="cps-files"><button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.owner_report_path||'')+'">تقرير المالك PDF</button>'
+      +'<div class="cps-files">'+(isOwner()?'<button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.owner_report_path||'')+'">تقرير المالك PDF</button>':'')
       +(isOwner()?'<button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.internal_report_path||'')+'">التقرير الداخلي PDF</button>':'')
       // 19 Nov 2026 (Ahmed): «فتح في واتساب الجوال» opens the chat with the owner message already typed, while it can still go
-      +(typeof window.crmWaButtons==='function'?window.crmWaButtons({phone:i.phone,conversationId:i.conversation_id,clientId:i.client_id,cls:'btn-secondary',text:phoneable(i)?i.owner_message:''}):'')+'</div>'
+      +(typeof window.crmWaButtons==='function'?window.crmWaButtons({phone:i.phone,conversationId:i.conversation_id,clientId:i.client_id,cls:'btn-secondary',text:isOwner()&&phoneable(i)?i.owner_message:''}):'')+'</div>'
       // SQL96: the office inspection, while the task is still open (nothing left to study once the owner has the study)
       +(i.task_id&&!['sent','sending','waiting_owner'].includes(i.status)?inspBox(i.task_id)
         +(open?'<div class="cps-restudy"><button type="button" class="btn-secondary" data-cps="restudy" data-id="'+id+'">أعد الدراسة بعد المعاينة</button>'
           +'<small class="cps-facts">يحفظ المعاينة ويرجّع الدراسة لـ Claude بملاحظة «معاينة المكتب» عشان يدرسها من جديد</small></div>':''):'')
-      +(internal(i)?'':'<label class="cps-label">الرسالة اللي توصل المالك'+(open?' (تقدر تعدلها)':'')
+      +(internal(i)||!isOwner()?'':'<label class="cps-label">الرسالة اللي توصل المالك'+(open?' (تقدر تعدلها)':'')
       +'<textarea class="fi" rows="6" dir="auto" data-cps-msg="'+id+'"'+(open?'':' readonly')+'>'+esc(i.owner_message||'')+'</textarea></label>')
       /* R88 / SQL108 (Ahmed 16 Nov 2026): the owner did not answer «دراسة سعر عقارك جاهزة» (WhatsApp lets the system send only that
          after 24 hours), or the send failed: the office sends it from the phone's WhatsApp, message and report ready here. */
       /* SQL146 (Ahmed 19 Nov 2026): also while it waits for approval, for the owner and the staff: the same message and the same
          owner PDF from the branch's WhatsApp on the phone. The system closes it by itself when the app sends that chat the PDF or
          the message; «تم الإرسال» is there for when that is late. Sending it this way counts as approving it. */
-      +(phoneable(i)?'<div class="cps-phone"><small class="cps-facts">'+(i.status==='waiting_owner'?'ما رد المالك؟ ':'')+'ترسلها من واتساب الجوال (رقم الفرع): 1) افتح المحادثة والرسالة جاهزة 2) ارسل ملف التقرير 3) النظام يسجلها مرسلة لحاله، ولو تأخر اضغط «تم الإرسال»</small>'
+      +(isOwner()&&phoneable(i)?'<div class="cps-phone"><small class="cps-facts">'+(i.status==='waiting_owner'?'ما رد المالك؟ ':'')+'ترسلها من واتساب الجوال (رقم الفرع): 1) افتح المحادثة والرسالة جاهزة 2) ارسل ملف التقرير 3) النظام يسجلها مرسلة لحاله، ولو تأخر اضغط «تم الإرسال»</small>'
         +'<div class="cps-actions"><button type="button" class="btn-primary" data-cps="phone" data-id="'+id+'">1) افتح واتساب والرسالة جاهزة</button>'
         +'<button type="button" class="btn-secondary" data-cps="phone-file" data-id="'+id+'">2) ملف التقرير (شارك أو حمّل)</button>'
         +'<button type="button" class="btn-secondary" data-cps="phone-done" data-id="'+id+'">3) تم الإرسال</button></div></div>':'')
@@ -373,8 +375,8 @@
     // SQL95 (Ahmed's test, 11 Nov): he pressed «موافق» three times because nothing said the send was held. Say why, once.
     if(approve){
       const tell=()=>{const now=data.items.find(i=>i.id===id);
-        if(now&&now.status==='approved'&&now.send_error)toast(HOLD[now.send_error]||('ما انرسلت: '+now.send_error),'error');
-        else if(now&&now.status==='send_failed')toast('ما انرسلت: '+(HOLD[now.send_error]||now.send_error||''),'error');
+        if(now&&now.status==='approved'&&now.send_error)toast(holdText(now.send_error)||('ما انرسلت: '+now.send_error),'error');
+        else if(now&&now.status==='send_failed')toast('ما انرسلت: '+(holdText(now.send_error)||now.send_error||''),'error');
         else if(now&&now.status==='sent')toast('انرسلت الدراسة للمالك ✓','success');
         else if(now&&now.status==='waiting_owner')toast('انرسل له «دراسة سعر عقارك جاهزة»، والدراسة تنرسل أول ما يرد','success');};
       setTimeout(()=>refresh().then(()=>{redraw();tell();}),6000);setTimeout(()=>refresh().then(redraw),20000);
