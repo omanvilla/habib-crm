@@ -13,6 +13,12 @@
 
 ---
 
+## 30 Nov 2026 — SQL185 rulebook decisions (Ahmed 6:58 PM)
+- **Price study:** a study for an owner we went to (office_outreach) or a broker never goes out. The guard is in the database (trigger `crm_price_study_internal_guard`, `crm_price_study_sent_by_phone` refuses) and in `price-study` `sendStudy` (rpc `crm_price_study_internal_reason` before the claim). Above our price → task «قرار: سعر المالك أعلى من سعرنا»; broker → «قرار: عقار وسيط». The «high» template is never sent. office_outreach is now also set when our message came first, Maram wrote «معاك مرام تواصلت», or a call was logged before the owner's first message.
+- **Owner/broker:** `owner_leads.party_kind/party_note/reach_source/broker_sign_down_at` + box on the owners screen; staff can't loosen them (guard trigger). Day-task result `broker` marks the lead broker. Still open: brain question «العقار باسمك؟» (waits for Ahmed), lock-before-study when unknown, classifying the existing offers.
+- **Maram's list:** `crm_day_tasks.est_minutes`, plan clock from 8:00 on «مهامي اليوم»; calls target = count of the day's call/owner/booking tasks from 1 Dec (no fixed 10); `crm_calls_today` daily_target null. Weekly bank follow-up from `crm_repair_private.reserved_followups` (due only). 7:12 prompt (trig_011cwdixQykH2YszMk7WCrnF) updated.
+- Deploy order: SQL185 first, then `price-study` pinned to the merge sha. Rollback: redeploy price-study pinned to 773c939 first, then the rollback SQL (columns kept).
+
 ## 30 Nov 2026 — Maram away day: summary, owners' missed calls (SQL182), R140 no night visits, owners' contacts
 - **Replies sent on Ahmed's word** (via whatsapp-reply-send, skipped draft → pending): محمد العامري 91244000 (we are out today, Sat–Thu 8–4, coordinate before coming), سليمان الصوافي (72 is next to the 64 in Rumais + its map), بني جابر (electricity connected, visits by day only), أميرة المثمنة (we don't work with valuers; clients go to the bank).
 - **Owners' contacts:** /mnt/project-files/owners-contacts/owners.vcf (124 contacts: 7 listed owners, 78 offer owners, 7 brokers, 32 past owners; names + numbers + property only) and owners-list.md.
