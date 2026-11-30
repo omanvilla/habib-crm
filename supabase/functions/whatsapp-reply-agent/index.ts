@@ -201,6 +201,7 @@ const FG_SEND_AWAY = /(^|[\s،,.])(تواصل|كلم|اتصل|راسل)\s*(مع�
 // the number on the sign is ours. A question about another property later is answered as usual.
 export const V20_LINE = "إذا تقصد فيديو الفيلا اللي في بركاء بـ 20 ألف، هذا الفيديو مب تابع لنا";
 const V20_MARK = "هذا الفيديو مب تابع لنا";
+const V20_TOLD_OLD = /(ال)?(اعلان|إعلان|فيديو)\s*(هذا\s*)?(مو|مب|ما)\s*(هو\s*)?تابع\s*لنا/;
 const V20_PRICE = /(^|[^0-9٠-٩۰-۹])(٢٠|20|۲۰)(\s*[,٬.]?\s*(٠٠٠|000|۰۰۰))?(?![0-9٠-٩۰-۹])\s*(الف|ألف|آلاف|الاف|ريال|ر\.?ع)|(^|[^0-9٠-٩۰-۹])(٢٠|20|۲۰)\s*[,٬.]\s*(٠٠٠|000|۰۰۰)(?![0-9٠-٩۰-۹])|عشرين\s*(الف|ألف)|DgKTpoDoaeK/i;
 // the video showed a villa: villa / house / video words (whole words for «ريل»)
 const V20_PROP = /فيل|فله|فلل|(^|[^ء-ي])(بيت|بيوت|منزل|منازل)($|[^ء-ي])|فيديو|مقطع|(^|[^ء-ي])(ال)?ريل($|[^ء-ي])|انست|DgKTpoDoaeK/i;
@@ -221,7 +222,8 @@ export function video20kGuard(out: any, history: any[]) {
   const burst = msgs.join("\n");
   if (!burst.trim()) return out;
   const wk = Date.now() - 7 * 86400000;
-  const sentBefore = (history || []).some((h: any) => h.direction === "outbound" && body(h).includes(V20_MARK)
+  // (92374446 was told before R141 in other words: «اذا نفس رقمنا فالاعلان مو تابع لنا اخوي» counts too)
+  const sentBefore = (history || []).some((h: any) => h.direction === "outbound" && (body(h).includes(V20_MARK) || V20_TOLD_OLD.test(body(h)))
     && new Date(h.message_timestamp || h.created_at || Date.now()).getTime() >= wk);
   // the property word or the reel may be in his message just before ours (91996933: the reel, then «ف بركاء سعره ٢٠ الف»)
   const lately = (history || []).filter((h: any) => h.direction === "inbound").slice(-4).map(body).join("\n");
