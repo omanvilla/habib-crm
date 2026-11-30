@@ -478,7 +478,8 @@ export function adFirstReply(out: any, texts: string[], prop: any, history: any[
   const greet = (texts.find((t) => /^\s*وعليكم\s*السلام/.test(t)) || "").split("\n")[0].trim();
   const visitQ = texts.flatMap((t) => t.split("\n")).map((l) => l.trim()).find((l) => /(تزور|تزورون|تزورين)\s*؟$/.test(l)) || "متى يناسبك تزور ؟";
   const noun = r138Noun(prop.type);
-  const open = prop.visit_method === "open" && noun ? (noun === "البيت" ? "البيت مفتوح تقدر تشوفه على راحتك" : `${noun} مفتوحة تقدر تشوفها على راحتك`) : "";
+  // (R140: a night visit was just turned to a day question: no «مفتوحة تقدر تشوفها» line under it)
+  const open = prop.visit_method === "open" && noun && !out.guard_r140_day_visit ? (noun === "البيت" ? "البيت مفتوح تقدر تشوفه على راحتك" : `${noun} مفتوحة تقدر تشوفها على راحتك`) : "";
   // what else the model answered (a price or financing line, an answer to his question) is kept after the video; a line that
   // only restates availability, price or area (the ad says it), the greeting and the questions are not
   const rest = texts.flatMap((t) => t.split("\n")).map((l) => l.trim()).filter((l) => l
@@ -1143,23 +1144,35 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // not for the R74 area location.
   {
     const NIGHT_WORD = /(^|[^ء-ي])(الليل[ةه]?|بالليل|في\s*الليل|ليلا|ليلاً|(ال|بال|بعد\s*ال|بعد\s*)?(عشا|عشاء|مغرب)|بعد\s*صلا[ةه]\s*(المغرب|العشا|العشاء))(?![ء-ي])/;
-    const NOW_WORD = /الحين|ال[اآ]ن|ذلحين|هالحين|(^|\s)تو(\s|$)|طالع|في\s*الطريق|جاي|واصل|وصلت|وصلنا|قريب\s*(من\s*)?(ال)?(ف|ڤ)يل|عند\s*(ال)?(ف|ڤ)يل|(^|\s)(اليوم|الليل[ةه])(\s|$)/;
+    const NOW_WORD = /(^|\s)(الحين|ال[اآ]ن|ذلحين|هالحين|تو|طالع|جاي|واصل|وصلت|وصلنا|اليوم|الليل[ةه])(?=\s|$|[؟?!.,،])|في\s*الطريق|قريب\s*(من\s*)?(ال)?(ف|ڤ)يل|عند\s*(ال)?(ف|ڤ)يل/;
+    const OTHER_DAY = /بكر|باكر|باجر|السبت|ال[اأ]حد|ال[اإ]ثنين|الثلاثاء|ال[اأ]ربعاء|الخميس|الجمع[ةه]|الجاي|يوم\s*[0-9٠-٩]/;
+    const DAY_PART = /(^|[^ء-ي])(ال|بال)?(صبح|صباح|ضحى|ظهر|عصر)(?![ء-ي])/;
+    const LOC_ASK_ONLY = /(ارسل|ارسلي|ابي|أبي|ممكن|عطني|عطيني)\s*(لي\s*)?(ال)?(موقع|لوكيشن|اللوكيشن)/;
     // (the caller passes Oman's clock as c.nowHM «HH:MM»; without it only the words and the visit time count)
     const hm = typeof c.nowHM === "string" ? c.nowHM : "";
     const nightClock = (t: string) => /^\d{2}:\d{2}/.test(t) && (t.slice(0, 5) >= "17:30" || t.slice(0, 5) < "06:00");
-    const lastSaid140 = inbound.slice(-3).map(body).join(" \n ");
+    const dayClock = (t: string) => /^\d{2}:\d{2}/.test(t) && !nightClock(t);
+    // only what he wrote since our last message (the review: an older «الليلة» kept blocking his «باكر الصبح» answer to our own
+    // day question); «قبل المغرب» is the day window itself
+    const said140 = String(c.burstSaid || "").replace(/قبل\s*(صلا[ةه]\s*)?(ال)?(مغرب|ليل|عشا|عشاء)/g, " ");
+    const todayM = c.todayM || "";
+    const notToday = !!out.viewing_date && !!todayM && out.viewing_date !== todayM;
     const placeAction = ["send_location", "send_lockbox"].includes(out.action);
     // (only a recorded visit counts: the model's own «strong» was given to nearly every buyer in the dry run of 30 Nov)
     const serious = c.visitedSome === true || c.visitedProp === true;
-    const atNight = nightClock(String(out.viewing_time || "")) || NIGHT_WORD.test(lastSaid140) || (nightClock(hm) && NOW_WORD.test(lastSaid140));
+    const dayAsked = DAY_PART.test(said140) || dayClock(String(out.viewing_time || ""));
+    const atNight = !dayAsked && (nightClock(String(out.viewing_time || "")) || NIGHT_WORD.test(said140)
+      || (nightClock(hm) && NOW_WORD.test(said140) && !OTHER_DAY.test(said140) && !notToday && !(LOC_ASK_ONLY.test(said140) && !/قريب|وصلت|وصلنا|عند|واقف/.test(said140))));
     // (the model may also «confirm» the night visit in words with no location: «تقدر تشوفها اليوم الساعة 8»)
-    const nightOk = out.action === "none" && ["buyer", "tenant"].includes(out.category) && (nightClock(String(out.viewing_time || "")) || NIGHT_WORD.test(lastSaid140))
+    const nightOk = out.action === "none" && ["buyer", "tenant"].includes(out.category)
       && texts.some((t) => t.length <= 250 && /مفتوح|تقدر\s*ت?شوف|تشوفو?ن?ها|الموقع/.test(t) && !/النهار|الصبح|بكر|باكر/.test(t));
     if ((placeAction || nightOk) && atNight && !serious && !out.location_for_area && c.prop?.visit_method !== "owner_lives" && !c.hardHandoff) {
       const VISIT_LINE = /مفتوح|تشوف|الموقع|لوكيشن|تفضل|الساع[ةه]|متى\s*يناسبك|يناسبك|https?:\/\//;
       texts = texts.filter((t) => !(t.length <= 250 && VISIT_LINE.test(t)));
-      texts.push("الزيارات تكون بالنهار من الصبح لين قبل المغرب، عشان تشوف الفيلا زين في الضوء");
-      texts.push("يناسبك باكر الصبح ولا العصر ؟");
+      const noun = c.prop?.type === "villa" || !c.prop?.type ? "الفيلا" : c.prop?.type === "apartment" ? "الشقة" : "العقار";
+      texts.push(`الزيارات تكون بالنهار من 8 الصبح لين 5 العصر، عشان تشوف ${noun} زين في الضوء`);
+      // (said in the morning about tonight: this afternoon is still open)
+      texts.push(hm && hm < "15:00" ? "يناسبك اليوم العصر ولا باكر الصبح ؟" : "يناسبك باكر الصبح ولا العصر ؟");
       out.action = "none"; out.viewing_date = null; out.viewing_time = null; out.guard_r140_day_visit = true;
       out.guard_hour_asked = undefined; out.guard_period_hour = undefined;
     }
@@ -1860,6 +1873,12 @@ async function watchVisit(msg: any, dry = false) {
   let w: any = null;
   if (out.event === "agreed") {
     if ((!prop && !open) || !date || date < today) return { ...out, applied: false, why: "no_property_or_date" };
+    // R140 (Ahmed 30 Nov 2026): no night visits; the reply asked for a day time, so a night «agreed» is not saved (no follow-up
+    // «كيف شفت البيت» later), unless the client already has a recorded visit (a serious buyer)
+    if (time && (time >= "17:30" || time < "06:00")) {
+      const seen = await db.from("viewings").select("id").eq("client_id", msg.client_id).eq("archived", false).eq("status", "done").limit(1);
+      if (!(seen.data || []).length) return { ...out, applied: false, why: "r140_night" };
+    }
     if (open) {
       // owner's decision, 6 Nov: any change the client makes is saved at once, whoever recorded the visit
       if (open.status !== "postponed" && open.viewing_date === date && (!time || open.viewing_time?.slice(0, 5) === time)) return { ...out, applied: false, why: "already_recorded" };
@@ -3121,7 +3140,7 @@ Deno.serve(async (req) => {
       saidVisited: history.some((h: any) => h.direction === "inbound" && SAID_VISITED.test(String(h.transcript || h.body || ""))),
       handoffOpen: !!conv.human_handoff_required, hardHandoff: HARD_HANDOFF.test(String(out.handoff_reason || "")),
       gone: goneRows, available: props, route: String(conv.route_key || ""), typeLabel: typeAr, msgType: msg.message_type,
-      budget: Number(out.request?.budget_max || client?.budget_max || 0) || null, nowHM: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()) });
+      budget: Number(out.request?.budget_max || client?.budget_max || 0) || null, nowHM: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()), todayM: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat" }).format(new Date()) });
     // R138a: an ad lead's first reply carries the ad, the video and «مفتوحة» (adFirstReply above)
     if (!redo) texts = adFirstReply(out, texts, prop, history);
     // R114 guard (18 Nov audit, Raiaheen «فلا الرميس قابله للتفاوض؟»): a question about a villa got the rest house ad (the rest

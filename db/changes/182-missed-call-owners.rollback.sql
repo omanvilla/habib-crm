@@ -167,3 +167,5 @@ REVOKE ALL ON FUNCTION crm_repair_private.missed_call_tasks() FROM PUBLIC, anon,
 DROP FUNCTION IF EXISTS crm_repair_private.missed_call_owner_label(uuid, text);
 DROP FUNCTION IF EXISTS crm_repair_private.missed_call_notify(uuid, text, text, text);
 DROP FUNCTION IF EXISTS crm_repair_private.staff_at_work_today(uuid);
+DROP FUNCTION IF EXISTS crm_repair_private.missed_call_owner_replies();
+SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'missed_call_owner_replies';

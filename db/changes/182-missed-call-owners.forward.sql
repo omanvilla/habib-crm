@@ -9,21 +9,24 @@
 --  2. An owner who calls again: a second ring within 30 minutes (merged into one row) or a new call within 3 hours of the last one
 --     sends Ahmed «🔁 المالك رجع اتصل مرة ثانية» at once, once per row.
 --  3. A buyer in a chat Ahmed is negotiating in still gets no WhatsApp (as before), but Ahmed now gets the alert instead of silence.
---  4. Maram away: a call-back task made from 9:30 AM when the line's employee has not opened the CRM today (no session refresh, no
---     day task started) also goes to Ahmed's WhatsApp, so nobody waits for a call-back that will not come.
+--  4. Maram away: from 9:30 AM, when the line's employee has not opened the CRM today (no session refresh, no day task started),
+--     each open call-back of today goes to Ahmed's WhatsApp once (also those made at 8 AM), so nobody waits for one that won't come.
+--  5. An owner who writes after the missed-call WhatsApp (his chat is muted, the agent stays out): Ahmed gets his first words once
+--     (cron missed_call_owner_replies every 10 min, 7 AM - 10 PM).
 -- Not the reply agent. Nothing is deleted. Rollback: db/changes/182-missed-call-owners.rollback.sql
 SET LOCAL lock_timeout = '10s';
 
 ALTER TABLE public.crm_missed_calls ADD COLUMN IF NOT EXISTS owner_label text;
 ALTER TABLE public.crm_missed_calls ADD COLUMN IF NOT EXISTS repeat_alert_at timestamptz;
 ALTER TABLE public.crm_missed_calls ADD COLUMN IF NOT EXISTS away_alert_at timestamptz;
+ALTER TABLE public.crm_missed_calls ADD COLUMN IF NOT EXISTS owner_reply_alert_at timestamptz;
 
 -- «ناصر المشيفري · فيلا الرميس 64 ناصر (الصغيرة) / فيلا الرميس 72 ناصر (الكبيرة)» for an owner's number, else null
 CREATE OR REPLACE FUNCTION crm_repair_private.missed_call_owner_label(p_company uuid, p_phone text)
  RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO ''
 AS $f$
   WITH listed AS (
-    SELECT coalesce(nullif(o.name, ''), nullif(oc.name, '')) AS who, coalesce(nullif(p.internal_name, ''), p.title, p.area) AS what, 1 AS rk, p.updated_at AS at
+    SELECT coalesce(nullif(o.name, ''), nullif(oc.name, '')) AS who, coalesce(nullif(p.internal_name, ''), nullif(p.title, ''), nullif(p.area, '')) AS what, 1 AS rk, p.updated_at AS at
       FROM public.properties p
       LEFT JOIN public.owners o ON o.id = p.owner_id
       LEFT JOIN public.clients oc ON oc.id = p.owner_client_id
@@ -36,11 +39,13 @@ AS $f$
              || coalesce(' ' || nullif(l.area, ''), '') AS what, 2 AS rk, l.updated_at AS at
       FROM public.owner_leads l JOIN public.clients c ON c.id = l.client_id
      WHERE l.company_id = p_company AND c.phone_normalized = p_phone AND l.created_at > now() - interval '60 days'
-       AND l.status NOT IN ('rejected', 'closed', 'archived', 'lost', 'converted')
+       AND l.status IN ('open', 'studied')
+       -- (offices and brokers post offers too: they stay ordinary callers)
+       AND coalesce(c.name, '') !~ '(عقار|مكتب|تسويق|تطوير|للعقارات|Group|T&T)'
   ), x AS (SELECT * FROM listed UNION ALL SELECT * FROM offers)
   SELECT CASE WHEN count(*) = 0 THEN NULL ELSE
-    coalesce((array_agg(who ORDER BY rk, at DESC) FILTER (WHERE who IS NOT NULL AND who ~ '[[:alpha:]]{2}'))[1], 'مالك')
-    || ' · ' || array_to_string((array_agg(DISTINCT what) FILTER (WHERE what IS NOT NULL))[1:3], ' / ')
+    coalesce((array_agg(who ORDER BY rk, at DESC) FILTER (WHERE who IS NOT NULL AND who ~ '[ء-يA-Za-z]{2}'))[1], 'مالك')
+    || ' · ' || coalesce(array_to_string((array_agg(DISTINCT what) FILTER (WHERE what IS NOT NULL))[1:3], ' / '), 'عقار')
     || CASE WHEN bool_and(rk = 2) THEN ' (عرض جديد)' ELSE '' END END
     FROM x
 $f$;
@@ -140,7 +145,8 @@ BEGIN
     SELECT max(m.last_call_at) INTO v_prev FROM public.crm_missed_calls m
      WHERE m.company_id = d.company_id AND m.caller_phone = v_phone AND m.last_call_at > v_now - interval '3 hours';
     v_hot := CASE WHEN v_prev IS NOT NULL THEN '🔁 رجع اتصل مرة ثانية (قبل ' || greatest(1, round(extract(epoch FROM v_now - v_prev) / 60))::int || ' دقيقة) · ' ELSE '' END
-      || 'مالك: ' || v_owner || coalesce(' · ' || v_hot, '') || E'\nاتصل فيه من تلفونك';
+      || 'مالك: ' || v_owner || coalesce(' · ' || v_hot, '')
+      || CASE WHEN crm_repair_private.missed_call_period(v_now) = 'evening' THEN E'\nالاتصال تحول لك، إذا ما رديت عليه اتصل فيه من تلفونك' ELSE E'\nاتصل فيه من تلفونك' END;
   END IF;
 
   -- the WhatsApp to the caller
@@ -194,7 +200,7 @@ CREATE OR REPLACE FUNCTION crm_repair_private.staff_at_work_today(p_user uuid)
 AS $f$
   SELECT p_user IS NULL
       OR EXISTS (SELECT 1 FROM auth.sessions s WHERE s.user_id = p_user
-                  AND (coalesce(s.refreshed_at, s.updated_at, s.created_at) AT TIME ZONE 'Asia/Muscat')::date = (now() AT TIME ZONE 'Asia/Muscat')::date)
+                  AND ((coalesce(s.refreshed_at AT TIME ZONE 'UTC', s.updated_at, s.created_at)) AT TIME ZONE 'Asia/Muscat')::date = (now() AT TIME ZONE 'Asia/Muscat')::date)
       OR EXISTS (SELECT 1 FROM public.crm_day_tasks t WHERE t.assignee = p_user AND t.task_date = (now() AT TIME ZONE 'Asia/Muscat')::date AND t.started_at IS NOT NULL)
 $f$;
 REVOKE ALL ON FUNCTION crm_repair_private.staff_at_work_today(uuid) FROM PUBLIC, anon, authenticated;
@@ -202,7 +208,7 @@ REVOKE ALL ON FUNCTION crm_repair_private.staff_at_work_today(uuid) FROM PUBLIC,
 CREATE OR REPLACE FUNCTION crm_repair_private.missed_call_tasks()
  RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
 AS $function$
-DECLARE x record; n integer := 0; v_task uuid; v_who uuid; v_title text; v_when text; v_away boolean;
+DECLARE x record; n integer := 0; v_task uuid; v_who uuid; v_name text; v_when text; v_staff text;
 BEGIN
   -- who wrote after the call is the WhatsApp's job, not a call-back
   UPDATE public.crm_missed_calls m SET wrote_back_at = (
@@ -227,28 +233,80 @@ BEGIN
     HAVING mx.last_at < now() - interval '45 minutes'
   LOOP
     SELECT r.assigned_to INTO v_who FROM public.company_lead_routes r WHERE r.company_id = x.company_id AND r.route_key = x.line;
-    v_title := '📞 رجّع اتصال: ' || coalesce((SELECT nullif(c.name, '') FROM public.clients c WHERE c.id = x.client_id), 'رقم جديد') || ' ' || right(x.caller_phone, 8);
+    v_name := coalesce((SELECT nullif(c.name, '') FROM public.clients c WHERE c.id = x.client_id), 'رقم جديد') || ' ' || right(x.caller_phone, 8);
     v_when := to_char(x.last_at AT TIME ZONE 'Asia/Muscat', 'YYYY-MM-DD HH12:MI') || CASE WHEN extract(hour FROM x.last_at AT TIME ZONE 'Asia/Muscat') < 12 THEN ' ص' ELSE ' م' END;
     INSERT INTO public.tasks (company_id, user_id, client_id, title, notes, due_date, priority, done)
-    VALUES (x.company_id, v_who, x.client_id, v_title,
+    VALUES (x.company_id, v_who, x.client_id, '📞 رجّع اتصال: ' || v_name,
             'اتصل على رقم ' || CASE x.line WHEN 'barka' THEN 'بركاء' ELSE 'مسقط' END || ' ' || v_when
               || CASE WHEN x.calls > 1 THEN ' (' || x.calls || ' مرات)' ELSE '' END
               || E' وما رد عليه أحد وما كتب لنا في الواتساب.\nاتصل فيه وشوف وش يبي، وسجّل الاتصال.',
             (now() AT TIME ZONE 'Asia/Muscat')::date, 'high', false)
     RETURNING id INTO v_task;
     UPDATE public.crm_missed_calls SET task_id = v_task WHERE id = ANY (x.ids);
-    -- SQL182: the employee is not at work today (from 9:30 AM): Ahmed hears about it instead of a task nobody will see today
-    v_away := (now() AT TIME ZONE 'Asia/Muscat')::time >= '09:30' AND NOT crm_repair_private.staff_at_work_today(v_who);
-    IF v_away THEN
+    n := n + 1;
+  END LOOP;
+
+  -- SQL182: from 9:30 AM, when the line's employee is not at work today (no CRM session today, no day task started), every open
+  -- call-back of today not yet sent to Ahmed goes to his WhatsApp once (also the ones made at 8 AM)
+  IF (now() AT TIME ZONE 'Asia/Muscat')::time >= '09:30' THEN
+    FOR x IN
+      SELECT m.company_id, m.task_id, m.caller_phone, t.user_id AS who, max(m.line) AS line, sum(m.calls)::int AS calls, max(m.last_call_at) AS last_at,
+             bool_or(m.wa_status = 'sent' OR m.wa_reason = 'got_one_in_12h') AS wa_sent,
+             (array_agg(m.client_id) FILTER (WHERE m.client_id IS NOT NULL))[1] AS client_id
+        FROM public.crm_missed_calls m JOIN public.tasks t ON t.id = m.task_id
+       WHERE m.away_alert_at IS NULL AND m.owner_label IS NULL AND m.wrote_back_at IS NULL AND NOT coalesce(t.done, false)
+         AND t.due_date = (now() AT TIME ZONE 'Asia/Muscat')::date
+       GROUP BY m.company_id, m.task_id, m.caller_phone, t.user_id
+    LOOP
+      IF crm_repair_private.staff_at_work_today(x.who) THEN CONTINUE; END IF;
+      v_staff := coalesce((SELECT nullif(p.full_name, '') FROM public.profiles p WHERE p.id = x.who), 'الموظفة');
+      v_name := coalesce((SELECT nullif(c.name, '') FROM public.clients c WHERE c.id = x.client_id), 'رقم جديد') || ' ' || right(x.caller_phone, 8);
+      v_when := to_char(x.last_at AT TIME ZONE 'Asia/Muscat', 'HH12:MI') || CASE WHEN extract(hour FROM x.last_at AT TIME ZONE 'Asia/Muscat') < 12 THEN ' ص' ELSE ' م' END;
       PERFORM crm_repair_private.missed_call_notify(x.company_id, x.line,
-        '📞 رجّع اتصال (مرام مب موجودة اليوم)' || E'\n' || substr(v_title, 16) || E'\nاتصل على رقم ' || CASE x.line WHEN 'barka' THEN 'بركاء' ELSE 'مسقط' END
-          || ' ' || v_when || CASE WHEN x.calls > 1 THEN ' (' || x.calls || ' مرات)' ELSE '' END
-          || E'\nوصلته رسالة واتساب وما كتب لين الحين\nhttps://wa.me/' || ltrim(x.caller_phone, '+'),
-        'missed_call_away:' || v_task);
-      UPDATE public.crm_missed_calls SET away_alert_at = now() WHERE id = ANY (x.ids);
-    END IF;
+        '📞 رجّع اتصال (' || v_staff || ' مب موجودة اليوم)' || E'\n' || v_name
+          || E'\nاتصل على رقم ' || CASE x.line WHEN 'barka' THEN 'بركاء' ELSE 'مسقط' END || ' الساعة ' || v_when
+          || CASE WHEN x.calls > 1 THEN ' (' || x.calls || ' مرات)' ELSE '' END
+          || CASE WHEN x.wa_sent THEN E'\nوصلته رسالة واتساب وما كتب لين الحين' ELSE E'\nما وصلته رسالة واتساب' END
+          || E'\nhttps://wa.me/' || ltrim(x.caller_phone, '+'),
+        'missed_call_away:' || x.task_id);
+      UPDATE public.crm_missed_calls SET away_alert_at = now() WHERE task_id = x.task_id;
+    END LOOP;
+  END IF;
+  RETURN n;
+END $function$;
+REVOKE ALL ON FUNCTION crm_repair_private.missed_call_tasks() FROM PUBLIC, anon, authenticated;
+
+-- SQL182: an owner who got «اكتب لنا موضوعك هنا» and then writes: his chat is muted (the agent stays out of owner chats), so Ahmed
+-- gets his first words once
+CREATE OR REPLACE FUNCTION crm_repair_private.missed_call_owner_replies()
+ RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
+AS $function$
+DECLARE x record; n integer := 0;
+BEGIN
+  FOR x IN
+    SELECT m.id, m.company_id, m.line, m.caller_phone, m.owner_label, g.message_timestamp AS at, left(coalesce(nullif(g.transcript, ''), nullif(g.body, ''), '[' || g.message_type || ']'), 300) AS said
+      FROM public.crm_missed_calls m
+      JOIN LATERAL (SELECT g.* FROM public.whatsapp_messages g JOIN public.whatsapp_conversations w ON w.id = g.conversation_id
+                     WHERE w.company_id = m.company_id AND w.customer_wa_id = ltrim(m.caller_phone, '+') AND g.direction = 'inbound' AND g.message_timestamp > m.called_at
+                     ORDER BY g.message_timestamp LIMIT 1) g ON true
+     WHERE m.owner_label IS NOT NULL AND m.owner_reply_alert_at IS NULL AND m.called_at > now() - interval '2 days'
+  LOOP
+    PERFORM crm_repair_private.missed_call_notify(x.company_id, x.line,
+      '✉️ المالك كتب بعد ما اتصل' || E'\n' || x.owner_label || E'\nالرقم: ' || x.caller_phone || E'\nكتب: ' || x.said || E'\nhttps://wa.me/' || ltrim(x.caller_phone, '+'),
+      'missed_call_owner_reply:' || x.id);
+    UPDATE public.crm_missed_calls SET owner_reply_alert_at = now(), wrote_back_at = coalesce(wrote_back_at, x.at) WHERE id = x.id;
     n := n + 1;
   END LOOP;
   RETURN n;
 END $function$;
-REVOKE ALL ON FUNCTION crm_repair_private.missed_call_tasks() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION crm_repair_private.missed_call_owner_replies() FROM PUBLIC, anon, authenticated;
+
+SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'missed_call_owner_replies';
+-- every 10 minutes, 7 AM - 10 PM Oman (03-17 UTC)
+SELECT cron.schedule('missed_call_owner_replies', '4-59/10 3-17 * * *', $$ select crm_repair_private.missed_call_owner_replies(); $$);
+
+-- today's two call-backs (97784477, 99843022) go on Maram's list tomorrow (Ahmed 30 Nov: «باكر حتى مرام تتواصل معاهم»): not re-sent to him
+UPDATE public.crm_missed_calls SET away_alert_at = now()
+ WHERE away_alert_at IS NULL AND called_at < now() AND called_at > now() - interval '2 days' AND owner_label IS NULL;
+
+
