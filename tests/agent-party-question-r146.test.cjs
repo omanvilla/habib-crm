@@ -13,7 +13,8 @@ test('a broker goes on like an owner, the study is marked (وسيط), nothing sa
 test('the answer is kept on the offer: broker never undone by the agent, owner fills only an unknown offer',()=>{
   assert(idx.includes('party: { type: ["string", "null"], enum: ["owner", "broker", "relative", null] },'));
   assert(idx.includes('"electricity", "water", "party"],'));
-  assert(idx.includes('if (party === "broker") { row.party_kind = "broker";'));
+  assert(idx.includes('if (party === "broker") await db.from("owner_leads").update({ party_kind: "broker",')&&idx.includes('.neq("party_kind", "broker");'),'written once, never over Ahmed\'s note');
   assert(idx.includes('.eq("conversation_id", conv.id).eq("party_kind", "unknown");'));
-  assert(idx.includes('reach_source: "came_himself"'));
+  assert(!idx.includes('reach_source: "came_himself"'),'reach_source left to the office rules (an office-call owner is not «came himself»)');
+  assert(brain.includes('category=seller و owner_offer.party = broker')&&brain.includes('أو هو وسيط أو مكتب: سطر R146)'),'a broker offer reaches the owner steps and the study');
 });

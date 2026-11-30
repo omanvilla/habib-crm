@@ -1,6 +1,6 @@
 -- SQL186 (30 Nov 2026, Ahmed «نعم للثلاثة»: rulebook conflict ت4, 5.12): the price-studies screen gives owner net, commission and
 -- the internal report to the owner (Ahmed) only. Staff still see the market value, our asking price and the negotiation margin.
--- (The price-studies storage bucket was already owner-only, so the internal PDF never opened for staff anyway.)
+-- The storage read policy for staff now skips every internal.pdf (review 30 Nov: the bucket was readable by staff on every path).
 -- Rollback: 186-studies-staff-money.rollback.sql
 SET LOCAL lock_timeout = '10s';
 DO $$ DECLARE d text := pg_get_functiondef('public.crm_price_studies_pending()'::regprocedure); BEGIN
@@ -16,3 +16,9 @@ DO $$ DECLARE d text := pg_get_functiondef('public.crm_price_studies_pending()':
     's.owner_report_path, case when public.my_role() = ''owner'' then s.internal_report_path end as internal_report_path,');
   EXECUTE d;
 END $$;
+
+DROP POLICY IF EXISTS crm_price_studies_staff_read ON storage.objects;
+CREATE POLICY crm_price_studies_staff_read ON storage.objects FOR SELECT TO authenticated
+  USING (bucket_id = 'price-studies'
+         AND ((SELECT public.my_role()) = 'owner'
+              OR ((SELECT public.my_role()) IN ('manager', 'agent') AND name NOT ILIKE '%internal%.pdf')));

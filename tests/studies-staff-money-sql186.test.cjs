@@ -12,6 +12,7 @@ test('the RPC blanks owner net, commission and the internal report for anyone bu
   assert(fwd.includes("case when public.my_role() = ''owner'' then s.commission end as commission"));
   assert(fwd.includes("case when public.my_role() = ''owner'' then s.internal_report_path end as internal_report_path"));
   assert(rb.includes("'s.owner_net, '"));
+  assert(fwd.includes("name NOT ILIKE '%internal%.pdf'"),'staff can not open the internal PDF from storage either');
 });
 test('the screen shows the private numbers and the internal PDF to the owner only',()=>{
   assert(ui.includes("const isOwner=()=>typeof currentProfile!=='undefined'&&currentProfile&&currentProfile.role==='owner';"));

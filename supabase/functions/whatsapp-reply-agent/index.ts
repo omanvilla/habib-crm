@@ -3555,10 +3555,11 @@ Deno.serve(async (req) => {
         // R146: «من هو» from the owner's own answer. A broker is never turned back into an owner by the agent, and an owner / relative
         // answer only fills an empty («unknown») offer, so what Ahmed set on the owners screen stays (SQL185 columns)
         const party = o.party === "broker" ? "broker" : (o.party === "owner" || o.party === "relative") ? "owner" : null;
-        if (party === "broker") { row.party_kind = "broker"; row.party_note = short(`العقل: قال إنه يعرضه عن صاحبه (وسيط/مكتب)`, 300); }
         const exId = (ex.data || []).length ? ex.data![0].id : null;
         if (exId) await db.from("owner_leads").update(row).eq("id", exId);
-        else await db.from("owner_leads").insert({ ...row, company_id: msg.company_id, client_id: client.id, conversation_id: conv.id, reach_source: "came_himself" });
+        else await db.from("owner_leads").insert({ ...row, company_id: msg.company_id, client_id: client.id, conversation_id: conv.id });
+        // (review 30 Nov) the broker mark is written once: a later turn never overwrites what Ahmed wrote in party_note
+        if (party === "broker") await db.from("owner_leads").update({ party_kind: "broker", party_note: "العقل: قال إنه يعرضه عن صاحبه (وسيط/مكتب)" }).eq("conversation_id", conv.id).neq("party_kind", "broker");
         if (party === "owner") await db.from("owner_leads").update({ party_kind: "owner", party_note: o.party === "relative" ? "العقل: قريب صاحب العقار أو موكل" : "العقل: قال العقار باسمه" }).eq("conversation_id", conv.id).eq("party_kind", "unknown");
         await db.rpc("crm_match_owner_leads");
         // SQL101: a property of this owner already in the CRM takes the electricity / water answer where the office left it empty
