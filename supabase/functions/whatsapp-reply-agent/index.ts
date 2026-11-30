@@ -495,7 +495,7 @@ export function ownerQuestionEligible(out: any, prop: any, said = "") {
   if (R138_NOT_OWNER.test(String(said || "").slice(-400))) return false;
   return true;
 }
-export const BANK_FIT_RE = /(تدخل|يدخل|داخل[هة]?|يغطي|تغطي|يغطيها|يكفي|تكفي)\s*(في\s*)?(حدود\s*)?(مبلغ|قرض|موافق[هة])\s*(ال)?بنك|(في|ب)\s*حدود\s*(مبلغ|قرض|موافق[هة])\s*(ال)?بنك|(مبلغ|قرض|موافق[هة])\s*(ال)?بنك\s*(ي|ت)?(غطي|غطيها|كفي|كفيها)/;
+export const BANK_FIT_RE = /(تناسب|يناسب|تدخل|يدخل|داخل[هة]?|يغطي|تغطي|يغطيها|يكفي|تكفي|حدود)(?!ك)[^\n]{0,40}بنك|بنك[^\n]{0,25}(يغطي|تغطي|يغطيها|يكفي|تكفي)/;
 export const DECLINED_RE = /(^|\s)(ما|م|مب|مو|غير)\s*(مناسب|يناسبنا|يناسبني|تناسبني|تناسبنا|ناسبني|ناسبنا|ناسبتني)|(^|\s)خسار[ةه]\s*(للأسف|للاسف)?|(^|\s)بعيد[ةه]?\s*(علي|علينا)|(^|\s)ما\s*(عجبني|عجبتني|عجبنا)/;
 // a turn-down of the property, not of a day: «اليوم ما يناسبني، بكرة العصر» is rescheduling; «مب بعيد علي» is a yes
 export function declinedProperty(said: unknown) {

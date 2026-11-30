@@ -48,6 +48,8 @@ test('review fixes 30 Nov: rescheduling, «مب بعيد», bank wording, sold g
   assert.ok(!declinedProperty('مب بعيد علي'));
   assert.ok(!declinedProperty('ما يناسبني الموقع؟'));
   assert.ok(BANK_FIT_RE.test('في حدود مبلغ البنك'));
+  assert.ok(BANK_FIT_RE.test('فيلا الرميس بـ 64 الف هي اللي تناسب المبلغ اللي عطاك البنك'));
+  assert.ok(!BANK_FIT_RE.test('يناسبك تزور بعد ما تخلص من البنك ؟'));
   assert.ok(BANK_FIT_RE.test('مبلغ البنك يغطيها'));
   assert.ok(!BANK_FIT_RE.test('ضمن تمويل البنك الإسكاني'));
   const rows = [{ status: 'reserved', price: 59000 }];
