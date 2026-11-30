@@ -13,6 +13,12 @@
 
 ---
 
+## 30 Nov 2026 (evening) — SQL186, SQL187, R146, R147 (PR #148, merged 66423b4)
+- **SQL186 live:** `crm_price_studies_pending` returns owner_net / commission / internal_report_path to the owner only; storage policy `crm_price_studies_staff_read` skips `%internal%.pdf` for staff. Checked with the test accounts (staff 0, owner 8). Still open (told Ahmed): owner net also reaches staff through price-study task notes, owner_leads.notes, the chat template body and owner.pdf.
+- **SQL187 live (cron `bank_followup_tick` :17/:47 9-20 Muscat, job 62):** bank-waiting reserved buyer gets one `financing_followup_ar_v1` a week (queue kind `bank_followup`, property_id NULL); `reserved_followups` = wrapper over `reserved_followups_raw` (the SQL185 body): Maram due only 2 days after an unanswered send, or when it could not go (skipped/stale). Rollback file stops waiting rows.
+- **R146 + R147 (agent, NOT live):** brain step 3 question «العقار باسمك ولا تعرضه عن صاحبه ؟», broker offers continue as owner (party broker); code guards `r146Guard` (verbatim question, no owner-number ask to a broker) and `r147Guard` (client named another area than the picked property → R41 handoff, Ahmed answers + «احفظ»). Dry-run copy is on b776fee. Live `whatsapp-reply-agent` still 186763b, waits for Ahmed's approval; deploy pinned to the main merge sha.
+- Saved general answer 605c2273: villa «الشخاخيط خلف بيبيتو» no longer ours (live now, no deploy needed).
+
 ## 30 Nov 2026 — SQL185 rulebook decisions (Ahmed 6:58 PM)
 - **Price study:** a study for an owner we went to (office_outreach) or a broker never goes out. The guard is in the database (trigger `crm_price_study_internal_guard`, `crm_price_study_sent_by_phone` refuses) and in `price-study` `sendStudy` (rpc `crm_price_study_internal_reason` before the claim). Above our price → task «قرار: سعر المالك أعلى من سعرنا»; broker → «قرار: عقار وسيط». The «high» template is never sent. office_outreach is now also set when our message came first, Maram wrote «معاك مرام تواصلت», or a call was logged before the owner's first message.
 - **Owner/broker:** `owner_leads.party_kind/party_note/reach_source/broker_sign_down_at` + box on the owners screen; staff can't loosen them (guard trigger). Day-task result `broker` marks the lead broker. Still open: brain question «العقار باسمك؟» (waits for Ahmed), lock-before-study when unknown, classifying the existing offers.
