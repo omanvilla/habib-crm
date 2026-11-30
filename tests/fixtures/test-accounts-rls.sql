@@ -15,6 +15,7 @@
 -- SQL167: both read crm_missed_calls (Maram calls them back); missed_call_rpc=denied for both (only the phones' function writes).
 -- SQL170: price_queue_rpc=denied for both (the cloud pricing reads it as the service role).
 -- SQL185: internal_reason_rpc=denied and reserved_followups=denied for both.
+-- SQL188: staff study_owner_message=0, study_owner_pdf_path=0, study_chat_rows=0, owner_pdf_files=0; the owner sees them all.
 DO $chk$
 DECLARE
   co   uuid := (SELECT id FROM public.companies ORDER BY created_at LIMIT 1);
@@ -98,6 +99,17 @@ BEGIN
     BEGIN PERFORM * FROM crm_repair_private.reserved_followups(co); one := one || '{"reserved_followups":"allowed"}';
     EXCEPTION WHEN insufficient_privilege THEN one := one || '{"reserved_followups":"denied"}';
               WHEN OTHERS THEN one := one || jsonb_build_object('reserved_followups', SQLERRM); END;
+    -- SQL188: the owner message, the owner PDF and the study chat rows are the owner's only
+    DECLARE p jsonb;
+    BEGIN
+      p := to_jsonb(public.crm_price_studies_pending());
+      one := one || jsonb_build_object(
+        'study_owner_message', (SELECT count(*) FROM jsonb_path_query(p, 'strict $.**.owner_message ? (@ != null)')),
+        'study_owner_pdf_path', (SELECT count(*) FROM jsonb_path_query(p, 'strict $.**.owner_report_path ? (@ != null)')),
+        'study_chat_rows', (SELECT count(*) FROM public.whatsapp_messages WHERE channel_source = 'crm_price_study'),
+        'owner_pdf_files', (SELECT count(*) FROM storage.objects WHERE bucket_id = 'price-studies' AND name ILIKE '%owner%.pdf'));
+    EXCEPTION WHEN OTHERS THEN one := one || jsonb_build_object('sql188_error', SQLERRM);
+    END;
     -- temporary data for the staff account, written through RLS as that account
     IF who.k = 'staff' THEN
       BEGIN
