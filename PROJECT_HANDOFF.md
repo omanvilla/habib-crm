@@ -829,3 +829,10 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 ## 30 Nov 2026 — Rulebook rows 1.14, 1.15, 3.24, 4.2ج (Ahmed's feedback on the evening report)
 - The evening action list told Ahmed to contact Hamza although he had sent him a voice note an hour earlier, and pushed Abu Aleen for Radwan's Sumhan villa although his last message (29 Nov) said he liked «الفيلا اللي في الشخاخيط خلف ببيتو» (withdrawn). New rules: read the person's latest WhatsApp (incl. audio, Ahmed's own messages) in the same hour before any recommendation (1.14); an independent reviewer checks every report against live data before it reaches Ahmed (1.15); the agent never substitutes another property when unsure which one the client means (3.24, agent change not built here); our sign comes down from properties we no longer handle (4.2ج).
 - Data/calendar (no code): day tasks Diwaniya + Amira closed as «اعتذار» on Ahmed's word; Wed 2 Dec: Diwaniya visit and Tue Abu Aleen call retitled «(ملغية…)», new 2:15 «نزّل لوحتنا من فيلا الشخاخيط», return 2:30.
+
+## 30 Nov 2026 — SQL188 owner net locked from staff everywhere left (PR #151, merged 18973ab)
+- Ahmed «نعم» (16:41Z): lock the owner net from staff in the four remaining places and check with both test accounts.
+- Live: `crm_price_studies_pending` gives `owner_message`/`owner_report_path` only to the owner; storage blocks `*owner*.pdf` for staff; RESTRICTIVE policy `whatsapp_messages_price_study_owner_only` hides `channel_source='crm_price_study'` rows; study figures stripped from `owner_leads.notes` (7) and `tasks.notes` (9), backups in `crm_repair_private.owner_leads_notes_sql188` / `tasks_notes_sql188`.
+- price-study v21 → 18973ab (no net in building/task notes). Rollback 6954a80.
+- RLS fixture now checks SQL188 (staff 0 / owner all). Result 30 Nov: staff 0,0,0,0; owner 8,8,57,34.
+- Known gaps: staff can still approve a study whose text they can't see; phone-typed messages with صافي are masked on screen only; staff can estimate the net (asking price − 3000). SQL188 changes SQL146: staff no longer send studies by phone.
