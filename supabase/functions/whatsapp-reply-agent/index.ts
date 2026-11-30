@@ -1293,7 +1293,7 @@ export function maleStatedName(name: unknown): boolean {
   const first = n.replace(/^((م|د)\s*[/.]\s*|(المهندس|الدكتور|المهندسه|الدكتوره)\s+)/, "").split(/\s+/)[0] || "";
   if (/^(ابو|أبو|بو)$/.test(first) && n.split(/\s+/).length > 1) return true;
   if (/^(ابو|أبو)[ء-ي]{2,}/.test(first)) return true;
-  if (/^عبد/.test(first) && first.length >= 6) return true;
+  if (/^عبد/.test(first) && (first.length >= 6 || (first === "عبد" && n.split(/\s+/).length > 1))) return true;
   return MALE_FIRST_NAMES.has(first) || MALE_FIRST_NAMES.has(first.replace(/ه$/, "ة").replace(/ة/g, "ه"));
 }
 // the feminine verb forms the brain uses for a woman, turned back to the masculine (only whole words)

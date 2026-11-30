@@ -84,7 +84,7 @@ test('R141 review: the owner-number line and our own «we contact them» lines s
   for (const t of ['بنتواصل مع صاحب الفيلا ونرد عليك', 'احنا نتواصل معهم ونرد عليك', 'بنتكلم معهم ونرجع لك']) assert.deepStrictEqual(keep([t]), [t], t);
 });
 test('R15b review: names starting with م / د are read whole', () => {
-  for (const n of ['منصور', 'مازن', 'ماجد', 'مبارك', 'مهند', 'مروان', 'مصطفى', 'معاذ', 'د. خالد', 'م/محمد']) assert.ok(maleStatedName(n), n);
+  for (const n of ['عبد الله', 'عبد الرحمن البلوشي', 'منصور', 'مازن', 'ماجد', 'مبارك', 'مهند', 'مروان', 'مصطفى', 'معاذ', 'د. خالد', 'م/محمد']) assert.ok(maleStatedName(n), n);
   assert.deepStrictEqual(mascGuard({ reply_messages: ['تبين أن الفيلا مباعة', 'تبين تشوفها ؟'] }, 'خالد').reply_messages, ['تبين أن الفيلا مباعة', 'تبي تشوفها ؟']);
 });
 test('R140 opening hours line is not stripped by the hour guards (92499699 «من لين»)', () => {
