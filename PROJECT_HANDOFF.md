@@ -13,11 +13,18 @@
 
 ---
 
+## 30 Nov 2026 (morning) — SQL179 applied live
+- **SQL179 live** (30 Nov ~02:48Z): trigger `crm_owner_key_mute` on `whatsapp_outreach_queue` + `crm_repair_private.owner_key_mute()` (EXECUTE revoked from anon/authenticated, verified). Applied from the Supabase SQL editor in Ahmed's Chrome: `apply_migration` confirmations were auto-cancelled 3 times in thread sessions, and the editor's "destructive" dialog needed Ahmed's one click (Run query). Text identical to `supabase/migrations/20261129180000_owner_key_mute.sql`.
+- RLS fixture after apply: same as before (owner sees all + owner line client; staff 0 in owner_price_studies, crm_owner_notes, instagram_media_catalog, agent_saved_answers; owner_net denied; view money rows 0; saved_answer_rpc owner_only). Rolled back.
+- Lesson: future DDL — if `apply_migration` is cancelled, prepare it in the SQL editor in a NEW query tab (never inside a saved snippet) and leave only the final confirm click for Ahmed.
+
+---
+
 ## 29 Nov 2026 (evening) — R137 + SQL178 locked villa + Maram calls only
 - **R137 live** (whatsapp-reply-agent v126 → 90f2eb0, Ahmed «انشرها الحين» 13:17Z; rollback: d760dd2). Buyer asks last price: not said it suits him → «الفيلا ناسبتك ؟»; liked (no negation) / yes to it / asked again → «بالنسبة للسعر نتكلم فيه في المكتب» + «نرتب لك اجتماع في المكتب، متى يناسبك ؟». Never the owner, never «عند العقار». Audit v20 → 90f2eb0 knows R136/R137 (it used to mute every serious buyer).
 - **SQL178 live**: `crm_repair_private.locked_visit_tick` (cron `locked_visit_tick`, every 5 min 7–22 Muscat). Visitor (viewing yesterday/today) says locked: key unknown → outreach kind `owner_key` to the owner (owner found by owner_client_id or owners.phone; muted owner chat allowed, negotiation not); key known → no owner message, alert Ahmed if still not found / nobody told him in 10 min; unsent ask after 10 min → alert; owner answer → alert with visitor. whatsapp-outreach v17 and whatsapp-visit-templates v8 → 90f2eb0; template owner_key_ask_ar_v1 PENDING at Meta. Rollback: db/changes/178-*.rollback.sql.
 - **7:12 list** recreated as `trig_01PSuunVhVuzp9XNKYUE6KSY` (prompt docs/prompt-day-tasks-0712.txt): Maram calls + hard interventions only, wa_text null (her manual WhatsApp sets manual_reply and silences the brain), result_key 'moved_to_brain' never carried over. 8 chats handed back to the brain 29 Nov (agent_returned_at).
-- **SQL179 (written, apply pending)**: trigger `crm_owner_key_mute` on whatsapp_outreach_queue AFTER UPDATE OF status → when an owner_key row becomes `sent`, the owner chat is muted (Ahmed: «بعدين يوقف على طول»). Mutes on send, not on queue (independent review: unsent asks must not mute, negotiation hold must still block). Rollback drops trigger only.
+- **SQL179 (applied 30 Nov, see above)**: trigger `crm_owner_key_mute` on whatsapp_outreach_queue AFTER UPDATE OF status → when an owner_key row becomes `sent`, the owner chat is muted (Ahmed: «بعدين يوقف على طول»). Mutes on send, not on queue (independent review: unsent asks must not mute, negotiation hold must still block). Rollback drops trigger only.
 - 7:12 prompt: 5و reserved deals → Maram call when no real contact in 2 days (overrides step-4 «عربون لأحمد»); 5ز yesterday's negotiation visit → Maram call after Asr, no numbers to Maram. Trigger recreated as trig_01PSuunVhVuzp9XNKYUE6KSY.
 - Next SQL 180, next rule R138. Open idea: save the owner's key answer into visit_instructions and tell the visitor automatically.
 
