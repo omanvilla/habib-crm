@@ -37,7 +37,8 @@ test('R40: the ignored chats leave the paused list, have their own list and can 
 });
 test('R41: a question with no written answer gets no reply and a hard handoff with its own tab',()=>{
   assert(agent.includes('const HARD_HANDOFF = /^\\s*(تفاوض|مشتري جاد|دراسة سعر|سؤال ما عندي جوابه|اجتماع)\\s*:/;'));
-  assert(agent.includes('if (out.action === "handoff" && UNKNOWN_Q.test(String(out.handoff_reason || ""))) out.reply_messages = [];'));
+  // R138 (30 Nov): silence stays, except a property question its owner answers (ownerQuestionEligible)
+  assert(agent.includes('&& (redo || !ownerQuestionEligible(out, props.find((p: any) => p.id === out.property_id) || null))) out.reply_messages = [];'));
   assert(brain.includes('handoff_reason يبدأ بـ "سؤال ما عندي جوابه:"'));
   assert(!brain.includes('"السموحة ما عندي معلومة مؤكدة عن [الشي]"'));
   assert(sql.includes("(تفاوض|مشتري جاد|دراسة سعر|سؤال ما عندي جوابه)"));

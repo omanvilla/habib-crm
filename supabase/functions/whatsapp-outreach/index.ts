@@ -390,7 +390,7 @@ async function sendRows(ids?: string[]) {
   const company = (await routes()).map((x: any) => digits(x.whatsapp_number)).filter(Boolean);
   let sent = 0;
   for (const r of rowsR.data || []) {
-    if (late && r.kind !== "owner_key") continue;
+    if (late && r.kind !== "owner_key" && r.kind !== "owner_question") continue; // SQL180: owner questions also 7 to 22
     try {
       // step F: the chat on the right number (made when there is none); null = the agent's line on the wrong number has not
       // gone out yet, so it waits (SQL140 skips it after 24 hours)
@@ -408,7 +408,8 @@ async function sendRows(ids?: string[]) {
       const hold = await db.rpc("crm_chat_hold", { p_conversation: r.conversation_id });
       // SQL178 (Ahmed 29 Nov): the key question reaches the owner even in his muted chat or one the office wrote in; only a
       // negotiation with Ahmed holds it
-      const keyAsk = r.kind === "owner_key";
+      // SQL180 (Ahmed 30 Nov): the buyers' questions to an owner (kind owner_question) go the same way
+      const keyAsk = r.kind === "owner_key" || r.kind === "owner_question";
       if (hold.error || (hold.data && !(keyAsk && hold.data !== "negotiation"))) continue;
       // the client wrote after this was queued: the reply agent / owner handles the live conversation instead.
       // R42 (Ahmed 18 Nov «العقل يبلغه أكيد»): a sold notice skipped this way is marked sold_client_wrote_after, and the reply agent

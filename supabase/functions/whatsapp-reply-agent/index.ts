@@ -406,6 +406,93 @@ export function fitAnswerInvite(out: any, lastOurs: string, recentOurs: string[]
   if (["send_location", "send_lockbox", "send_owner_number", "book_viewing", "book_meeting"].includes(String(out.action || ""))) return out;
   return r136Invite(out, `قال إن العقار ناسبه: «${s.slice(0, 80)}»`);
 }
+// R138 (Ahmed 30 Nov 2026: «ليش تحولهم دائما اتصال اتصال؟ … الماي بس نحتاج نتأكد من المالك … قولوا له في زبون يسأل»):
+// a question about the property itself that only its owner can answer no longer silences the chat (R41). The buyer hears
+// that we asked the owner, the chat stays with the agent, and the question is queued for the owner (SQL180 batches it
+// with «في زبون يسأل عن …»). Price, negotiation, payment and legal questions stay with Ahmed (R41 silence as before).
+export function r138Noun(t: unknown) {
+  const m: any = { villa: "الفيلا", twin_villa: "الفيلا", "twin villa": "الفيلا", house: "البيت", townhouse: "البيت", apartment: "الشقة", flat: "الشقة", penthouse: "الشقة", resthouse: "الاستراحة", farm: "المزرعة", chalet: "الشاليه", shop: "المحل" };
+  return String(m[String(t || "").toLowerCase()] || "");
+}
+export const R138_NOT_OWNER = /سعر|[اأ]سعار|بكم|تفاوض|ينزل|تنزل|نهائي|مجال|[اأ]رخص|خصم|تخفيض|(آ|ا)خر(ك|ه)?\b|عمول|قسط|اقساط|أقساط|تقسيط|دفعات|مقدم|عربون|كاش|شيك|تمويل|بنك|قرض|حجز|ورث|رهن|مرهون|محكم|قضي[ةه]|محامي|عقد\s*البيع|ضريب|رسوم|اجتماع|مكتب|ملكي|صك|سند|سبب\s*البيع|ليش\s*(المالك\s*|صاحب\S*\s*)?(يبيع|بايع|عارض)|سؤال\s*عام/;
+export function ownerQuestionTopic(reason: unknown) {
+  let r = String(reason || "").replace(/^\s*سؤال ما عندي جوابه\s*:\s*/, "").trim();
+  // factGuard's own reason (raw client words + «(وقت التسليم أو الجاهزية مو مكتوب …)») becomes a fixed topic
+  if (/\(\s*وقت\s*التسليم/.test(r)) return "موعد التسليم والجاهزية";
+  r = r.replace(/\([^)]*\)/g, " ").replace(/[«»"]/g, "").replace(/\s+/g, " ").trim();
+  const i = r.lastIndexOf(" عن ");
+  return (i > 3 ? r.slice(0, i) : r).trim().slice(0, 160);
+}
+// before any line is processed: is this R41 handoff one the owner answers? (then the model's partial lines are kept)
+export function ownerQuestionEligible(out: any, prop: any, said = "") {
+  if (out.action !== "handoff" || !/^\s*سؤال ما عندي جوابه\s*:/.test(String(out.handoff_reason || ""))) return false;
+  if (!["buyer", "tenant", "active_deal"].includes(String(out.category || ""))) return false;
+  if (!prop || !prop.owner_id || prop.visit_method === "owner_lives") return false; // an owner who lives there is asked at the visit
+  if (out.guard_needs_ahmed || out.guard_market_price) return false; // reasons the code wrote for Ahmed
+  const topic = ownerQuestionTopic(out.handoff_reason);
+  // a long topic is the client's raw words (not the model's short question): not sent to an owner
+  if (!topic || topic.length > 80 || R138_NOT_OWNER.test(topic) || R138_NOT_OWNER.test(String(out.handoff_reason || ""))) return false;
+  // price, payment or negotiation in what he just wrote: Ahmed takes it
+  if (R138_NOT_OWNER.test(String(said || "").slice(-400))) return false;
+  return true;
+}
+// after the last guards: the chat is kept, «سألنا صاحب …» goes out, and out.owner_question tells SQL180 what to ask.
+// oursRecent = our outbound bodies of the last 48 hours in this chat.
+export function ownerQuestionReply(out: any, prop: any, oursRecent: string[], said = "") {
+  const silent = () => { if (out.action === "handoff" && /^\s*سؤال ما عندي جوابه\s*:/.test(String(out.handoff_reason || ""))) out.reply_messages = []; return out; };
+  if (!ownerQuestionEligible(out, prop, said)) return silent();
+  const noun = r138Noun(prop.type) || "العقار";
+  const line = `بخصوص سؤالك سألنا صاحب ${noun} ونرد عليك أول ما يوصلنا الجواب`;
+  const ours = (oursRecent || []).map((x) => String(x || ""));
+  // told him so in the last 48 hours and he asks again (or waits on the answer): Ahmed takes it, as before
+  if (ours.some((t) => /سألنا\s*صاحب/.test(t))) return silent();
+  let texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
+  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم/.test(t));
+  // the line goes after the answers and before the questions that end the reply («اسمك الكريم ؟», the visit question)
+  let at = texts.length;
+  while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
+  texts.splice(at, 0, line);
+  const visitAsked = ours.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t)) || texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t));
+  if (!visitAsked && out.category !== "active_deal") texts.splice(at + 1, 0, "متى يناسبك تزور ؟");
+  out.reply_messages = texts.length > 3 ? [texts.slice(0, -2).join("\n\n"), ...texts.slice(-2)] : texts;
+  out.owner_question = { property_id: prop.id, question: ownerQuestionTopic(out.handoff_reason), client_words: String(said || "").slice(-300) };
+  out.crm_note = `سؤال للمالك (R138): ${ownerQuestionTopic(out.handoff_reason)}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1000);
+  out.action = "none"; out.handoff_reason = null; out.guard_owner_question = true;
+  return out;
+}
+// R138a (same day; the Meta ad study of 24 chats: 8 went quiet after «اسمك الكريم ؟ متى يناسبك تزور ؟» with no details,
+// 7 asked for details or the video, 2 asked the price that was in the ad): the first reply to an ad lead carries the ad
+// text, the video, «مفتوحة» for an open villa, then the visit question and the name.
+export const R138_AD_OPENER = /شفت\s*(ال)?(إ|ا)علان|من\s*(ال)?(إ|ا)علان|(ابي|أبي|ابغى|أبغى)\s*(أ|ا)?(عاين|زور)|عندي\s*سؤال\s*عن\s*(فيل|بيت|شق)/;
+export function adFirstReply(out: any, texts: string[], prop: any, history: any[]) {
+  // (the ad's buttons «أبي أزور فيلا الرميس اليوم / باكر» bring the location at once (R131): the ad and video go before it)
+  if (!["none", "send_location"].includes(String(out.action)) || out.category !== "buyer" || !prop || !String(prop.marketing || "").trim()) return texts;
+  const loc = out.action === "send_location";
+  if (prop.status && prop.status !== "available") return texts;
+  if ((history || []).some((h: any) => h.direction === "outbound")) return texts;
+  const ins = (history || []).filter((h: any) => h.direction === "inbound");
+  if (!ins.some((h: any) => h.referral || R138_AD_OPENER.test(String(h.transcript || h.body || "")))) return texts;
+  const ad = String(prop.marketing).trim();
+  const head = ad.replace(/\s+/g, " ").slice(0, 30);
+  if (texts.some((t) => t.length > 120 || t.replace(/\s+/g, " ").includes(head))) return texts;
+  const greet = (texts.find((t) => /^\s*وعليكم\s*السلام/.test(t)) || "").split("\n")[0].trim();
+  const visitQ = texts.flatMap((t) => t.split("\n")).map((l) => l.trim()).find((l) => /(تزور|تزورون|تزورين)\s*؟$/.test(l)) || "متى يناسبك تزور ؟";
+  const noun = r138Noun(prop.type);
+  const open = prop.visit_method === "open" && noun ? (noun === "البيت" ? "البيت مفتوح تقدر تشوفه على راحتك" : `${noun} مفتوحة تقدر تشوفها على راحتك`) : "";
+  // what else the model answered (a price or financing line, an answer to his question) is kept after the video; a line that
+  // only restates availability, price or area (the ad says it), the greeting and the questions are not
+  const rest = texts.flatMap((t) => t.split("\n")).map((l) => l.trim()).filter((l) => l
+    && !/^\s*وعليكم\s*السلام/.test(l) && !/(تزور|تزورون|تزورين)\s*؟$/.test(l) && !/^اسمك\s*الكريم/.test(l) && !(!loc && /مفتوح/.test(l))
+    && !(/متوفر|متاح/.test(l) && l.length <= 120) && !(/^(السعر|المساح|مساح[ةه]|الارض|الأرض|البناء)/.test(l) && l.length <= 120));
+  const out3 = [[greet, ad].filter(Boolean).join("\n\n")];
+  if (prop.video && /^https:\/\//.test(String(prop.video))) out3.push(String(prop.video));
+  const asks = rest.some((l) => /[؟?]$/.test(l));
+  const name = rest.some((l) => /اسمك\s*الكريم/.test(l)) ? "" : "اسمك الكريم ؟";
+  const tail = loc ? [...rest, "", name] : [...rest, ...(rest.length ? [""] : []), open, asks ? "" : visitQ, "", name];
+  out3.push(tail.filter((x, i, a) => x || (i > 0 && a[i - 1])).join("\n").replace(/\n{3,}/g, "\n\n").trim());
+  out.guard_ad_first_reply = true;
+  return out3;
+}
 // </fact-guard>
 function ownerDecisions(out: any, lines: string[], c: any) {
   let texts = [...lines];
@@ -812,6 +899,25 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     out.action = "send_location"; out.handoff_reason = null; out.guard_location_on_day = true;
     // a day ahead or an unsure one: no visit is noted at today's hour (the visit extractor notes the day he gives)
     if (vague || (OTHER_DAY_R131.test(saidR131) && !out.viewing_date) || (!TODAY_R131.test(saidR131) && !out.viewing_date)) out.no_location_visit = true;
+  }
+  // (dry run 30 Nov, also on the live code: «وين موقع مكتبكم؟» got the office address AND the villa's map link) a question about
+  // the office's place answered with the office address sends no property location
+  if (out.action === "send_location" && /مكتب/.test(String(c.burstSaid || "")) && LOCATION_ASK.test(String(c.burstSaid || ""))
+    && texts.some((t) => /(موقع|مكان)\s*(ال)?مكتب|مكتبنا/.test(t))) { out.action = "none"; out.guard_office_not_villa = true; }
+  // R139 (Ahmed 30 Nov 2026, card «ابنِ الكل»; 3 ad leads asked for the location and 92789666 went quiet when it was held back):
+  // an OPEN property sends its location when the client asks for it, even before he names a day (R11 waits for a day only for
+  // the others). No visit is noted (no time given); he is asked when he plans to pass so the visit can be followed up.
+  if (out.action === "none" && ["buyer", "tenant"].includes(out.category) && !c.hardHandoff && !out.location_for_area
+    && c.prop?.visit_method === "open" && c.prop.map_url && !sentBefore(String(c.prop.map_url)) && (!c.prop.status || c.prop.status === "available")
+    && !texts.some((t) => /ما\s*(عاد[ت]?\s*)?متوفر|انباع|انحجز|تم\s*البيع|ابتاع/.test(t))
+    && LOCATION_ASK.test(String(c.burstSaid || "")) && !/مكتب|بعيد|قريب|يبعد|مساف|كم\s*(كيلو|كم|دقيق)/.test(String(c.burstSaid || "")) && /(ارسل|أرسل|ابي|أبي|ابغى|ابغي|نبي|ممكن|وين|عط(ن|ي)|اعطني|تقدر|ارسلي|لو\s*سمحت|[؟?])/.test(String(c.burstSaid || ""))) {
+    const ty = String(c.prop.type || "").toLowerCase();
+    const noun = /villa|townhouse/.test(ty) ? "الفيلا" : ty === "apartment" || ty === "flat" ? "الشقة" : ty === "resthouse" ? "الاستراحة" : ty === "chalet" ? "الشاليه" : "البيت";
+    const masc = ["البيت", "الشاليه", "العقار", "المحل"].includes(noun);
+    texts = texts.filter((t) => !(t.length <= 200 && (LOCATION_HELD.test(t) || PROMISED_LOC.test(t) || VISIT_Q.test(t) || /متى\s*(يناسب|بتروح)|مفتوح/.test(t))));
+    texts = [...texts.slice(0, 1), [masc ? `تفضل هذا الموقع، ${noun} مفتوح تقدر تشوفه على راحتك` : `تفضل هذا الموقع، ${noun} مفتوحة تقدر تشوفها على راحتك`,
+      masc ? "متى ناوي تمر تشوفه ؟" : "متى ناوي تمر تشوفها ؟"].join("\n")];
+    out.action = "send_location"; out.handoff_reason = null; out.no_location_visit = true; out.guard_open_location = true;
   }
   // R130: «برسلك الموقع» with nothing going out and nobody told to send it (no handoff) is a promise nobody keeps: it goes
   // (dry run on Sana's first message: a visit-coordination handoff also wrote «ان شاء الله برسلك الموقع»; the handoff stays so
@@ -2467,7 +2573,10 @@ Deno.serve(async (req) => {
     if (out.category === "ignore" && !ignored) out.category = "unclear";
     if (ignored) { out.reply_messages = []; out.action = "none"; out.handoff_reason = null; }
     // R41: «سؤال ما عندي جوابه: …» = silence and a hard handoff (the agent stays quiet in that chat until it is given back)
-    if (out.action === "handoff" && UNKNOWN_Q.test(String(out.handoff_reason || ""))) out.reply_messages = [];
+    // R138: unless the owner can answer it (ownerQuestionEligible): then the model's partial lines are kept and the chat is
+    // kept after the last guards (ownerQuestionReply below)
+    if (out.action === "handoff" && UNKNOWN_Q.test(String(out.handoff_reason || ""))
+      && (redo || !ownerQuestionEligible(out, props.find((p: any) => p.id === out.property_id) || null))) out.reply_messages = [];
     // decisions 16 and 46 (Ahmed 18 Nov 2026: «ما نلحقهم بس نرد»): investors are answered and their meetings booked, but no
     // follow-up of ours is set for them until 12 Feb 2027
     if (out.category === "investor" && dayM < "2027-02-12" && out.request) { out.request.followup_in_days = null; out.request.followup_note = null; }
@@ -2735,7 +2844,7 @@ Deno.serve(async (req) => {
       const TIME_SAID = /ا?ليوم|الحين|الان|الآن|بكر|باكر|بعد\s*(شوي|ساع|الظهر|العصر|المغرب|العشا|الدوام|صلا)|العصر|الصبح|الصباح|المغرب|الظهر|الليل|المسا|الساع|طالع|جاي|في الطريق|وصلت|وصلنا|السبت|ال[اأ]حد|ال[اإ]ثنين|الثلاثاء|ال[اأ]ربعاء|الخميس|الجمعة|(^|[\sس])([0-9٠-٩]{1,2}([:٫.][0-9٠-٩]{2})?)(?![0-9٠-٩]|\s*(الف|ألف|ريال|ر\.ع|غرف|غرفة|متر|م²|م2|سن|شهر|يوم|ايام|أيام|%|دور|حمام))/;
       const recentIn = history.filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.transcript || h.body || "")).join(" ");
       const booked = visits.some((v: any) => (!prop || v.property_id === prop.id) && ["scheduled", "confirmed", "postponed"].includes(v.status));
-      if (!out.viewing_date && !out.viewing_time && !booked && !TIME_SAID.test(recentIn) && !out.guard_location_on_day) {
+      if (!out.viewing_date && !out.viewing_time && !booked && !TIME_SAID.test(recentIn) && !out.guard_location_on_day && !out.guard_open_location) {
         out.action = "none"; out.guard_location_before_time = true;
         texts = texts.filter((t) => !/تقدر\s*تشوف|مفتوح|المفتاح|الرمز/.test(t));
         // R132: no «برسلك الموقع» promise here; the question tells him the location comes as soon as he says when
@@ -2985,6 +3094,8 @@ Deno.serve(async (req) => {
       handoffOpen: !!conv.human_handoff_required, hardHandoff: HARD_HANDOFF.test(String(out.handoff_reason || "")),
       gone: goneRows, available: props, route: String(conv.route_key || ""), typeLabel: typeAr, msgType: msg.message_type,
       budget: Number(out.request?.budget_max || client?.budget_max || 0) || null });
+    // R138a: an ad lead's first reply carries the ad, the video and «مفتوحة» (adFirstReply above)
+    if (!redo) texts = adFirstReply(out, texts, prop, history);
     // R114 guard (18 Nov audit, Raiaheen «فلا الرميس قابله للتفاوض؟»): a question about a villa got the rest house ad (the rest
     // house is the only available property in that area and its ad says «فيلا مصممة كاستراحة»). The brain rule alone did not
     // hold in the dry run. A client who asks about a villa and never spoke of a rest house, with no budget that reaches the
@@ -3126,6 +3237,15 @@ Deno.serve(async (req) => {
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
       finalSendGuard(out, ro.data || [], Date.now(), saidRecent);
     } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent); }
+    // R138: an owner question keeps the chat with the agent («سألنا صاحب الفيلا ونرد عليك») and is queued for the owner
+    if (!redo && out.action === "handoff" && UNKNOWN_Q.test(String(out.handoff_reason || ""))) {
+      try {
+        const since48 = new Date(Date.now() - 48 * 3600000).toISOString();
+        const o48 = await db.from("whatsapp_messages").select("body").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since48).limit(200);
+        ownerQuestionReply(out, prop, (o48.data || []).map((r: any) => r.body), saidRecent);
+        if (out.guard_owner_question) actionMsgs.length = 0;
+      } catch (e) { out.reply_messages = []; console.error("[reply-agent] owner question", String((e as any)?.message || e)); }
+    }
     const autoSend = !review && rt.reply_agent_mode === "approval" && !!rule && out.reply_messages.length > 0 && !staleNone
       && ["none", "handoff"].includes(out.action) && (ruleAuto || (rt.auto_send_categories || []).includes(out.category));
     // R134: what the agent was shown about the property it answered on (saved answers and distances included), so the reply

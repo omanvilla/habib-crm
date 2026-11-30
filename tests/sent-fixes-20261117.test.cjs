@@ -21,14 +21,18 @@ test('R11: the location asked with the day goes now (401f1402 «امر ليوم�
  // dry run on the branch: «… خبرني عشان ارسل لك الموقع» does not stay beside the location
  assert.deepEqual(decide(['اذا تأكدت من الوقت يوم الخميس خبرني عشان ارسل لك الموقع'],[IN('اريد اعرف الموقع اول حاجه يمكن السبت')],null,{prop:RUMAIS}).texts,['تفضل هذا الموقع']);
  // not when the day does not work, not without a location ask, not for a house the owner lives in, not when it went already
- assert.equal(decide(['تمام'],[IN('ارسل الموقع بس اليوم ما اقدر')],null,{prop:RUMAIS}).out.action,'none');
+ // R139 (30 Nov, Ahmed «ابنِ الكل»): an OPEN house sends its location when asked, even when today does not suit him
+ assert.equal(decide(['تمام'],[IN('ارسل الموقع بس اليوم ما اقدر')],null,{prop:RUMAIS}).out.action,'send_location');
+ assert.equal(decide(['تمام'],[IN('ارسل الموقع بس اليوم ما اقدر')],null,{prop:RUMAIS}).out.guard_open_location,true);
+ assert.equal(decide(['تمام'],[IN('ارسل الموقع بس اليوم ما اقدر')],null,{prop:{...RUMAIS,visit_method:'lockbox'}}).out.action,'none');
  // R131 (28 Nov): an open house gets its location once he says when he goes, even without asking for it
  assert.equal(decide(['تمام'],[IN('بمر اليوم')],null,{prop:RUMAIS}).out.action,'send_location');
  assert.equal(decide(['تمام'],[IN('بمر اليوم')],null,{prop:{...RUMAIS,visit_method:'lockbox'}}).out.action,'none');
  assert.equal(decide(['تمام'],[IN('ارسل الموقع بجي بكره')],null,{prop:{...RUMAIS,visit_method:'owner_lives'}}).out.action,'none');
  assert.equal(decide(['تمام'],[OUT(RUMAIS.map_url),IN('ارسل الموقع بجي بكره')],null,{prop:RUMAIS}).out.action,'none');
- // «اليوم» inside another word is no day
- assert.equal(decide(['تمام'],[IN('ارسل الموقع واليومية كم')],null,{prop:RUMAIS}).out.action,'none');
+ // «اليوم» inside another word is no day (R11 for a lockbox house; an open one sends on request since R139)
+ assert.equal(decide(['تمام'],[IN('ارسل الموقع واليومية كم')],null,{prop:{...RUMAIS,visit_method:'lockbox'}}).out.action,'none');
+ assert.equal(decide(['تمام'],[IN('ارسل الموقع واليومية كم')],null,{prop:RUMAIS}).out.guard_open_location,true);
 });
 test('R74: «أبغى أشوف وين عن الشارع، وإذا ناسبني بزور» gets the location to judge the area (f6bcc8ac)',()=>{
  const h=[IN('ممكن لوكيشن هذي الڤلل'),OUT('ان شاء الله برسلك الموقع\nمتى يناسبك تزور ؟'),IN('بس أرسل لي الموقع، أبغى أشوف وين عن الشارع وكذا، وإذا ناسبني إن شاء الله بزور المكان')];
