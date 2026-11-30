@@ -529,7 +529,7 @@ async function keptInternal(s: any, conv: any, lead: any, property: string, ask:
   if (s.task_id) { const t = await db.from("tasks").update({ done: true, completed_at: now }).eq("id", s.task_id); if (t.error) after.push("task"); }
   const fits = ask ? `السعر اللي طالبه المالك ${money(ask)} مناسب (سعر العرض عندنا ${money(s.asking_price)})` : "المالك ما حدد سعره";
   const line = why === "building"
-    ? `دراسة داخلية ${dayAr()} (فيلا أو مبنى بدون معاينة): ما ينرسل رقم للمالك قبل المعاينة. ${ask ? `طالب ${money(ask)}، والسعر العادل عندنا ${money(s.owner_net)} صافي (سعر العرض ${money(s.asking_price)})` : "المالك ما حدد سعره"}. الخطوة الجاية: زيارة ومعاينة، والسعر يتعطى له في الزيارة مع ورقة التكلفة (في التقرير الداخلي)`
+    ? `دراسة داخلية ${dayAr()} (فيلا أو مبنى بدون معاينة): ما ينرسل رقم للمالك قبل المعاينة. ${ask ? `طالب ${money(ask)}، وسعر العرض عندنا ${money(s.asking_price)} (صافي المالك في الدراسة، لأحمد بس: SQL188)` : "المالك ما حدد سعره"}. الخطوة الجاية: زيارة ومعاينة، والسعر يتعطى له في الزيارة مع ورقة التكلفة (في التقرير الداخلي)`
     : why === "broker"
     ? `دراسة داخلية ${dayAr()} (عقار وسيط): ما انرسلت للوسيط. ${ask ? `طالب ${money(ask)}، وسعر العرض عندنا ${money(s.asking_price)}` : "ما حدد السعر"}. شرطنا: الوسيط ينزّل لوحته من العقار قبل ما نشتغل عليه. القرار لأحمد`
     : why === "office_high"

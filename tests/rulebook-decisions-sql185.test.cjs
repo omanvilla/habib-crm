@@ -28,8 +28,8 @@ test('price-study asks before claiming and keeps office / broker studies inside,
 });
 test('the screen hides the phone buttons and the owner message for these studies',()=>{
   assert(ui.includes("const phoneable=i=>['awaiting_approval','approved','waiting_owner','send_failed'].includes(i.status)&&!internal(i);"));
-  assert(ui.includes("(internal(i)?'':'<label class=\"cps-label\">الرسالة اللي توصل المالك'"));
-  assert(/crm-price-studies\.js\?v=20261129-money1/.test(index));
+  assert(ui.includes("(internal(i)||!isOwner()?'':'<label class=\"cps-label\">الرسالة اللي توصل المالك'"),'SQL188: and for staff');
+  assert(/crm-price-studies\.js\?v=20261129-net188/.test(index));
 });
 test('owner or broker, and the broker\'s sign (every broker)',()=>{
   assert(fwd.includes("CHECK (party_kind IN ('owner', 'broker', 'unknown'))"));

@@ -279,22 +279,22 @@
       // SQL186 (Ahmed 30 Nov 2026): owner net, commission and the internal report are for Ahmed only, not staff
       +(isOwner()?'<p class="cps-private">داخلي للمكتب، ما يوصل للمالك</p>'
       +'<div class="cps-nums">'+cell('صافي المالك',i.owner_net,true)+cell('العمولة',i.commission,true)+'</div>':'')
-      +'<div class="cps-files"><button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.owner_report_path||'')+'">تقرير المالك PDF</button>'
+      +'<div class="cps-files">'+(isOwner()?'<button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.owner_report_path||'')+'">تقرير المالك PDF</button>':'')
       +(isOwner()?'<button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.internal_report_path||'')+'">التقرير الداخلي PDF</button>':'')
       // 19 Nov 2026 (Ahmed): «فتح في واتساب الجوال» opens the chat with the owner message already typed, while it can still go
-      +(typeof window.crmWaButtons==='function'?window.crmWaButtons({phone:i.phone,conversationId:i.conversation_id,clientId:i.client_id,cls:'btn-secondary',text:phoneable(i)?i.owner_message:''}):'')+'</div>'
+      +(typeof window.crmWaButtons==='function'?window.crmWaButtons({phone:i.phone,conversationId:i.conversation_id,clientId:i.client_id,cls:'btn-secondary',text:isOwner()&&phoneable(i)?i.owner_message:''}):'')+'</div>'
       // SQL96: the office inspection, while the task is still open (nothing left to study once the owner has the study)
       +(i.task_id&&!['sent','sending','waiting_owner'].includes(i.status)?inspBox(i.task_id)
         +(open?'<div class="cps-restudy"><button type="button" class="btn-secondary" data-cps="restudy" data-id="'+id+'">أعد الدراسة بعد المعاينة</button>'
           +'<small class="cps-facts">يحفظ المعاينة ويرجّع الدراسة لـ Claude بملاحظة «معاينة المكتب» عشان يدرسها من جديد</small></div>':''):'')
-      +(internal(i)?'':'<label class="cps-label">الرسالة اللي توصل المالك'+(open?' (تقدر تعدلها)':'')
+      +(internal(i)||!isOwner()?'':'<label class="cps-label">الرسالة اللي توصل المالك'+(open?' (تقدر تعدلها)':'')
       +'<textarea class="fi" rows="6" dir="auto" data-cps-msg="'+id+'"'+(open?'':' readonly')+'>'+esc(i.owner_message||'')+'</textarea></label>')
       /* R88 / SQL108 (Ahmed 16 Nov 2026): the owner did not answer «دراسة سعر عقارك جاهزة» (WhatsApp lets the system send only that
          after 24 hours), or the send failed: the office sends it from the phone's WhatsApp, message and report ready here. */
       /* SQL146 (Ahmed 19 Nov 2026): also while it waits for approval, for the owner and the staff: the same message and the same
          owner PDF from the branch's WhatsApp on the phone. The system closes it by itself when the app sends that chat the PDF or
          the message; «تم الإرسال» is there for when that is late. Sending it this way counts as approving it. */
-      +(phoneable(i)?'<div class="cps-phone"><small class="cps-facts">'+(i.status==='waiting_owner'?'ما رد المالك؟ ':'')+'ترسلها من واتساب الجوال (رقم الفرع): 1) افتح المحادثة والرسالة جاهزة 2) ارسل ملف التقرير 3) النظام يسجلها مرسلة لحاله، ولو تأخر اضغط «تم الإرسال»</small>'
+      +(isOwner()&&phoneable(i)?'<div class="cps-phone"><small class="cps-facts">'+(i.status==='waiting_owner'?'ما رد المالك؟ ':'')+'ترسلها من واتساب الجوال (رقم الفرع): 1) افتح المحادثة والرسالة جاهزة 2) ارسل ملف التقرير 3) النظام يسجلها مرسلة لحاله، ولو تأخر اضغط «تم الإرسال»</small>'
         +'<div class="cps-actions"><button type="button" class="btn-primary" data-cps="phone" data-id="'+id+'">1) افتح واتساب والرسالة جاهزة</button>'
         +'<button type="button" class="btn-secondary" data-cps="phone-file" data-id="'+id+'">2) ملف التقرير (شارك أو حمّل)</button>'
         +'<button type="button" class="btn-secondary" data-cps="phone-done" data-id="'+id+'">3) تم الإرسال</button></div></div>':'')

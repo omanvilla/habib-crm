@@ -261,7 +261,7 @@ test('R88 / SQL108: the study goes by the phone, the pricing list drops what is 
  assert(!/sentByPhone[\s\S]{0,900}metaSend\(/.test(ps.slice(ps.indexOf('async function sentByPhone'),ps.indexOf('async function afterSent'))),'recording sends nothing');
  const ui=fs.readFileSync('crm-price-studies.js','utf8'),home=fs.readFileSync('crm-owner-home.js','utf8'),index=fs.readFileSync('index.html','utf8');
  // SQL146 (19 Nov 2026): the phone steps show while the study waits for approval too
- assert(ui.includes("const phoneable=i=>['awaiting_approval','approved','waiting_owner','send_failed'].includes(i.status)&&!internal(i);")&&ui.includes("+(phoneable(i)?'<div class=\"cps-phone\">")&&ui.includes('data-cps="phone-done"'));
+ assert(ui.includes("const phoneable=i=>['awaiting_approval','approved','waiting_owner','send_failed'].includes(i.status)&&!internal(i);")&&ui.includes("+(isOwner()&&phoneable(i)?'<div class=\"cps-phone\">")&&ui.includes('data-cps="phone-done"'));
  assert(ui.includes("window.crmWaPhoneLink(d,text)")&&ui.includes("supa.rpc('crm_price_study_sent_by_phone',{p_study_id:id})"));
  assert(ui.includes("window.crmPriceStudyChats=()=>new Set("));
  assert(home.includes("window.crmPriceStudyChats().has(i&&i.conversation_id));")&&home.includes("supa.rpc('crm_price_study_drop',{p_conversation_id:id,p_reason:why.trim()})"));
