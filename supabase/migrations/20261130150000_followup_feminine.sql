@@ -54,7 +54,8 @@ BEGIN
     v_fem := coalesce(nullif(r.cl_name, ''), r.customer_name, '') ~ '^\s*(ام|أم)\s+\S'
              OR EXISTS (SELECT 1 FROM public.whatsapp_messages m WHERE m.conversation_id = r.id AND m.direction = 'outbound'
                          AND m.message_timestamp > now() - interval '6 days'
-                         AND coalesce(m.body, '') ~ '(تزورين|تبين|تبغين|تقدرين|تحبين|تشوفين|ترسلين|ارسلي|أرسلي|خبريني|قولي\s*لي|تفضلي|حياكِ|يناسبكِ)');
+                         AND length(coalesce(m.body, '')) < 200
+                         AND coalesce(m.body, '') ~ '(^|\s)(تزورين|تبغين|تقدرين|تحبين|تشوفينها|تشوفينه|ترسلين|ارسلي|أرسلي|خبريني|قولي\s*لي|تفضلي|حياكِ|يناسبكِ)([\s.!،,؟?]|$)');
 
     -- A. same day, once in 7 days for the chat
     IF v_service AND r.last_outbound_at > r.last_inbound_at AND r.last_outbound_at BETWEEN now() - interval '6 hours' AND now() - interval '3 hours'
@@ -128,11 +129,13 @@ REVOKE ALL ON FUNCTION crm_repair_private.lead_followup_tick(boolean) FROM PUBLI
 
 -- reply_watch: a property question waits 20 minutes, any other handoff 60 as before (only this one condition changes)
 DO $do$
-DECLARE d text := pg_get_functiondef('crm_repair_private.reply_watch'::regproc);
+DECLARE d text := pg_get_functiondef('crm_repair_private.reply_watch(boolean)'::regprocedure);
 BEGIN
   IF position('w.last_inbound_at BETWEEN now() - interval ''12 hours'' AND now() - interval ''60 minutes''' IN d) > 0 THEN
     d := replace(d, 'w.last_inbound_at BETWEEN now() - interval ''12 hours'' AND now() - interval ''60 minutes''',
       'w.last_inbound_at BETWEEN now() - interval ''12 hours'' AND now() - CASE WHEN coalesce(w.handoff_reason, '''') ~ ''^\s*سؤال ما عندي جوابه'' THEN interval ''20 minutes'' ELSE interval ''60 minutes'' END');
     EXECUTE d;
+  ELSIF position('interval ''20 minutes''' IN d) = 0 THEN
+    RAISE EXCEPTION 'SQL183: reply_watch anchor not found, nothing changed';
   END IF;
 END $do$;

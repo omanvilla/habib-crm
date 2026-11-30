@@ -479,7 +479,7 @@ export function ownerQuestionTopic(reason: unknown) {
   if (/\(\s*وقت\s*التسليم/.test(r)) return "موعد التسليم والجاهزية";
   r = r.replace(/\([^)]*\)/g, " ").replace(/[«»"]/g, "").replace(/\s+/g, " ").trim();
   const i = r.lastIndexOf(" عن ");
-  return (i > 3 ? r.slice(0, i) : r).trim().slice(0, 160);
+  return (i > 3 ? r.slice(0, i) : r).trim().slice(0, 400);
 }
 // before any line is processed: is this R41 handoff one the owner answers? (then the model's partial lines are kept)
 export function ownerQuestionEligible(out: any, prop: any, said = "") {
@@ -489,14 +489,20 @@ export function ownerQuestionEligible(out: any, prop: any, said = "") {
   if (out.guard_needs_ahmed || out.guard_market_price) return false; // reasons the code wrote for Ahmed
   const topic = ownerQuestionTopic(out.handoff_reason);
   // a very long topic is the client's raw words (not the model's short question): not sent to an owner
-  // (R143, 30 Nov: 80 was too tight, a normal question with the property named stayed silent; ownerQuestionTopic cuts at 160)
+  // (R143, 30 Nov: 80 was too tight, a normal question with the property named stayed silent; ownerQuestionTopic cuts at 400)
   if (!topic || topic.length > 160 || R138_NOT_OWNER.test(topic) || R138_NOT_OWNER.test(String(out.handoff_reason || ""))) return false;
   // price, payment or negotiation in what he just wrote: Ahmed takes it
   if (R138_NOT_OWNER.test(String(said || "").slice(-400))) return false;
   return true;
 }
-export const BANK_FIT_RE = /(تدخل|يدخل|داخل[هة]?|ضمن|يغطي|تغطي|يغطيها|يكفي|تكفي|مناسب[هة]?\s*ل)\s*(في\s*)?(حدود\s*)?(مبلغ|تمويل|قرض|موافق[هة])\s*(ال)?بنك/;
-export const DECLINED_RE = /(ما|م|مب|مو|غير)\s*(مناسب|يناسبنا|يناسبني|تناسبني|تناسبنا|ناسبني|ناسبنا|ناسبتني)|خسار[ةه]\s*(للأسف|للاسف)?|بعيد[ةه]?\s*(علي|علينا)|ما\s*(عجبني|عجبتني|عجبنا)/;
+export const BANK_FIT_RE = /(تدخل|يدخل|داخل[هة]?|يغطي|تغطي|يغطيها|يكفي|تكفي)\s*(في\s*)?(حدود\s*)?(مبلغ|قرض|موافق[هة])\s*(ال)?بنك|(في|ب)\s*حدود\s*(مبلغ|قرض|موافق[هة])\s*(ال)?بنك|(مبلغ|قرض|موافق[هة])\s*(ال)?بنك\s*(ي|ت)?(غطي|غطيها|كفي|كفيها)/;
+export const DECLINED_RE = /(^|\s)(ما|م|مب|مو|غير)\s*(مناسب|يناسبنا|يناسبني|تناسبني|تناسبنا|ناسبني|ناسبنا|ناسبتني)|(^|\s)خسار[ةه]\s*(للأسف|للاسف)?|(^|\s)بعيد[ةه]?\s*(علي|علينا)|(^|\s)ما\s*(عجبني|عجبتني|عجبنا)/;
+// a turn-down of the property, not of a day: «اليوم ما يناسبني، بكرة العصر» is rescheduling; «مب بعيد علي» is a yes
+export function declinedProperty(said: unknown) {
+  const s = String(said || "").replace(/(^|\s)(مب|مو|ما|مش|غير)\s*بعيد[ةه]?/g, " ");
+  if (/(^|\s)(ال)?(يوم|الحين|بكر[هة]|باكر|وقت|دوام|ساع[ةه]|عصر|صبح|مغرب|ليل|ظهر|اسبوع|أسبوع|جمع[ةه]|سبت|احد|أحد|اثنين|ثلاثاء|اربعاء|أربعاء|خميس)/.test(s)) return false;
+  return DECLINED_RE.test(s) && !/[؟?]/.test(s);
+}
 export const VISIT_Q_LINE = /(متى|اي\s*وقت|أي\s*وقت|اي\s*يوم|أي\s*يوم)\s*(يناسبك|يناسبكم|تقدر|ناوي)?\s*(ت|ن)?(زور|زورين|زورون|مر|شوفها|شوفه)[^\n]{0,20}[؟?]\s*$/;
 // R144b: «انباعت» on a line that names the price of a property that is only reserved (and of no sold one) becomes «انحجزت»
 export function soldWordFix(texts: string[], soldRows: any[]) {
@@ -508,7 +514,7 @@ export function soldWordFix(texts: string[], soldRows: any[]) {
     if (!/انباع/.test(t)) return t;
     const latin = String(t).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
     // the price written just before the word («اللي بـ59 الف انباعت»), not the alternatives after it
-    const r = latin.replace(/(\d{2,3})((?:[,،]?000)?\s*(?:ال[فاأ]|ألف|ريال)?[^\d\n]{0,25}?)انباع(ت?)/g, (m0, k, mid, tt) => {
+    const r = latin.replace(/(\d{2,3})((?:[,،]?000)?\s*(?:ال[فاأ]|ألف|ريال)?[^\d\n،,و]{0,12}?)انباع(ت?)/g, (m0, k, mid, tt) => {
       const n = Number(k);
       if (!reservedK.has(n) || soldK.has(n)) return m0;
       changed = true;
@@ -518,6 +524,8 @@ export function soldWordFix(texts: string[], soldRows: any[]) {
   });
   return { texts: out, changed };
 }
+// R143: a burst that points at a property of its own (link, reel, price or a size) is not given the last one
+export const R143_OTHER_PROP = /https?:\/\/|instagram|reel|[0-9٠-٩]{2,}/i;
 // R143: the property of the newest sent reply that named one (analysis.property_id), if it is still available
 export function recentPropOf(analyses: any[], props: any[]) {
   for (const a of analyses || []) {
@@ -2862,7 +2870,7 @@ Deno.serve(async (req) => {
     {
       let bs = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound") bs = i + 1; });
       const said144 = history.slice(bs).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
-      if (DECLINED_RE.test(said144) && !/[؟?]/.test(said144)) {
+      if (declinedProperty(said144)) {
       const before = texts.join("\u0001");
       texts = texts.map((t) => String(t).split("\n").filter((l) => !VISIT_Q_LINE.test(l)).join("\n").trim()).filter(Boolean);
       if (texts.join("\u0001") !== before) out.guard_declined_no_visit = true;
@@ -3190,7 +3198,7 @@ Deno.serve(async (req) => {
     const FOUND_THING_RE = /(^|\s)((حصل(ت|نا)?|لقي(ت|نا)|اشتري(ت|نا)|شري(ت|نا)|وجد(ت|نا)|[اأ]خذ(ت|نا)|خذي(ت|نا))\s*(لي\s*|لنا\s*)?(خيار|بيت|فيلا|فل[ةه]|شق[ةه]|[اأ]رض|منزل|عقار)|(متوقف(ين)?|وقف(ت|نا))\s*(عن\s*)?(ال)?(شراء|بحث))/;
     // R144 (audit 29 Nov, عمار البلوشي 96261191: «72 ألف واجد وايد، بس ترسل لي التفاصيل» + a voice note «إذا لقيت صوب الشخاخيط…»
     // got «مبروك»): «لقيت» after «إذا / لو» is his wish for us, and a burst that asks for details or names what he wants is a search.
-    const STILL_SEARCHING = /(اذا|إذا|لو|ان|إن)\s+(حصل|لقي|وجد)|(^|\s)(ترسل|ارسل|أرسل|ابي|أبي|ابغى|أبغى|اريد|أريد|التفاصيل|الفيديو|الصور|يفضل|افضل|أفضل)(\s|$|[.!،,])/;
+    const STILL_SEARCHING = /(^|\s)(اذا|إذا|لو|ان|إن)\s+(حصل|لقي|وجد)|(^|\s)(ترسل|ارسل|أرسل|ابي|أبي|ابغى|أبغى|اريد|أريد|التفاصيل|الفيديو|الصور|يفضل|افضل|أفضل)(\s|$|[.!،,])/;
     if (!NOT_FOUND_RE.test(burstSaid) && !STILL_SEARCHING.test(burstSaid) && !/[؟?]/.test(burstSaid) && out.action !== "handoff"
       // decision 70 (Ahmed 18 Nov 2026): a bare «حصلت» after «نزل عندنا … ممكن يناسب طلبك» is the same R50 (no «الله يسعدك»)
       && ((/لين الحين تبحث|نزل عندنا|هذي تفاصيل/.test(lastOutBody) && (FOUND_RE.test(burstSaid) || noLonger(burstSaid))) || (FOLLOWUP_SAID.test(lastOutBody) && FOUND_THING_RE.test(burstSaid)))) {
@@ -3459,9 +3467,13 @@ Deno.serve(async (req) => {
         const o48 = await db.from("whatsapp_messages").select("body").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since48).limit(200);
         // R143 (30 Nov, حمد الفارسي «خارطة البناء موجوده؟»): the model left property_id empty on a follow-up question, so the
         // owner was never asked and the chat went quiet. The property of this chat's last sent reply (48 h) is used instead.
+        // Only within 12 h, and only when this burst names no other property (no link, reel or price), so the wrong owner is never asked.
         let qProp = prop;
-        if (!qProp) {
-          const ld = await db.from("whatsapp_reply_drafts").select("analysis").eq("conversation_id", conv.id).in("status", ["sent", "approved", "edited"]).gte("created_at", since48).order("created_at", { ascending: false }).limit(10);
+        let bs143 = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound") bs143 = i + 1; });
+        const burst143 = history.slice(bs143).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
+        if (!qProp && !R143_OTHER_PROP.test(burst143)) {
+          const since12 = new Date(Date.now() - 12 * 3600000).toISOString();
+          const ld = await db.from("whatsapp_reply_drafts").select("analysis").eq("conversation_id", conv.id).in("status", ["sent", "approved", "edited"]).gte("created_at", since12).order("created_at", { ascending: false }).limit(10);
           qProp = recentPropOf((ld.data || []).map((r: any) => r.analysis), props);
           if (qProp) { out.property_id = qProp.id; out.guard_prop_from_history = true; }
         }
