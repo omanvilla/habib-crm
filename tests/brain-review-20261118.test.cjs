@@ -19,7 +19,9 @@ test('decision 17: a part of the day with no hour gets the location, then «كم
  // the model held the location back and only asked the hour
  let r=decide(['كم الساعة تقريباً ؟'],[IN('بكره العصر')],{},{prop:open});
  assert.equal(r.out.action,'send_location');assert.deepEqual(r.texts,['البيت مفتوح تقدر تشوفه','كم الساعة تقريباً ؟']);assert.equal(r.out.guard_period_hour,true);
- r=decide(['كم الساعة تقريباً ؟'],[IN('بكره المغرب')],{},{prop:{...open,visit_method:'lockbox'}});assert.equal(r.out.action,'send_lockbox');
+ r=decide(['كم الساعة تقريباً ؟'],[IN('بكره الظهر')],{},{prop:{...open,visit_method:'lockbox'}});assert.equal(r.out.action,'send_lockbox');
+ // R140 (30 Nov): «المغرب» is after the day hours: no location, the day question instead
+ r=decide(['كم الساعة تقريباً ؟'],[IN('بكره المغرب')],{},{prop:{...open,visit_method:'lockbox'}});assert.equal(r.out.action,'none');assert.equal(r.out.guard_r140_day_visit,true);
  // «الحين», a clock hour, the owner arranging it, a word that only contains «المسا»: untouched
  for(const said of ['بروح الحين','بكره العصر الساعة 5','كم المساحات'])assert.equal(decide(['كم الساعة تقريباً ؟'],[IN(said)],{},{prop:open}).out.guard_period_hour,undefined,said);
  assert.equal(decide(['كم الساعة تقريباً ؟'],[IN('بكره العصر')],{},{prop:{...open,visit_method:'owner_lives'}}).out.guard_period_hour,undefined);
