@@ -446,6 +446,8 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
     const ask = Number(s.owner_price ?? lead?.price ?? 0);
     if (internal === "broker") return await keptInternal(s, conv, lead, property, ask, "broker");
     if (internal === "office") return await keptInternal(s, conv, lead, property, ask, ask && ask > Number(s.asking_price || 0) ? "office_high" : "office");
+    // belt and braces: nothing below this line may run for a study that must stay inside
+    if (internal || s.send_error === "internal_check") return await set("approved", "internal_check_blocked");
     if (isBuilding(lead) && !(await inspected(s.task_id))) return await keptInternal(s, conv, lead, property, ask, "building");
     const phoneId = digits(conv.meta_phone_number_id);
     if (!to || !phoneId) return await set("send_failed", "owner_number_or_branch_number_missing");
@@ -478,7 +480,8 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
       const body = tpl.text.replace("{{1}}", place).replace("{{2}}", net);
       await recordOut(s, conv, phoneId, to, t.id, "template", body, { template: tpl.name, document: { filename: REPORT_NAME }, media: { kind: "document", mime_type: "application/pdf", filename: REPORT_NAME, id: up.id } });
       const now = new Date().toISOString();
-      await db.from("owner_price_studies").update({ status: "sent", sent_at: now, template_sent_at: now, owner_report_wamid: t.id, send_error: null, updated_at: now }).eq("id", s.id);
+      const ok1 = await db.from("owner_price_studies").update({ status: "sent", sent_at: now, template_sent_at: now, owner_report_wamid: t.id, send_error: null, updated_at: now }).eq("id", s.id);
+      if (ok1.error) console.error("[price-study] sent not recorded", s.id, ok1.error.message);
       const after = await afterSent(s, conv, now);
       if (after.length) await db.from("owner_price_studies").update({ send_error: `sent, not recorded: ${after.join(", ")}` }).eq("id", s.id);
       return { study_id: studyId, status: "sent", template: tpl.name, not_recorded: after };
@@ -500,7 +503,8 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
     if (!d.id) return await set("send_failed", `report: ${d.error}`);
     await recordOut(s, conv, phoneId, to, d.id, "document", REPORT_NAME, { document: { filename: REPORT_NAME }, media: { kind: "document", mime_type: "application/pdf", filename: REPORT_NAME, id: up.id } });
     const now = new Date().toISOString();
-    await db.from("owner_price_studies").update({ status: "sent", sent_at: now, owner_report_wamid: d.id, send_error: null, updated_at: now }).eq("id", s.id);
+    const ok2 = await db.from("owner_price_studies").update({ status: "sent", sent_at: now, owner_report_wamid: d.id, send_error: null, updated_at: now }).eq("id", s.id);
+    if (ok2.error) console.error("[price-study] sent not recorded", s.id, ok2.error.message);
     const after = await afterSent(s, conv, now);
     if (after.length) await db.from("owner_price_studies").update({ send_error: `sent, not recorded: ${after.join(", ")}` }).eq("id", s.id);
     return { study_id: studyId, status: "sent", not_recorded: after };

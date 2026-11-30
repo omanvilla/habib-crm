@@ -218,15 +218,16 @@ function fixtureBranchGoal(branch,month){
 // 17 Nov 2026: home, calls, follow-up and owner-tool RPCs added since 30 Sep. Shapes copied from the live functions
 // (keys only, read as the test accounts in a rolled-back transaction); every value below is synthetic.
 const fixtureDayTaskStore={};
+const kindEst=()=>5; // SQL185: 5 minutes per call (estimated, a bit generous)
 function fixtureDayTasks(d){
  if(d!==today)return [];
  if(fixtureDayTaskStore[d])return fixtureDayTaskStore[d];
  const R=[{key:'meet',label:'✅ حدد موعد يقابل المالك',hot:true},{key:'think',label:'🤔 بيفكر ويرد'},{key:'no_answer',label:'📵 ما رد (أرسلت الواتساب)'},{key:'no',label:'❌ ما يبيها'}];
- const T=(n,assignee,extra)=>({id:uuid(2300+n),assignee,sort:n*10,priority:'normal',kind:'call',time_hint:'9:'+(10+n),person_name:'عميل اصطناعي '+n,phone:'+9680000009'+n,
+ const T=(n,assignee,extra)=>({id:uuid(2300+n),assignee,sort:n*10,priority:'normal',kind:'call',time_hint:n===5?'بعد العصر':null,person_name:'عميل اصطناعي '+n,phone:'+9680000009'+n,
   title:'زار العقار الاصطناعي ويسأل عن السعر',topic:'عقار اصطناعي في الصومحان (بيانات اختبار).',last_happened:'أمس كتب رسالة اصطناعية.',goal:'تحجزين موعد مع المالك التجريبي.',
   say_text:'السلام عليكم، معك موظفة المكتب التجريبي. يناسبك تلتقي فينا اليوم؟',if_then:[{if:'لو قال قول لي السعر',then:'قولي: السعر المعروض، والتفاوض وجهاً لوجه.'}],
   wa_text:'السلام عليكم، يناسبك تلتقي فينا اليوم؟',results:R,property_label:'عقار اصطناعي',client_id:null,conversation_id:null,owner_note:'ملاحظة للمالك بس (اصطناعية)',
-  status:'todo',result_key:null,result_label:null,result_note:null,done_at:null,done_by_name:null,started_at:null,...extra});
+  status:'todo',result_key:null,result_label:null,result_note:null,done_at:null,done_by_name:null,started_at:null,est_minutes:kindEst(extra),...extra});
  return fixtureDayTaskStore[d]=[T(1,barka,{priority:'close'}),T(2,barka,{priority:'hot',status:'done',result_key:'think',result_label:'🤔 بيفكر ويرد',done_at:relative(0)+'T05:20:00Z',started_at:relative(0)+'T05:12:00Z',done_by_name:'موظفة بركاء التجريبية'}),
   T(3,barka,{}),T(4,muscat,{priority:'close'}),T(5,muscat,{}),T(6,owner,{kind:'owner',title:'قرار المالك على عرض اصطناعي',goal:'تقرر: تقبل العرض الاصطناعي ولا لا.',if_then:[{if:'لو طلب أكثر',then:'اسأله عن آخر سعر يقبله.'}],say_text:null,wa_text:null,results:[{key:'done',label:'✅ قررت'}]})];
 }
@@ -361,7 +362,9 @@ function fixtureExtraRpc(name,args){
    return ok({items:[st(1,'awaiting_approval','barka',{doc_grade:'A'}),st(2,'awaiting_approval','barka',{doc_grade:'B',doc_grade_note:'ناقص شهادة اتمام البناء'}),st(3,'awaiting_approval','muscat',{doc_grade:'C',doc_grade_note:'ناقص الملكية'}),st(4,'waiting_owner','barka'),
     st(5,'sent','muscat',{sent_at:now,send_error:'sent_by_phone:'+muscat,sent_by_name:'موظفة مسقط التجريبية'}),
     // SQL150: an office-call owner whose price fits, one whose price is above the asking price, and one kept inside the office
-    st(6,'awaiting_approval','barka',{office_outreach:true,owner_price:59000}),st(7,'awaiting_approval','barka',{office_outreach:true,owner_price:66000}),
+    // SQL185: nothing goes to an owner we went to (internal_reason office), nor to a broker
+    st(6,'awaiting_approval','barka',{office_outreach:true,owner_price:59000,internal_reason:'office'}),st(7,'awaiting_approval','barka',{office_outreach:true,owner_price:66000,internal_reason:'office'}),
+    st(9,'awaiting_approval','barka',{owner_price:62000,internal_reason:'broker',party_kind:'broker'}),
     st(8,'kept_internal','barka',{office_outreach:true,owner_price:55000,decided_at:now})],send_mode:'live'});
   }
   case 'crm_price_study_sent_by_phone':return ok({ok:true,study_id:args.p_study_id});

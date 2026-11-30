@@ -13,8 +13,9 @@
 --   2. owner_leads gets «من هو» (party_kind: owner / broker / unknown), «كيف وصلنا» (reach_source) and broker_sign_down_at
 --      (4.2: we work a broker's property only once he took his sign down, every broker, Helmi too). Maram's result «🏢 طلع وسيط»
 --      on an owner call marks the offer broker; Ahmed sets it on the owners screen.
---   3. Calls target (6.10): no fixed «10 a day» from 1 Dec 2026. The day's target is the number of owner calls in that person's
---      «مهامي اليوم» list (it follows the day's plan, 6.3ب). Days before 1 Dec keep 10 so old weeks read the same.
+--   3. Calls target (6.10): no fixed «10 a day» from 1 Dec 2026. The day's target is the number of calls in that person's
+--      «مهامي اليوم» list (kinds call / owner / booking: it follows the day's plan, 6.3ب). Days before 1 Dec keep 10 so old
+--      weeks read the same. crm_calls_today no longer says daily_target 10.
 --   4. crm_day_tasks.est_minutes (6.3ج): the estimated time of each task, shown on the list with the planned clock time from 8:00.
 --   5. crm_repair_private.reserved_followups(company) (6.6): the reserved deals and whether Maram's follow-up is due today. Waiting
 --      on the bank = ONE follow-up a week, none if the buyer wrote to us or we spoke to him in the last 7 days. The 7:12 list reads it.
@@ -60,15 +61,16 @@ AS $function$
         -- the chat starts with a message typed by someone in the office (we wrote first)
         or coalesce((select m.direction = 'outbound' and m.actor_type = 'human' from public.whatsapp_messages m
                       where m.conversation_id = c.id order by m.message_timestamp, m.id limit 1), false)
-        -- an owner / advertiser call logged by the office before (or the day of) the owner's first message
+        -- an owner / advertiser call logged by the office BEFORE the owner's first message (strictly: a call-back after he
+        -- wrote to us does not count, review 30 Nov: 93357070 wrote first and was called back 3 hours later)
         or exists (select 1 from public.activities a
                     where a.company_id = c.company_id and a.channel = 'call' and a.actor_type = 'human'
                       and a.after_data ->> 'call_kind' in ('owner', 'advertiser')
                       and length(regexp_replace(coalesce(c.customer_phone, c.customer_wa_id, ''), '\D', '', 'g')) >= 8
                       and right(regexp_replace(coalesce(a.after_data ->> 'call_phone', ''), '\D', '', 'g'), 8)
                           = right(regexp_replace(coalesce(c.customer_phone, c.customer_wa_id, ''), '\D', '', 'g'), 8)
-                      and a.occurred_at <= coalesce((select min(m.message_timestamp) from public.whatsapp_messages m
-                                                      where m.conversation_id = c.id and m.direction = 'inbound'), now()) + interval '1 day')
+                      and a.occurred_at < (select min(m.message_timestamp) from public.whatsapp_messages m
+                                            where m.conversation_id = c.id and m.direction = 'inbound'))
       from public.whatsapp_conversations c where c.id = p_conversation_id), false)
 $function$;
 REVOKE ALL ON FUNCTION crm_repair_private.price_study_office_outreach(uuid) FROM PUBLIC, anon, authenticated;
@@ -111,6 +113,10 @@ CREATE OR REPLACE FUNCTION crm_repair_private.price_study_internal_guard()
 AS $function$
 declare why text;
 begin
+  -- the marker belongs to the claim only: any other status carrying it is refused
+  if new.send_error is not distinct from 'internal_check' and new.status <> 'sending' then
+    raise exception 'price_study_internal_marker_misused' using errcode = 'P0001';
+  end if;
   if new.status is not distinct from old.status or new.status not in ('sending', 'sent', 'waiting_owner') then return new; end if;
   why := crm_repair_private.price_study_internal_reason(new.office_outreach, new.conversation_id, new.owner_lead_id);
   if why is null then return new; end if;
@@ -189,6 +195,28 @@ begin
   return jsonb_build_object('items', res, 'send_mode', coalesce(v_mode, 'test'));
 end $function$;
 
+-- only the owner (Ahmed) or the system may loosen «من هو» / «كيف وصلنا» or tick the broker's sign (review 30 Nov: the staff
+-- update policy covers every column)
+CREATE OR REPLACE FUNCTION crm_repair_private.owner_lead_party_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null or coalesce(public.my_role(), '') = 'owner' then return new; end if;   -- service role / Ahmed
+  if (old.party_kind = 'broker' and new.party_kind <> 'broker')
+     or (old.reach_source in ('office_call', 'market_scan', 'omanreal', 'open_market', 'ahmed') and new.reach_source is distinct from old.reach_source)
+     or new.broker_sign_down_at is distinct from old.broker_sign_down_at then
+    raise exception 'owner_only_party_fields' using errcode = '42501';
+  end if;
+  return new;
+end $function$;
+REVOKE ALL ON FUNCTION crm_repair_private.owner_lead_party_guard() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS crm_owner_lead_party_guard ON public.owner_leads;
+CREATE TRIGGER crm_owner_lead_party_guard BEFORE UPDATE OF party_kind, reach_source, broker_sign_down_at ON public.owner_leads
+  FOR EACH ROW EXECUTE FUNCTION crm_repair_private.owner_lead_party_guard();
+
 -- «كيف وصلنا» for the offers already in: an office call / our first message = office_call, else the owner wrote first
 UPDATE public.owner_leads l
    SET reach_source = CASE WHEN crm_repair_private.price_study_office_outreach(l.conversation_id) THEN 'office_call' ELSE 'came_himself' END
@@ -203,7 +231,7 @@ CREATE OR REPLACE FUNCTION crm_repair_private.day_task_mark_broker()
 AS $function$
 declare p8 text := right(regexp_replace(coalesce(new.phone, ''), '\D', '', 'g'), 8);
 begin
-  if new.result_key = 'broker' and new.status = 'done' and old.result_key is distinct from 'broker' and length(p8) = 8 then
+  if new.kind = 'owner' and new.result_key = 'broker' and new.status = 'done' and old.result_key is distinct from 'broker' and length(p8) = 8 then
     update public.owner_leads l
        set party_kind = 'broker', party_note = left(coalesce(nullif(new.result_note, ''), 'مرام: طلع وسيط'), 300), updated_at = now()
      where l.company_id = new.company_id and l.party_kind <> 'broker' and l.status in ('open', 'studied')
@@ -232,9 +260,9 @@ AS $function$
               WHEN EXISTS (SELECT 1 FROM public.crm_call_day_notes n WHERE n.company_id = p_company AND n.day = p_day
                              AND n.kind IN ('holiday', 'leave') AND (n.user_id IS NULL OR n.user_id = p_user)) THEN 0
               WHEN p_day < date '2026-12-01' THEN 10
-              -- 6.3ب (Ahmed 30 Nov 2026): the owner calls the day's list gave this person
+              -- 6.3ب (Ahmed 30 Nov 2026): the calls the day's list gave this person (buyers, reserved, owners), whatever they are
               ELSE (SELECT count(*)::int FROM public.crm_day_tasks t WHERE t.company_id = p_company AND t.assignee = p_user
-                       AND t.task_date = p_day AND t.kind = 'owner' AND coalesce(t.result_key, '') <> 'moved_to_brain') END;
+                       AND t.task_date = p_day AND t.kind IN ('call', 'owner', 'booking') AND coalesce(t.result_key, '') <> 'moved_to_brain') END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.crm_calls_log(p_days integer DEFAULT 31)
@@ -269,6 +297,13 @@ BEGIN
       FROM crm_repair_private.call_people(c, f) p
      WHERE r IN ('owner', 'manager') OR p.user_id = u));
 END $function$;
+
+DO $$ DECLARE d text := pg_get_functiondef('public.crm_calls_today()'::regprocedure); BEGIN
+  IF md5(d) <> '0f2fc558c77df2cea3e9f07092250e47' OR position('''daily_target'', 10,' in d) = 0 THEN
+    RAISE EXCEPTION 'SQL185 refused: crm_calls_today changed, read it again first';
+  END IF;
+  EXECUTE replace(d, '''daily_target'', 10,', '''daily_target'', null, ''target_rule'', ''day_list'',');
+END $$;
 
 -- ---------- 4. estimated minutes per task ----------
 ALTER TABLE public.crm_day_tasks ADD COLUMN IF NOT EXISTS est_minutes integer;
@@ -336,8 +371,11 @@ AS $function$
            (select max(m.message_timestamp) from public.whatsapp_messages m join public.whatsapp_conversations c on c.id = m.conversation_id
              where c.company_id = p_company and (c.client_id = d.client_id or (length(d.p8) = 8 and right(regexp_replace(coalesce(c.customer_phone, c.customer_wa_id, ''), '\D', '', 'g'), 8) = d.p8))
                and (m.direction = 'inbound' or m.actor_type = 'human')) as wa_at,
+           -- Ahmed 30 Nov 2026: «اهم شيء ان رسلت له … خلاص هنا مهمتها انتهت»: for a buyer waiting on the bank Maram's weekly try
+           -- counts even when he did not answer; for the others a «ما رد» comes back after 2 days
            (select max(t.done_at) from public.crm_day_tasks t
-             where t.company_id = p_company and t.status = 'done' and coalesce(t.result_key, '') not in ('no_answer', 'moved_to_brain')
+             where t.company_id = p_company and t.status = 'done' and coalesce(t.result_key, '') <> 'moved_to_brain'
+               and (d.bank_wait or coalesce(t.result_key, '') <> 'no_answer')
                and (t.client_id = d.client_id or (length(d.p8) = 8 and right(regexp_replace(coalesce(t.phone, ''), '\D', '', 'g'), 8) = d.p8))) as task_at,
            (select max(a.occurred_at) from public.activities a
              where a.company_id = p_company and a.client_id = d.client_id and a.channel = 'call' and a.actor_type = 'human'

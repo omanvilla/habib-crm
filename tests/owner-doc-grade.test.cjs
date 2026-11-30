@@ -15,7 +15,7 @@ test('the grade lives on the offer, only A, B or C, set by a function nobody sig
 test('the studies screen shows the grade and what is missing',()=>{
   assert(ui.includes("C:'ناقص الملكية أو الكروكي: لا دراسة ولا عرض لين تكمل الأوراق'"));
   assert(ui.includes('+gradeLine(i)+outreachLine(i)'));
-  assert(read('index.html').includes('crm-price-studies.js?v=20261121-grade1'));
+  assert(read('index.html').includes('crm-price-studies.js?v=20261129-internal1'));
 });
 test('R133 (28 Nov, replaces R112): one specifications message for buildings before the price study, answer noted for the grade',()=>{
   assert(brain.includes('"عشان نسعر عقارك صح ونجاوب المشترين بمعلومات دقيقة، اذا ما عليك امر تخبرنا:'));

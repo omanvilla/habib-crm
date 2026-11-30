@@ -21,7 +21,7 @@ test('call list: answered studies first, then unanswered «study ready», with a
   assert(sql.includes("ORDER BY (x->>'prio')::int, x->>'created_at' DESC"));
   const js = read('crm-calls-meetings.js');
   assert(js.includes("x.why?' · <b class=\"ccm-why\">'+esc(x.why)+'</b>'"));
-  assert(read('index.html').includes('crm-calls-meetings.js?v=20261127-why1'));
+  assert(read('index.html').includes('crm-calls-meetings.js?v=20261130-plan1'));
 });
 
 test('load: price-study tick only when queued, sheet sync every 15 minutes, rollback restores both', () => {

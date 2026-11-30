@@ -21,7 +21,7 @@
   const when=v=>{try{return new Date(v).toLocaleString('ar-OM-u-nu-latn',{timeZone:'Asia/Muscat',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});}catch(_){return '';}};
   let data={items:[],send_mode:'test'},sequence=0,focusId=null,branch='all';
   const waiting=()=>data.items.filter(i=>i.status==='awaiting_approval');
-  const HOLD={test_mode_hold:'وافقت عليها. الإرسال للملاك في وضع التجربة، فما انرسلت. تنرسل لما يتفعّل الإرسال وتضغط «ارسل الحين»',
+  const HOLD={internal_check_blocked:'هذي دراسة داخلية (احنا اللي رحنا له أو وسيط): ما تنرسل للمالك أبداً',test_mode_hold:'وافقت عليها. الإرسال للملاك في وضع التجربة، فما انرسلت. تنرسل لما يتفعّل الإرسال وتضغط «ارسل الحين»',
     sending_off:'وافقت عليها، والإرسال للملاك موقف',
     // 21 Nov 2026 (Ahmed): «دراسة سعر عقارك جاهزة نرسلها لك هنا ؟» does not go any more
     template_not_approved:'موافقتك انحفظت، بس ما انرسلت للحين: آخر رسالة من المالك أقدم من 24 ساعة، والقالب الكامل (التقرير مرفق) ينتظر اعتماد Meta. تنرسل لحالها أول ما يعتمد القالب أو يكتب المالك، أو ارسلها أنت من واتساب الجوال تحت',

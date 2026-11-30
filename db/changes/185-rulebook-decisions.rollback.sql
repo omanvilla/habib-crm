@@ -1,3 +1,5 @@
+-- Rollback SQL185. FIRST redeploy price-study pinned to 773c9390240995b0f9919a2030c390b3a0faec98 (the SQL185 code asks
+-- crm_price_study_internal_reason before every send and skips the send when it is missing).
 -- Rollback SQL185: puts back the functions as they were on 30 Nov 2026 (SQL150/SQL110/SQL173 bodies) and removes the guard.
 -- The new columns stay (dropping them would delete what Ahmed and Maram recorded: who is a broker, the sign, the estimates);
 -- drop them by hand only with Ahmed's OK.
@@ -40,6 +42,13 @@ end $function$;
 
 DROP TRIGGER IF EXISTS crm_price_study_internal_guard ON public.owner_price_studies;
 DROP FUNCTION IF EXISTS crm_repair_private.price_study_internal_guard();
+DROP TRIGGER IF EXISTS crm_owner_lead_party_guard ON public.owner_leads;
+DROP FUNCTION IF EXISTS crm_repair_private.owner_lead_party_guard();
+DO $$ DECLARE d text := pg_get_functiondef('public.crm_calls_today()'::regprocedure); BEGIN
+  IF position('''daily_target'', null, ''target_rule'', ''day_list'',' in d) > 0 THEN
+    EXECUTE replace(d, '''daily_target'', null, ''target_rule'', ''day_list'',', '''daily_target'', 10,');
+  END IF;
+END $$;
 DROP TRIGGER IF EXISTS crm_day_task_mark_broker ON public.crm_day_tasks;
 DROP FUNCTION IF EXISTS crm_repair_private.day_task_mark_broker();
 DROP FUNCTION IF EXISTS public.crm_price_study_internal_reason(uuid);

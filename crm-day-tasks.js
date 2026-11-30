@@ -100,7 +100,8 @@
   const estOf=it=>Number(it.est_minutes||0)||0;
   function planOf(list){
     const m=new Map();let t=DAY_START;
-    list.slice().sort((a,b)=>(a.sort||0)-(b.sort||0)).forEach(it=>{const e=estOf(it);if(!e)return;m.set(it.id,{at:t,est:e});t+=e;});
+    // a task with its own time (an afternoon visit, a meeting) keeps that time and does not push the morning clock
+    list.slice().sort((a,b)=>(a.sort||0)-(b.sort||0)).forEach(it=>{const e=estOf(it);if(!e||it.time_hint)return;m.set(it.id,{at:t,est:e});t+=e;});
     return m;
   }
   const clock=mn=>{const h=Math.floor(mn/60),mm=mn%60,h12=h>12?h-12:h;return h12+':'+String(mm).padStart(2,'0')+(h<12?' الصبح':h<15?' الظهر':' العصر');};
