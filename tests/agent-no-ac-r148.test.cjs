@@ -30,6 +30,8 @@ test('R148 review fixes: villa furniture is feminine, 3 model lines never cut th
   assert.strictEqual(out.reply_messages.length, 3); assert.match(out.reply_messages.join('\n'), /تركيب المكيفات يكون على المستأجر/);
   out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: المكيفات', { reply_messages: ['الإيجار 340 والفيلا بدون مكيفات'] }), rent, ['متى يناسبك تزور ؟'], 'مكيفات؟');
   assert.strictEqual(out.reply_messages[0], 'الإيجار 340 والفيلا بدون مكيفات');
+  out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: المكيفات', { reply_messages: ['صاحب البيت بيركب 3 مكيفات'] }), rent, ['متى يناسبك تزور ؟'], 'مكيفات؟');
+  assert.deepStrictEqual(out.reply_messages, ['الفيلا بدون مكيفات وبدون أثاث، وصاحب البيت ما بيركب مكيفات. تركيب المكيفات يكون على المستأجر']);
   assert.ok(F.ownerQuestionReply(hand('سؤال ما عندي جوابه: المكيفات'), { ...rent, public_details: 'بدون مكيف مركزي، فيها سبليت' }, [], 'مكيفات؟').owner_question);
 });
 test('R148 does not touch: sale listings, listings that do not say so, other questions', () => {
@@ -49,6 +51,7 @@ test('R44: a short line that named «حي عاصم» and now names «الرمي�
   for (const t of ['حي عاصم هو الرميس', 'حي عاصم هو نفسه الرميس في بركاء', 'الفيلا في حي عاصم ببركاء مو الرميس', 'حي عاصم في الرميس بركاء', 'حي عاصم غير عن الرميس والاثنين في بركاء'])
     assert.strictEqual(r44Line(t), 'في الرميس في بركاء', t);
   assert.strictEqual(r44Line('الفيلا في حي عاصم'), 'الفيلا في الرميس');
+  assert.strictEqual(r44Line('في حي عاصم عندنا فيلا في الرميس بـ 59 الف'), 'في الرميس عندنا فيلا في الرميس بـ 59 الف');
   assert.strictEqual(r44Line('عندنا فيلا في الرميس بـ 64 وفيلا ثانية في الرميس بـ 72'), 'عندنا فيلا في الرميس بـ 64 وفيلا ثانية في الرميس بـ 72');
   // «… او الرميس» stays for the ownerDecisions line, which keeps the rest of the sentence
   assert.strictEqual(r44Line('حاليا ما متوفر عندنا فيلا بالرميس قريب الشارع العام او حي عاصم'), 'حاليا ما متوفر عندنا فيلا بالرميس قريب الشارع العام او الرميس');

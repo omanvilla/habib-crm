@@ -645,6 +645,8 @@ export function recentPropOf(analyses: any[], props: any[]) {
 // though the listing says «بدون مكيفات»: «بدون تكييف وبدون أثاث … تركيب المكيفات تكون على المستأجر»). On a rent listing that
 // says so, an AC or furniture question is answered from the listing and no owner is asked.
 export const R148_TOPIC = /مكيف|تكييف|كندشن|كنديشن|(أ|ا)ثاث|مفروش|يفرش|تأثيث|تاثيث|يأثث|ياثث/;
+// a line that promises installing or furnishing never stays next to the fixed answer, figure or not (Codex review, 30 Nov)
+export const R148_PROMISE = /(ي|ب|بي|ن|بن|ت|بت)?(ركب|يركب|ركّب|يفرش|نفرش|أثث|اثث|يأثث|ياثث)/;
 export function r148NoAcAnswer(out: any, prop: any, noun: string, oursRecent: string[]) {
   if (!prop || prop.listing_purpose !== "rent") return false;
   const topic = ownerQuestionTopic(out.handoff_reason);
@@ -660,7 +662,7 @@ export function r148NoAcAnswer(out: any, prop: any, noun: string, oursRecent: st
   if (!line) return false;
   let texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
   // a model line about ACs or furniture goes (the answer replaces it), unless it carries a figure (rent, rooms) worth keeping
-  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم/.test(t) && !(/مكيف|تكييف|(أ|ا)ثاث|مفروش/.test(t) && !/[0-9٠-٩]/.test(t)));
+  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم/.test(t) && !(/مكيف|تكييف|(أ|ا)ثاث|مفروش/.test(t) && (!/[0-9٠-٩]/.test(t) || R148_PROMISE.test(t))));
   let at = texts.length;
   while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
   texts.splice(at, 0, line);
@@ -739,7 +741,8 @@ export function adFirstReply(out: any, texts: string[], prop: any, history: any[
 export function r44Line(t: string) {
   if (!/حي\s*(ال)?عاصم/.test(t)) return t;
   const r = t.replace(/حي\s*(ال)?عاصم/g, "الرميس");
-  if (r.length <= 100 && (r.match(/(?<![ء-ي])(ال)?رميس(?![ء-ي])/g) || []).length >= 2 && !/(?<![ء-ي])(او|أو|ولا|و)\s*(في\s*|ب)?الرميس(?![ء-ي])/.test(r)) return "في الرميس في بركاء";
+  // (Codex review: «في حي عاصم عندنا فيلا في الرميس بـ 59 الف» kept its offer: a line with a figure is never collapsed)
+  if (r.length <= 60 && !/[0-9٠-٩]/.test(r) && (r.match(/(?<![ء-ي])(ال)?رميس(?![ء-ي])/g) || []).length >= 2 && !/(?<![ء-ي])(او|أو|ولا|و)\s*(في\s*|ب)?الرميس(?![ء-ي])/.test(r)) return "في الرميس في بركاء";
   return r;
 }
 function ownerDecisions(out: any, lines: string[], c: any) {
