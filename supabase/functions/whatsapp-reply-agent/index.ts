@@ -1724,8 +1724,10 @@ const schema = {
         visit_method: { type: ["string", "null"], enum: ["open", "lockbox", "office", null] }, visit_instructions: { type: ["string", "null"] },
         // SQL101 (Ahmed 14 Nov): the owner's answer about electricity and water, asked once with the key question
         electricity: { type: ["string", "null"], enum: ["yes", "no", null] }, water: { type: ["string", "null"], enum: ["yes", "no", null] },
+        // R146 (Ahmed 30 Nov 2026): «العقار باسمك ولا تعرضه عن صاحبه ؟», owner or broker before the study
+        party: { type: ["string", "null"], enum: ["owner", "broker", "relative", null] },
       },
-      required: ["kind", "area", "wilayat", "price", "land_size", "built_size", "visit_method", "visit_instructions", "electricity", "water"],
+      required: ["kind", "area", "wilayat", "price", "land_size", "built_size", "visit_method", "visit_instructions", "electricity", "water", "party"],
     }] },
     request: { anyOf: [{ type: "null" }, {
       type: "object", additionalProperties: false,
@@ -3550,8 +3552,14 @@ Deno.serve(async (req) => {
         // SQL101: electricity and water as the owner said them; an empty answer never wipes a saved one
         if (["yes", "no"].includes(o.electricity)) row.electricity_connected = o.electricity;
         if (["yes", "no"].includes(o.water)) row.water_connected = o.water;
-        if ((ex.data || []).length) await db.from("owner_leads").update(row).eq("id", ex.data![0].id);
-        else await db.from("owner_leads").insert({ ...row, company_id: msg.company_id, client_id: client.id, conversation_id: conv.id });
+        // R146: «من هو» from the owner's own answer. A broker is never turned back into an owner by the agent, and an owner / relative
+        // answer only fills an empty («unknown») offer, so what Ahmed set on the owners screen stays (SQL185 columns)
+        const party = o.party === "broker" ? "broker" : (o.party === "owner" || o.party === "relative") ? "owner" : null;
+        if (party === "broker") { row.party_kind = "broker"; row.party_note = short(`العقل: قال إنه يعرضه عن صاحبه (وسيط/مكتب)`, 300); }
+        const exId = (ex.data || []).length ? ex.data![0].id : null;
+        if (exId) await db.from("owner_leads").update(row).eq("id", exId);
+        else await db.from("owner_leads").insert({ ...row, company_id: msg.company_id, client_id: client.id, conversation_id: conv.id, reach_source: "came_himself" });
+        if (party === "owner") await db.from("owner_leads").update({ party_kind: "owner", party_note: o.party === "relative" ? "العقل: قريب صاحب العقار أو موكل" : "العقل: قال العقار باسمه" }).eq("conversation_id", conv.id).eq("party_kind", "unknown");
         await db.rpc("crm_match_owner_leads");
         // SQL101: a property of this owner already in the CRM takes the electricity / water answer where the office left it empty
         if (row.electricity_connected || row.water_connected) {
