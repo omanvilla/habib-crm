@@ -641,12 +641,41 @@ export function recentPropOf(analyses: any[], props: any[]) {
   }
   return null;
 }
+// R148 (Ahmed 30 Nov 2026, زكية 97327875 asked «امتى يركب صاحب بيت مكيفات» on the Hai Asim rent villa and the owner was asked
+// though the listing says «بدون مكيفات»: «بدون تكييف وبدون أثاث … تركيب المكيفات تكون على المستأجر»). On a rent listing that
+// says so, an AC or furniture question is answered from the listing and no owner is asked.
+export const R148_TOPIC = /مكيف|تكييف|كندشن|كنديشن|(أ|ا)ثاث|مفروش|يفرش|تأثيث|تاثيث|يأثث|ياثث/;
+export function r148NoAcAnswer(out: any, prop: any, noun: string, oursRecent: string[]) {
+  if (!prop || prop.listing_purpose !== "rent") return false;
+  const topic = ownerQuestionTopic(out.handoff_reason);
+  if (!R148_TOPIC.test(topic)) return false;
+  const facts = `${prop.public_details || ""} ${prop.description || ""} ${prop.marketing || ""}`;
+  const noAc = /(بدون|بلا|ما\s*فيها|مافيها)\s*(ال)?(مكيفات|مكيف|تكييف)/.test(facts);
+  const unfurn = /غير\s*مفروش|بدون\s*(ال)?(أ|ا)ثاث|بدون\s*فرش/.test(facts);
+  const askAc = /مكيف|تكييف|كندشن|كنديشن/.test(topic);
+  let line = "";
+  if (askAc && noAc) line = `${noun} بدون مكيفات${unfurn ? " وبدون أثاث" : ""}، وصاحب البيت ما بيركب مكيفات. تركيب المكيفات يكون على المستأجر`;
+  else if (!askAc && unfurn) line = `${noun} غير مفروش${/[ةه]$/.test(noun) ? "ة" : ""}${noAc ? " وبدون مكيفات" : ""}، والأثاث يكون على المستأجر`;
+  if (!line) return false;
+  let texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
+  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم|مكيف|تكييف|(أ|ا)ثاث|مفروش/.test(t));
+  let at = texts.length;
+  while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
+  texts.splice(at, 0, line);
+  const ours = (oursRecent || []).map((x) => String(x || ""));
+  const visitAsked = ours.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t)) || texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t));
+  if (!visitAsked && out.category !== "active_deal") texts.splice(at + 1, 0, "متى يناسبك تزور ؟");
+  out.reply_messages = texts.slice(0, 3);
+  out.action = "none"; out.handoff_reason = null; out.guard_r148_no_ac = true;
+  return true;
+}
 // after the last guards: the chat is kept, «سألنا صاحب …» goes out, and out.owner_question tells SQL180 what to ask.
 // oursRecent = our outbound bodies of the last 48 hours in this chat.
 export function ownerQuestionReply(out: any, prop: any, oursRecent: string[], said = "") {
   const silent = () => { if (out.action === "handoff" && /^\s*سؤال ما عندي جوابه\s*:/.test(String(out.handoff_reason || ""))) out.reply_messages = []; return out; };
   if (!ownerQuestionEligible(out, prop, said)) return silent();
   const noun = r138Noun(prop.type) || "العقار";
+  if (r148NoAcAnswer(out, prop, noun, oursRecent)) return out;
   const line = `بخصوص سؤالك سألنا صاحب ${noun} ونرد عليك أول ما يوصلنا الجواب`;
   const ours = (oursRecent || []).map((x) => String(x || ""));
   // told him so in the last 48 hours and he asks again (or waits on the answer): Ahmed takes it, as before
@@ -989,6 +1018,9 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // R44: «حي عاصم» becomes «الرميس», which left «الرميس ولا الرميس ؟» and «… قريب الشارع العام او الرميس» in two sent replies.
   // The second mention in the same line is taken out.
   if (out.guard_r44) texts = texts.map((t) => (t.length <= 250 ? t.replace(/(الرميس[^\n؟?]{0,60}?)\s+(او|أو|ولا|و)\s*(في\s*|ب)?الرميس(?![ء-ي])/g, "$1") : t));
+  // R44 again (30 Nov 2026, زكية 97327875 «فين مكان حي عاصم ولا رمسي»): «حي عاصم هو الرميس» became «الرميس هو الرميس» and
+  // «الرميس هو نفسه الرميس في بركاء» in two sent replies. The naming is never explained, so the line just says where it is.
+  if (out.guard_r44) texts = texts.map((t) => (t.length <= 160 ? t.replace(/(?<![ء-ي])(ال)?رميس\s+(هو|هي)\s+(نفس(ه|ها)\s+)?(ال)?رميس(?![ء-ي])(\s*(في|ب)\s*بركاء)?/g, "في الرميس في بركاء") : t));
   // R45: «متى يناسبك ؟» becomes «يناسبك ؟», which left «… ونعرض لك الوحدات المتوفرة ويناسبك ؟»
   texts = texts.map((t) => (t.length <= 250 ? t.replace(/\s+و\s*يناسبك\s*؟/g, " يناسبك ؟") : t));
   // «متى يناسبك تزور واسمك الكريم ؟» (dry run of 16 Nov): the name question is not glued inside the visit question
