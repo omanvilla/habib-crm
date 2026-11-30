@@ -545,7 +545,7 @@ async function keptInternal(s: any, conv: any, lead: any, property: string, ask:
   const open = lead?.id ? await db.from("tasks").select("id").eq("owner_lead_id", lead.id).eq("done", false).ilike("title", `${head}%`).limit(1) : { data: [] };
   if (!(open.data || []).length) {
     const owner = await db.from("profiles").select("id").eq("company_id", s.company_id).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
-    const notes = [line, ask || why === "broker" ? "" : "اسأل المالك عن السعر اللي يبيه قبل الزيارة.", `القيمة السوقية ${money(s.market_value)} · سعر العرض ${money(s.asking_price)} · صافي المالك ${money(s.owner_net)}`].filter(Boolean).join("\n");
+    const notes = [line, ask || why === "broker" ? "" : "اسأل المالك عن السعر اللي يبيه قبل الزيارة.", `القيمة السوقية ${money(s.market_value)} · سعر العرض ${money(s.asking_price)} (صافي المالك في شاشة الدراسات لأحمد بس، SQL188)`].filter(Boolean).join("\n");
     const t = await db.from("tasks").insert({ company_id: s.company_id, user_id: owner.data?.id || null, client_id: s.client_id || conv.client_id || null, owner_lead_id: lead?.id || null,
       title, notes: short(notes, 1000), due_date: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat" }).format(new Date()), priority: "high", done: false });
     if (t.error) after.push("visit_task");

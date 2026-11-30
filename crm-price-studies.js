@@ -14,6 +14,8 @@
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   const num=v=>v==null||v===''?'—':Number(v).toLocaleString('en-US');
   // R59 (14 Nov 2026, Ahmed, SQL104): the owner and the staff (manager, agent) see the studies, decide them and save the inspection
+  // SQL188: the phone send is the owner's only now, so staff are not told to send it themselves
+  const holdText=k=>{const t=HOLD[k];return t&&!isOwner()?t.replace('، أو ارسلها أنت من واتساب الجوال تحت','، أو يرسلها أحمد من واتساب الجوال'):t;};
   const isOwner=()=>typeof currentProfile!=='undefined'&&currentProfile&&currentProfile.role==='owner';
   const canSee=()=>typeof currentProfile!=='undefined'&&currentProfile&&['owner','manager','agent'].includes(currentProfile.role);
   const toast=(m,t)=>{if(typeof showToast==='function')showToast(m,t);};
@@ -266,8 +268,8 @@
     const place=[i.area,i.wilayat].filter(Boolean).join(' ، ');
     const facts=[i.property_kind,place,i.land_size?'أرض '+num(i.land_size)+' م²':'',i.built_size?'بناء '+num(i.built_size)+' م²':'',i.plot_no?'قطعة '+esc(i.plot_no):''].filter(Boolean).join(' · ');
     const cell=(l,v,priv)=>'<div class="cps-num'+(priv?' priv':'')+'"><strong dir="ltr">'+num(v)+'</strong><small>'+esc(l)+'</small></div>';
-    const note=i.status==='send_failed'?(HOLD[i.send_error]||('السبب: '+(i.send_error||'غير معروف')))
-      :i.status==='approved'?(HOLD[i.send_error]||'وافقت عليها والإرسال في الطريق')
+    const note=i.status==='send_failed'?(holdText(i.send_error)||('السبب: '+(i.send_error||'غير معروف')))
+      :i.status==='approved'?(holdText(i.send_error)||'وافقت عليها والإرسال في الطريق')
       :i.status==='rejected'?('ملاحظتك: '+(i.reject_note||''))
       :i.status==='sent'&&i.owner_reaction?(REACTION[i.owner_reaction]+(i.owner_reaction_note?': «'+i.owner_reaction_note+'»':'')):'';
     return '<li class="cps-card'+(focusId===i.id?' focus':'')+'" data-cps-card="'+id+'">'
@@ -373,8 +375,8 @@
     // SQL95 (Ahmed's test, 11 Nov): he pressed «موافق» three times because nothing said the send was held. Say why, once.
     if(approve){
       const tell=()=>{const now=data.items.find(i=>i.id===id);
-        if(now&&now.status==='approved'&&now.send_error)toast(HOLD[now.send_error]||('ما انرسلت: '+now.send_error),'error');
-        else if(now&&now.status==='send_failed')toast('ما انرسلت: '+(HOLD[now.send_error]||now.send_error||''),'error');
+        if(now&&now.status==='approved'&&now.send_error)toast(holdText(now.send_error)||('ما انرسلت: '+now.send_error),'error');
+        else if(now&&now.status==='send_failed')toast('ما انرسلت: '+(holdText(now.send_error)||now.send_error||''),'error');
         else if(now&&now.status==='sent')toast('انرسلت الدراسة للمالك ✓','success');
         else if(now&&now.status==='waiting_owner')toast('انرسل له «دراسة سعر عقارك جاهزة»، والدراسة تنرسل أول ما يرد','success');};
       setTimeout(()=>refresh().then(()=>{redraw();tell();}),6000);setTimeout(()=>refresh().then(redraw),20000);

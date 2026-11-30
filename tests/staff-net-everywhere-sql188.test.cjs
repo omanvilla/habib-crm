@@ -21,3 +21,11 @@ test('screen: staff see ••• in our outbound net messages, no phone send, n
   assert(chat.includes('linkify(state.edited||netMask(m,m.body))'));
   assert(ui.includes("+(isOwner()&&phoneable(i)?'<div class=\"cps-phone\">"));
 });
+test('review fixes: price-study messages owner-only by RLS, task notes stripped, wider regex, rollback notice',()=>{
+  assert(f.includes("AS RESTRICTIVE FOR SELECT TO authenticated")&&f.includes("channel_source IS DISTINCT FROM 'crm_price_study' OR (SELECT public.my_role()) = 'owner'"));
+  assert(f.includes('INSERT INTO crm_repair_private.tasks_notes_sql188')&&f.indexOf('INSERT INTO crm_repair_private.tasks_notes_sql188')<f.indexOf('UPDATE public.tasks t SET notes'));
+  assert(f.includes('٬٫'));
+  assert(rb.includes('DROP POLICY IF EXISTS whatsapp_messages_price_study_owner_only')&&rb.includes('RAISE NOTICE'));
+  assert(!ps.includes('· صافي المالك ${money(s.owner_net)}'));
+  assert(ui.includes("const holdText=k=>"));
+});
