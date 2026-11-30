@@ -35,10 +35,12 @@ test('R148 sits inside ownerQuestionReply before the 48h «سألنا صاحب»
 
 const pickA = (start, end) => { const a = idx.indexOf(start); assert(a >= 0, start); const b = idx.indexOf(end, a); return idx.slice(a, b + end.length); };
 test('R44: «الرميس هو الرميس» (from «حي عاصم هو الرميس») says where it is instead', () => {
-  const line = pickA('  if (out.guard_r44) texts = texts.map((t) => (t.length <= 160', '\n');
+  const a = idx.indexOf('  if (out.guard_r44) texts = texts.map((t) => (t.length <= 160'); const line = idx.slice(a, idx.indexOf('\n  // R45', a));
   const run = new Function('out', 'texts', `${line.replace(/\(t\) =>/g, '(t)=>')}; return texts;`);
   assert.deepStrictEqual(run({ guard_r44: true }, ['الرميس هو الرميس', 'الرميس هو نفسه الرميس في بركاء', 'متى يناسبك تزور ؟']),
     ['في الرميس في بركاء', 'في الرميس في بركاء', 'متى يناسبك تزور ؟']);
+  assert.deepStrictEqual(run({ guard_r44: true }, ['الفيلا في الرميس ببركاء مو الرميس', 'الفيلا في الرميس، مب الرميس']), ['الفيلا في الرميس ببركاء', 'الفيلا في الرميس']);
+  assert.deepStrictEqual(run({ guard_r44: true }, ['الفيلا في الرميس مو الشخاخيط']), ['الفيلا في الرميس مو الشخاخيط']);
   assert.deepStrictEqual(run({}, ['الرميس هو الرميس']), ['الرميس هو الرميس']);
   assert.deepStrictEqual(run({ guard_r44: true }, ['الفيلا في الرميس']), ['الفيلا في الرميس']);
 });

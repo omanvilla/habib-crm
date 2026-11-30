@@ -1021,6 +1021,8 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // R44 again (30 Nov 2026, زكية 97327875 «فين مكان حي عاصم ولا رمسي»): «حي عاصم هو الرميس» became «الرميس هو الرميس» and
   // «الرميس هو نفسه الرميس في بركاء» in two sent replies. The naming is never explained, so the line just says where it is.
   if (out.guard_r44) texts = texts.map((t) => (t.length <= 160 ? t.replace(/(?<![ء-ي])(ال)?رميس\s+(هو|هي)\s+(نفس(ه|ها)\s+)?(ال)?رميس(?![ء-ي])(\s*(في|ب)\s*بركاء)?/g, "في الرميس في بركاء") : t));
+  // (dry run of the same chat: «الفيلا في حي عاصم ببركاء مو الرميس» became «… الرميس ببركاء مو الرميس»): the denied second one goes
+  if (out.guard_r44) texts = texts.map((t) => (t.length <= 160 ? t.replace(/((ال)?رميس[^\n؟?]{0,60}?)\s*[،,]?\s*(مو|مب|مش|مهو|ماهو|مب\s*في|مو\s*في|وليس|ليس|غير)\s*(في\s*|ب)?(ال)?رميس(?![ء-ي])/g, "$1").trim() : t));
   // R45: «متى يناسبك ؟» becomes «يناسبك ؟», which left «… ونعرض لك الوحدات المتوفرة ويناسبك ؟»
   texts = texts.map((t) => (t.length <= 250 ? t.replace(/\s+و\s*يناسبك\s*؟/g, " يناسبك ؟") : t));
   // «متى يناسبك تزور واسمك الكريم ؟» (dry run of 16 Nov): the name question is not glued inside the visit question
