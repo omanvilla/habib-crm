@@ -12,7 +12,7 @@ test('one approved template, weekly, property_id NULL so weekly rows never colli
   assert(f.includes("(f.last_contact_at IS NULL OR f.last_contact_at < now() - interval '7 days')"),'he wrote or we spoke that week: nothing');
 });
 test('no WhatsApp to a muted / held chat, after 2 unanswered (#43) or without the template: skipped, Maram calls',()=>{
-  for(const k of ['chat_muted_or_handoff','chat_held','two_unanswered','no_template']) assert(f.includes(`'${k}'`),k);
+  for(const k of ['chat_muted_or_handoff','chat_held','two_unanswered','no_template','client_paused_or_ignored','stale']) assert(f.includes(`'${k}'`),k);
   assert(f.includes("when b.status in ('skipped', 'failed') then true"));
 });
 test('Maram only after 2 days without an answer; nothing while the agent message is due',()=>{
@@ -28,4 +28,9 @@ test('hours and service-only grants',()=>{
 test('rollback restores SQL185 and drops the new pieces',()=>{
   assert(rb.includes("cron.unschedule")&&rb.includes('DROP FUNCTION IF EXISTS crm_repair_private.bank_followup_tick(boolean);')&&rb.includes('DROP FUNCTION IF EXISTS crm_repair_private.reserved_followups_raw(uuid);'));
   assert(rb.includes("then 7 else 2 end"));
+});
+test('review fixes: #43 counts every kind, waits after another message, rollback stops waiting rows',()=>{
+  assert(f.includes("q.sent_at > greatest(coalesce(c.last_inbound_at, '-infinity'), coalesce(f.last_contact_at, '-infinity'))) AS unanswered"));
+  assert(f.includes('CONTINUE WHEN r.conv IS NULL OR r.other_recent;'));
+  assert(rb.includes("reason = 'rolled_back' WHERE kind = 'bank_followup'"));
 });

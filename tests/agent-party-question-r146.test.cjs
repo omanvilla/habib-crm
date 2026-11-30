@@ -19,7 +19,7 @@ test('the answer is kept on the offer: broker never undone by the agent, owner f
   assert(brain.includes('category=seller و owner_offer.party = broker')&&brain.includes('أو هو وسيط أو مكتب: سطر R146)'),'a broker offer reaches the owner steps and the study');
 });
 // the code guard (dry run 30 Nov: the model still asked a broker for the owner's number and reworded the question)
-const block=idx.slice(idx.indexOf('export const R146_Q'),idx.indexOf('export function recentPropOf('));
+const block=idx.slice(idx.indexOf('export const R146_Q'),idx.indexOf('// R147 (Ahmed 30 Nov 2026'));
 const js=block.replace(/export /g,'').replace(/: any\b/g,'').replace(/: string\[\]/g,'').replace(/recentInbound: string/,'recentInbound').replace(/const kept: string\[\]/g,'const kept').replace(/\(t: any\)/g,'(t)');
 const {r146Guard,R146_Q}=new Function(js+';return {r146Guard,R146_Q};')();
 test('guard: a reworded question goes word for word',()=>{
@@ -55,4 +55,17 @@ test('guard: not known yet → the question instead of the owner number, once',(
   assert.deepStrictEqual(a.reply_messages,[R146_Q]);
   const b=r146Guard({reply_messages:['ارسل رقم صاحب العقار اذا ما عليك امر'],category:'seller',owner_offer:{kind:'house',party:null},action:'none'},'لا مب انا',R146_Q);
   assert.deepStrictEqual(b.reply_messages,['ارسل رقم صاحب العقار اذا ما عليك امر']);
+});
+test('review fixes: the model party wins, buyers untouched, relative words whole, question kept when it has more',()=>{
+  const o=r146Guard({reply_messages:['ارسل رقم صاحب العقار'],category:'seller',owner_offer:{kind:'villa',party:'owner'},action:'none'},'عرضته قبل عند مكتب عقار وما باعوه');
+  assert.equal(o.owner_offer.party,'owner');
+  const b=r146Guard({reply_messages:['متى يناسبك تزور ؟'],category:'buyer',owner_offer:null,action:'handoff',handoff_reason:'يبي يتفاوض مع المالك'},'عندكم فيلا للبيع؟ كلمت مكتب عقار');
+  assert.equal(b.action,'handoff'); assert.equal(b.category,'buyer');
+  const k=r146Guard({reply_messages:['ايش المواصفات ؟'],category:'broker',owner_offer:null,action:'none'},'انا مكتب عقار، ابي فيلا للبيع لزبون');
+  assert.equal(k.category,'broker');
+  const w=r146Guard({reply_messages:['ارسل رقم صاحب العقار اذا ما عليك امر'],category:'seller',owner_offer:{kind:'land',party:null},action:'none'},'انا وسيط عندي عميل يبي يبيع ارض خالية');
+  assert.deepStrictEqual(w.reply_messages,['ارسل الملكية والكروكي اذا ما عليك امر']);
+  const q=r146Guard({reply_messages:['العقار باسمك ؟ وكم تبيه ؟'],category:'seller',owner_offer:{kind:'villa',party:null},action:'none'},'عندي فيلا');
+  assert.deepStrictEqual(q.reply_messages,['العقار باسمك ؟ وكم تبيه ؟']);
+  assert(idx.includes('out.guard_r146 = true;'));
 });

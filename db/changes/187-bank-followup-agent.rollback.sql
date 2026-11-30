@@ -2,6 +2,7 @@
 SET LOCAL lock_timeout = '10s';
 SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'bank_followup_tick';
 DROP FUNCTION IF EXISTS crm_repair_private.bank_followup_tick(boolean);
+UPDATE public.whatsapp_outreach_queue SET status = 'skipped', reason = 'rolled_back' WHERE kind = 'bank_followup' AND status IN ('approved', 'pending');
 CREATE OR REPLACE FUNCTION crm_repair_private.reserved_followups(p_company uuid)
  RETURNS TABLE (deal_id uuid, client_id uuid, client_name text, phone text, stage text, bank_wait boolean,
                 every_days integer, last_contact_at timestamptz, last_contact_how text, due boolean)

@@ -7,8 +7,9 @@
 --    no bank WhatsApp row in 7 days, queues one row (kind bank_followup, property_id NULL so the weekly rows never collide on
 --    the queue's (kind, property_id, client_id) key) and calls whatsapp-outreach send_approved (it waits on a held chat, skips a
 --    paused client, uses the 24-hour text or the approved template). No chat / muted / handoff chat / no approved template /
---    2 bank messages already unanswered since his last message (decision #43 «2 للكل») → the row is written as skipped, and
---    Maram calls instead.
+--    2 automatic messages of any kind unanswered since his last message or our last real contact (decision #43 «2 للكل»),
+--    a paused / archived client or an ignored chat → the row is written as skipped, and Maram calls instead. Another automatic
+--    message in the last 3 days → waits. A row still waiting after a day is marked stale.
 --  * reserved_followups: for a bank-waiting deal `due` now means «Maram calls»: the agent's message went 2+ days ago and he did not
 --    answer and no one spoke to him since, or the WhatsApp could not go (skipped / failed / waiting over a day), or he has no
 --    chat at all. While the agent's message is still due, Maram gets nothing. last_contact_how = 'whatsapp_unanswered' with the
@@ -105,13 +106,21 @@ DECLARE
 BEGIN
   IF NOT p_dry AND (v_hour < 9 OR v_hour >= 20 OR v_dow = 5) THEN RETURN jsonb_build_object('skipped', 'hours', 'hour', v_hour); END IF;
   SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'crm_reply_agent';
+  -- a row still waiting after a day (held chat): Maram is due by then, so it never goes later on its own
+  IF NOT p_dry THEN
+    UPDATE public.whatsapp_outreach_queue SET status = 'skipped', reason = 'stale'
+     WHERE kind = 'bank_followup' AND status IN ('approved', 'pending') AND created_at < now() - interval '1 day';
+  END IF;
   FOR co IN SELECT id FROM public.companies LOOP
     FOR r IN
       SELECT f.deal_id, f.client_id, f.client_name, f.last_contact_at,
              c.id AS conv, c.route_key, c.last_inbound_at, c.agent_muted, c.human_handoff_required, c.ignored_at,
              k.followup_suppressed, k.archived,
-             (SELECT count(*) FROM public.whatsapp_outreach_queue q WHERE q.kind = 'bank_followup' AND q.client_id = f.client_id
-                AND q.status = 'sent' AND q.sent_at > coalesce(c.last_inbound_at, '-infinity')) AS unanswered
+             -- decision #43 «2 للكل»: automatic messages of every kind since his last WhatsApp or our last real contact
+             (SELECT count(*) FROM public.whatsapp_outreach_queue q WHERE q.client_id = f.client_id AND q.status = 'sent'
+                AND q.sent_at > greatest(coalesce(c.last_inbound_at, '-infinity'), coalesce(f.last_contact_at, '-infinity'))) AS unanswered,
+             EXISTS (SELECT 1 FROM public.whatsapp_outreach_queue q WHERE q.client_id = f.client_id AND q.kind <> 'bank_followup'
+                      AND q.status IN ('pending', 'approved', 'sent') AND q.created_at > now() - interval '3 days') AS other_recent
         FROM crm_repair_private.reserved_followups_raw(co.id) f
         JOIN public.clients k ON k.id = f.client_id
         LEFT JOIN LATERAL (SELECT x.* FROM public.whatsapp_conversations x WHERE x.client_id = f.client_id
@@ -121,9 +130,13 @@ BEGIN
          AND NOT EXISTS (SELECT 1 FROM public.whatsapp_outreach_queue q WHERE q.kind = 'bank_followup' AND q.client_id = f.client_id
                           AND q.created_at > now() - interval '7 days')
     LOOP
-      CONTINUE WHEN r.conv IS NULL OR coalesce(r.archived, false) OR coalesce(r.followup_suppressed, false) OR r.ignored_at IS NOT NULL;
+      -- no chat: reserved_followups sends him to Maram. Another automatic message in the last 3 days (e.g. the request follow-up
+      -- «بخصوص التمويل طلعت الموافقة ؟»): try again later, so he never gets two in a row
+      CONTINUE WHEN r.conv IS NULL OR r.other_recent;
       CONTINUE WHEN v_n >= 10;
-      v_skip := CASE WHEN coalesce(r.agent_muted, false) OR coalesce(r.human_handoff_required, false) THEN 'chat_muted_or_handoff'
+      -- every other «no WhatsApp» case still writes a skipped row, so Maram calls him as under SQL185
+      v_skip := CASE WHEN coalesce(r.archived, false) OR coalesce(r.followup_suppressed, false) OR r.ignored_at IS NOT NULL THEN 'client_paused_or_ignored'
+                     WHEN coalesce(r.agent_muted, false) OR coalesce(r.human_handoff_required, false) THEN 'chat_muted_or_handoff'
                      WHEN public.crm_chat_hold(r.conv) IS NOT NULL THEN 'chat_held'
                      WHEN r.unanswered >= 2 THEN 'two_unanswered'
                      WHEN NOT EXISTS (SELECT 1 FROM public.whatsapp_template_registry tr WHERE tr.route_key = r.route_key
