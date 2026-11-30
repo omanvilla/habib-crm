@@ -528,15 +528,17 @@ export function soldWordFix(texts: string[], soldRows: any[]) {
 // «يسألهم … كاش ولا بنك … خليه يرسل ويشوف كيف»): a: an open or lockbox property still gets «كم الساعة تقريباً ؟» when
 // the location goes and he named no time, so the office knows when he goes; b: a buyer with a visit going out (or an hour
 // just set) is asked once «كاش ولا عن طريق البنك ؟», only when no other question is in the reply and he never spoke of payment.
-export const PAY_SAID_RE = /كاش|نقد|بنك|تمويل|قرض|اسكان|إسكان|سكني/;
-export const PAY_ASKED_RE = /كاش\s*ولا|عن\s*طريق\s*البنك\s*ولا|ولا\s*(عن\s*طريق\s*)?(تمويل|البنك)\s*[؟?]/;
+export const PAY_SAID_RE = /كاش|(^|[^ء-ي])نقد(ا|اً|ي)?(?![ء-ي])|بنك|تمويل|قرض|اسكان|إسكان/;
+export const PAY_ASKED_RE = /(كاش|نقد)\s*(ولا|او|أو)|(بنك|تمويل)\s*(ولا|او|أو)\s*(كاش|نقد)|عن\s*طريق\s*البنك\s*ولا|ولا\s*(عن\s*طريق\s*)?(تمويل|البنك)\s*[؟?]/;
 export function r145Lines(texts: string[], c: any) {
   let t = [...(texts || [])];
   const f145: any = {};
   const inbound = (c.history || []).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || ""));
   const outbound = (c.history || []).filter((h: any) => h.direction === "outbound").map((h: any) => String(h.transcript || h.body || ""));
   const serving = ["send_location", "send_lockbox", "book_viewing"].includes(String(c.action || ""));
-  if (serving && c.prop && ["open", "lockbox"].includes(String(c.prop.visit_method || "")) && !c.viewingTime && ["buyer", "tenant"].includes(String(c.category || ""))
+  const placeReady = !!c.prop && !!c.prop.map_url && (c.action !== "send_lockbox" || !!c.prop.lockbox_image_url);
+  if (serving && placeReady && ["open", "lockbox"].includes(String(c.prop.visit_method || "")) && !c.viewingTime
+    && !t.some((x) => /[؟?]/.test(x)) && !outbound.slice(-8).some((x) => c.askHourRe.test(x)) && ["buyer", "tenant"].includes(String(c.category || ""))
     && !c.hourSaidRe.test(inbound.slice(-3).join(" \n ")) && !t.some((x) => c.askHourRe.test(x) || /متى\s*(ناوي|بت?مر|تقدر|يناسبك|تبي|تبغى)/.test(x))) {
     t.push("كم الساعة تقريباً بتمر عليها ؟"); f145.guard_open_hour = true;
   }

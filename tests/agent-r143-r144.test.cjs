@@ -64,7 +64,7 @@ test('owner question topic is cut at 400 so the 160 check works', () => {
 });
 
 test('R145 open villa: the hour is asked; a buyer is asked cash or bank once', () => {
-  const ctx = (o) => Object.assign({ history: [{ direction: 'inbound', body: 'ابي ازورها باكر' }], action: 'send_location', prop: { visit_method: 'open' }, viewingTime: null, category: 'buyer', purpose: 'sale', paymentKnown: false, hourSaidRe: /الساع[ةه]\s*[0-9]|العصر|الصبح|الحين/, askHourRe: /كم\s*الساع[ةه]/ }, o);
+  const ctx = (o) => Object.assign({ history: [{ direction: 'inbound', body: 'ابي ازورها باكر' }], action: 'send_location', prop: { visit_method: 'open', map_url: 'https://maps.app.goo.gl/x' }, viewingTime: null, category: 'buyer', purpose: 'sale', paymentKnown: false, hourSaidRe: /الساع[ةه]\s*[0-9]|العصر|الصبح|الحين/, askHourRe: /كم\s*الساع[ةه]/ }, o);
   let r = r145Lines(['تفضل هذا الموقع، الفيلا مفتوحة تقدر تشوفها على راحتك'], ctx({}));
   assert.ok(r.flags.guard_open_hour); assert.ok(!r.flags.guard_pay_asked); assert.match(r.texts[1], /كم الساعة/);
   // he gave the hour: the payment question goes instead
@@ -77,6 +77,11 @@ test('R145 open villa: the hour is asked; a buyer is asked cash or bank once', (
   assert.ok(!r145Lines(['تفضل هذا الموقع الفيلا مفتوحة\nمتى ناوي تمر تشوفها ؟'], ctx({})).flags.guard_open_hour);
   // the reply was silence (a hold, a thanks-only turn): it stays silent
   assert.ok(!r145Lines([], ctx({ action: 'none', viewingTime: '16:00' })).flags.guard_pay_asked);
+  assert.ok(!r145Lines(['تفضل'], ctx({ prop: { visit_method: 'open' } })).flags.guard_open_hour, 'no map, no hour question');
+  assert.ok(!r145Lines(['تفضل', 'تحب تشوف خيارات ثانية ؟'], ctx({})).flags.guard_open_hour, 'one question only');
+  assert.ok(!r145Lines(['تفضل'], ctx({ history: [{ direction: 'outbound', body: 'كم الساعة تقريباً بتمر عليها ؟' }, { direction: 'inbound', body: 'ارسل اللوكيشن' }] })).flags.guard_open_hour, 'asked once');
+  assert.ok(!r145Lines(['تمام'], ctx({ action: 'none', viewingTime: '16:00', history: [{ direction: 'outbound', body: 'بنك او كاش ؟' }] })).flags.guard_pay_asked);
+  assert.ok(r145Lines(['تمام'], ctx({ action: 'none', viewingTime: '16:00', history: [{ direction: 'inbound', body: 'نقدر نشوفها العصر' }] })).flags.guard_pay_asked, '«نقدر» is not cash');
   // he said now: no hour question
   assert.ok(!r145Lines(['تفضل'], ctx({ history: [{ direction: 'inbound', body: 'انا الحين في بركاء' }] })).flags.guard_open_hour);
 });
