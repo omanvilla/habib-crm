@@ -16,6 +16,7 @@
 -- SQL170: price_queue_rpc=denied for both (the cloud pricing reads it as the service role).
 -- SQL185: internal_reason_rpc=denied and reserved_followups=denied for both.
 -- SQL188: staff study_owner_message=0, study_owner_pdf_path=0, study_chat_rows=0, owner_pdf_files=0; the owner sees them all.
+-- SQL189: staff study_phone_echo_rows=0 (studies sent by hand from the branch phone); the owner sees them.
 DO $chk$
 DECLARE
   co   uuid := (SELECT id FROM public.companies ORDER BY created_at LIMIT 1);
@@ -107,7 +108,8 @@ BEGIN
         'study_owner_message', (SELECT count(*) FROM jsonb_path_query(p, 'strict $.**.owner_message ? (@ != null)')),
         'study_owner_pdf_path', (SELECT count(*) FROM jsonb_path_query(p, 'strict $.**.owner_report_path ? (@ != null)')),
         'study_chat_rows', (SELECT count(*) FROM public.whatsapp_messages WHERE channel_source = 'crm_price_study'),
-        'owner_pdf_files', (SELECT count(*) FROM storage.objects WHERE bucket_id = 'price-studies' AND name ILIKE '%owner%.pdf'));
+        'owner_pdf_files', (SELECT count(*) FROM storage.objects WHERE bucket_id = 'price-studies' AND name ILIKE '%owner%.pdf'),
+        'study_phone_echo_rows', (SELECT count(*) FROM public.whatsapp_messages WHERE raw_payload ? 'price_study_echo'));
     EXCEPTION WHEN OTHERS THEN one := one || jsonb_build_object('sql188_error', SQLERRM);
     END;
     -- temporary data for the staff account, written through RLS as that account
