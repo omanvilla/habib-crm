@@ -390,7 +390,7 @@ async function sendRows(ids?: string[]) {
   const company = (await routes()).map((x: any) => digits(x.whatsapp_number)).filter(Boolean);
   let sent = 0;
   for (const r of rowsR.data || []) {
-    if (late && r.kind !== "owner_key") continue;
+    if (late && r.kind !== "owner_key" && r.kind !== "owner_question") continue; // SQL180: owner questions also 7 to 22
     try {
       // step F: the chat on the right number (made when there is none); null = the agent's line on the wrong number has not
       // gone out yet, so it waits (SQL140 skips it after 24 hours)

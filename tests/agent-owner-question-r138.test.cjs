@@ -77,3 +77,24 @@ test('R138a review: the model answer to another question is kept (not replaced b
   const t = F.adFirstReply({ action: 'none', category: 'buyer' }, ['الفيلا متوفره بـ 64 الف', 'بالنسبة للأقساط الشراء يكون كاش او عن طريق البنك', 'متى يناسبك تزور ؟'], villa, adIn);
   assert.strictEqual(t[2], 'بالنسبة للأقساط الشراء يكون كاش او عن طريق البنك\n\nالفيلا مفتوحة تقدر تشوفها على راحتك\nمتى يناسبك تزور ؟\n\nاسمك الكريم ؟');
 });
+test('R138 review: price wordings, raw client text and code-made reasons stay with Ahmed (silent, lines cleared)', () => {
+  for (const q of ['كم اخرك تنزل', 'بكم يبيعها نهائي', 'هل يقبل تمويل بنكي', 'ليش المالك يبيع', 'الملكية جاهزة'])
+    { const o = F.ownerQuestionReply(hand(`سؤال ما عندي جوابه: ${q} عن فيلا الرميس`, { reply_messages: ['نص جزئي'] }), villa, [], q);
+      assert.strictEqual(o.action, 'handoff', q); assert.deepStrictEqual(o.reply_messages, [], q); }
+  assert.strictEqual(F.ownerQuestionReply(hand('سؤال عام عن الاسعار «كيف الأسعار»'), villa, [], '').action, 'handoff');
+  assert.strictEqual(F.ownerQuestionReply(hand('سؤال ما عندي جوابه: الماي عن الفيلا', { guard_needs_ahmed: true }), villa, [], '').action, 'handoff');
+  // price in what he just wrote
+  assert.strictEqual(F.ownerQuestionReply(hand('سؤال ما عندي جوابه: الماي عن الفيلا'), villa, [], 'الماي موصول؟ وكم اخر سعر').action, 'handoff');
+  // the 48 h repeat clears the model lines
+  assert.deepStrictEqual(F.ownerQuestionReply(hand('سؤال ما عندي جوابه: الماي عن الفيلا', { reply_messages: ['بتأكد لك'] }), villa, ['سألنا صاحب الفيلا'], 'الماي؟').reply_messages, []);
+});
+test('R138 review: factGuard delivery reason → fixed topic; notes in brackets are dropped', () => {
+  assert.strictEqual(F.ownerQuestionTopic('سؤال ما عندي جوابه: متى تخلص الفيلا وتجهز (وقت التسليم أو الجاهزية مو مكتوب لهذا العقار)'), 'موعد التسليم والجاهزية');
+  assert.strictEqual(F.ownerQuestionTopic('سؤال ما عندي جوابه: العزل (مو مكتوب) عن الفيلا'), 'العزل');
+});
+test('R138a review: the ad buttons «أبي أزور … اليوم» → ad, video, then the location lines (no visit question)', () => {
+  const h = [{ direction: 'inbound', body: 'أبي أزور فيلا الرميس اليوم' }];
+  const t = F.adFirstReply({ action: 'send_location', category: 'buyer' }, ['تفضل هذا الموقع، الفيلا مفتوحة تقدر تشوفها على راحتك', 'كم الساعة تقريباً ؟'], villa, h);
+  assert.strictEqual(t[1], villa.video);
+  assert.strictEqual(t[2], 'تفضل هذا الموقع، الفيلا مفتوحة تقدر تشوفها على راحتك\nكم الساعة تقريباً ؟\n\nاسمك الكريم ؟');
+});

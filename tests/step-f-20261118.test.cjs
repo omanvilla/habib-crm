@@ -70,6 +70,7 @@ test('step F send: template only when APPROVED + UTILITY, company numbers refuse
   // SQL178: only the owner key question (kind owner_key) goes 7 to 9 and 21 to 22
   assert(out.includes('const late = h < 9 || h >= 21;'));
   assert(out.includes('if (late && !(h >= 7 && h < 22)) return { sent: 0, reason: "outside_sending_hours" };'));
-  assert(out.includes('if (late && r.kind !== "owner_key") continue;'));
+  // SQL180: and the buyers' questions to an owner (kind owner_question)
+  assert(out.includes('if (late && r.kind !== "owner_key" && r.kind !== "owner_question") continue;'));
   assert(out.includes('db.rpc("crm_chat_hold", { p_conversation: r.conversation_id })'));
 });

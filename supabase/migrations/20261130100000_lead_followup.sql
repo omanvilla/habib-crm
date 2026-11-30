@@ -5,8 +5,9 @@
 --     the ad text if it never went to him, then «الفيلا مفتوحة تقدر تشوفها على راحتك» (open villas) + «يناسبك اليوم العصر
 --     ولا باكر ؟» + «ولو هالأيام ما تناسبك قول لي أي يوم يناسبك ونرتب لك».
 --  B. a buyer who said he will come back later («بتواصل معك لما …», «بخبرك لما افضى»): 3 to 5 days after, another angle:
---     «بخصوص {الفيلا في الرميس بـ 64 الف} اللي سألت عنها / هالأسبوع يناسبك تمر تشوفها ؟» (template request_followup_ar_v2
---     «بخصوص طلبك … لين الحين تبحث ؟» when outside the 24 hours).
+--     «بخصوص سؤالك عن {الفيلا في الرميس بـ 64 الف} / يناسبك هالأسبوع نرتب لك زيارة ؟» (template lead_visit_week_ar_v1
+--     «السلام عليكم بخصوص سؤالك عن {{1}} يناسبك هالأسبوع نرتب لك زيارة ؟», sent only once Meta approves it), not within 3
+--     days of any message of ours (the request follow-up «لين الحين تبحث ؟» included).
 -- Never: chats on hold (Ahmed / negotiation / muted / ignored / paused), a client who said no or bought, a booked or recent
 -- viewing, owners, a chat that got any outreach in the last 48 hours, a property no longer available. Hours 9:00 to 20:30
 -- Muscat (whatsapp-outreach sends 9 to 21 and skips the row if the client writes first). p_dry = true returns the list only.
@@ -35,7 +36,7 @@ BEGIN
         FROM public.whatsapp_conversations c
        WHERE c.route_key IN ('barka', 'muscat') AND c.ignored_at IS NULL AND NOT coalesce(c.agent_muted, false)
          AND NOT coalesce(c.human_handoff_required, false) AND c.client_id IS NOT NULL
-         AND c.last_inbound_at > now() - interval '6 days' AND c.last_outbound_at > c.last_inbound_at)
+         AND c.last_inbound_at > now() - interval '6 days')
     SELECT c.*, p.id AS pid, p.type, p.area, p.price, p.visit_method, p.public_details, p.internal_name,
            (SELECT coalesce(m.body, '') FROM public.whatsapp_messages m WHERE m.conversation_id = c.id AND m.direction = 'outbound'
              ORDER BY m.message_timestamp DESC LIMIT 1) AS last_ours,
@@ -59,16 +60,18 @@ BEGIN
     v_service := r.last_inbound_at > now() - interval '20 hours';
 
     -- A. same day, once in 7 days for the chat
-    IF v_service AND r.last_outbound_at BETWEEN now() - interval '6 hours' AND now() - interval '3 hours'
+    IF v_service AND r.last_outbound_at > r.last_inbound_at AND r.last_outbound_at BETWEEN now() - interval '6 hours' AND now() - interval '3 hours'
        AND r.last_ours ~ '(تزور|تزورين|تزورون|تمر|يناسبك)[^\n]{0,30}[؟?]'
+       AND r.last_ours !~ 'سألنا\s*صاحب'   -- his question waits on the owner (R138 / SQL180)
        AND r.last_in !~ '(بتواصل|بخبرك|ببلغك|برجع\s*لك|ارجع\s*لك|لما\s*(افضى|أفضى|اكون|أكون|ارجع|أرجع)|من\s*يكون\s*وقت)'
        AND NOT EXISTS (SELECT 1 FROM public.whatsapp_automation_events e WHERE e.conversation_id = r.id AND e.action_type = 'lead_followup'
                         AND e.created_at > now() - interval '7 days')
        -- (a follow-up the office already sent by hand, e.g. the nine ad leads of 30 Nov, counts as step A)
        AND NOT EXISTS (SELECT 1 FROM public.whatsapp_messages m WHERE m.conversation_id = r.id AND m.direction = 'outbound'
                         AND m.message_timestamp > now() - interval '7 days' AND coalesce(m.body, '') ~ '(ونرتب لك|لين الحين تبحث)') THEN
+      -- the ad went already: any long message of ours (the ad text, a caption or a summary) or the property's reel
       v_ad_sent := r.public_details IS NULL OR EXISTS (SELECT 1 FROM public.whatsapp_messages m WHERE m.conversation_id = r.id AND m.direction = 'outbound'
-                     AND position(left(regexp_replace(r.public_details, '\s+', ' ', 'g'), 30) IN regexp_replace(coalesce(m.body, ''), '\s+', ' ', 'g')) > 0);
+                     AND (length(coalesce(m.body, '')) > 200 OR coalesce(m.body, '') ~ 'instagram\.com/(reel|p)/'));
       v_open := CASE WHEN r.visit_method = 'open' THEN CASE WHEN v_noun IN ('البيت', 'الشاليه', 'العقار') THEN v_noun || ' مفتوح تقدر تشوفه على راحتك' ELSE v_noun || ' مفتوحة تقدر تشوفها على راحتك' END END;
       v_when := CASE WHEN v_hour < 14 THEN 'يناسبك اليوم العصر ولا باكر ؟' ELSE 'يناسبك باكر ولا بعده ؟' END;
       v_msgs := CASE WHEN v_ad_sent THEN '[]'::jsonb ELSE jsonb_build_array(r.public_details) END
@@ -77,10 +80,11 @@ BEGIN
       IF NOT p_dry THEN
         INSERT INTO public.whatsapp_automation_events (company_id, conversation_id, client_id, action_type, status, applied_at, reason, payload)
         VALUES (r.company_id, r.id, r.client_id, 'lead_followup', 'applied', now(), 'step_a', jsonb_build_object('property_id', r.pid));
-        INSERT INTO public.whatsapp_outreach_queue (company_id, kind, client_id, conversation_id, property_id, route_key, step, status,
+        -- property_id NULL on the queue (unique (kind, property_id, client_id)); the property is in reason
+        INSERT INTO public.whatsapp_outreach_queue (company_id, kind, client_id, conversation_id, route_key, step, status,
                                                     approved_at, scheduled_for, messages, summary, auto_ok, dry_run, reason)
-        VALUES (r.company_id, 'lead_followup', r.client_id, r.id, r.pid, r.route_key, 'a', 'approved', now(), now(), v_msgs,
-                'متابعة نفس اليوم: ' || v_label, true, false, 'lead_followup:a')
+        VALUES (r.company_id, 'lead_followup', r.client_id, r.id, r.route_key, 'a', 'approved', now(), now(), v_msgs,
+                'متابعة نفس اليوم: ' || v_label, true, false, 'lead_followup:a:' || r.pid)
         RETURNING id INTO v_qid;
         v_ids := v_ids || to_jsonb(v_qid);
       END IF;
@@ -91,22 +95,24 @@ BEGIN
     IF r.last_in ~ '(بتواصل|بخبرك|ببلغك|برجع\s*لك|ارجع\s*لك|لما\s*(افضى|أفضى|اكون|أكون|ارجع|أرجع)|من\s*يكون\s*وقت|اذا\s*رجعت|إذا\s*رجعت)'
        AND r.last_inbound_at BETWEEN now() - interval '5 days' AND now() - interval '3 days'
        AND NOT EXISTS (SELECT 1 FROM public.whatsapp_automation_events e WHERE e.conversation_id = r.id AND e.action_type = 'lead_followup'
-                        AND e.reason = 'step_b' AND e.created_at > now() - interval '14 days') THEN
+                        AND e.reason = 'step_b' AND e.created_at > now() - interval '14 days')
+       -- not right after the request follow-up («لين الحين تبحث ؟») or any other message of ours in the last 3 days
+       AND NOT EXISTS (SELECT 1 FROM public.whatsapp_messages m WHERE m.conversation_id = r.id AND m.direction = 'outbound'
+                        AND m.message_timestamp > now() - interval '3 days') THEN
+      -- outside the 24 hours (always, 3 days on) it goes as template lead_visit_week_ar_v1 (whatsapp-visit-templates); until Meta
+      -- approves it nothing is sent
       v_tpl_ok := EXISTS (SELECT 1 FROM public.whatsapp_template_registry tr WHERE tr.route_key = r.route_key
-                           AND tr.template_name = 'request_followup_ar_v2' AND upper(tr.status) = 'APPROVED');
+                           AND tr.template_name = 'lead_visit_week_ar_v1' AND upper(tr.status) = 'APPROVED');
       CONTINUE WHEN NOT v_service AND NOT v_tpl_ok;
-      v_msgs := jsonb_build_array('السلام عليكم، بخصوص ' || v_label || ' اللي سألت عنها' || E'\n' || 'هالأسبوع يناسبك تمر تشوفها ؟');
-      IF v_noun IN ('البيت', 'الشاليه', 'العقار') THEN
-        v_msgs := jsonb_build_array('السلام عليكم، بخصوص ' || v_label || ' اللي سألت عنه' || E'\n' || 'هالأسبوع يناسبك تمر تشوفه ؟');
-      END IF;
+      v_msgs := jsonb_build_array('السلام عليكم، بخصوص سؤالك عن ' || v_label || E'\n' || 'يناسبك هالأسبوع نرتب لك زيارة ؟');
       v_out := v_out || jsonb_build_object('step', 'B', 'conv', r.id, 'property', r.internal_name, 'service', v_service, 'messages', v_msgs);
       IF NOT p_dry THEN
         INSERT INTO public.whatsapp_automation_events (company_id, conversation_id, client_id, action_type, status, applied_at, reason, payload)
         VALUES (r.company_id, r.id, r.client_id, 'lead_followup', 'applied', now(), 'step_b', jsonb_build_object('property_id', r.pid));
-        INSERT INTO public.whatsapp_outreach_queue (company_id, kind, client_id, conversation_id, property_id, route_key, step, status,
+        INSERT INTO public.whatsapp_outreach_queue (company_id, kind, client_id, conversation_id, route_key, step, status,
                                                     approved_at, scheduled_for, template_name, template_params, messages, summary, auto_ok, dry_run, reason)
-        VALUES (r.company_id, 'lead_followup', r.client_id, r.id, r.pid, r.route_key, 'b', 'approved', now(), now(),
-                'request_followup_ar_v2', jsonb_build_array(regexp_replace(v_label, '^ال', '')), v_msgs, 'متابعة بعد «بتواصل معك»: ' || v_label, true, false, 'lead_followup:b')
+        VALUES (r.company_id, 'lead_followup', r.client_id, r.id, r.route_key, 'b', 'approved', now(), now(),
+                'lead_visit_week_ar_v1', jsonb_build_array(v_label), v_msgs, 'متابعة بعد «بتواصل معك»: ' || v_label, true, false, 'lead_followup:b:' || r.pid)
         RETURNING id INTO v_qid;
         v_ids := v_ids || to_jsonb(v_qid);
       END IF;

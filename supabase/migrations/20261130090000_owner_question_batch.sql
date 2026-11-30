@@ -9,7 +9,9 @@
 --  2. the owner cannot be reached (no chat, paused, negotiation, no template): Ahmed gets the questions and the buyers, once.
 --  3. an ask that did not go out within 15 minutes: Ahmed is told, once.
 --  4. the owner answers: Ahmed gets the answer, the questions and the buyers waiting, once (he saves it as an agent saved
---     answer and the buyers are answered).
+--     answer and the buyers are answered). A question already asked in 14 days adds its buyer to that ask.
+--  5. no answer within 4 hours: Ahmed is told once, with the buyers waiting.
+-- The queue row keeps property_id NULL (unique (kind, property_id, client_id)); the property is in reason «owner_question:<id>».
 -- Runs every 10 minutes, 8:00 to 20:50 Muscat. p_dry = true writes and sends nothing and returns what it would do.
 -- Rollback: 180-owner-question-batch.rollback.sql
 SET LOCAL lock_timeout = '10s';
@@ -74,6 +76,11 @@ BEGIN
     IF jsonb_array_length(v_new) = 0 THEN
       v_out := v_out || jsonb_build_object('case', 'already_asked', 'property', v_label, 'questions', g.qs);
       IF NOT p_dry THEN
+        UPDATE public.whatsapp_automation_events e
+           SET payload = jsonb_set(e.payload, '{buyers}', to_jsonb(concat_ws('، ', nullif(e.payload->>'buyers', ''), v_buyers)))
+         WHERE e.id = (SELECT e2.id FROM public.whatsapp_automation_events e2 WHERE e2.action_type = 'owner_question'
+                        AND e2.reason IN ('ask_owner', 'alert_owner_unreachable') AND e2.payload->>'property_id' = g.property_id::text
+                        AND e2.created_at > now() - interval '14 days' ORDER BY e2.created_at DESC LIMIT 1);
         INSERT INTO public.whatsapp_automation_events (company_id, action_type, status, applied_at, reason, payload)
         VALUES (g.company_id, 'owner_question', 'applied', now(), 'already_asked',
                 jsonb_build_object('property_id', g.property_id, 'draft_ids', (SELECT jsonb_agg(x->>'draft_id') FROM jsonb_array_elements(g.qs) x)));
@@ -146,9 +153,10 @@ BEGIN
       VALUES (g.company_id, o.id, o.ocid, 'owner_question', 'applied', now(), 'ask_owner',
               jsonb_build_object('property_id', g.property_id, 'questions', to_jsonb(v_lines), 'buyers', v_buyers,
                                  'draft_ids', (SELECT jsonb_agg(x->>'draft_id') FROM jsonb_array_elements(g.qs) x)));
-      INSERT INTO public.whatsapp_outreach_queue (company_id, kind, client_id, conversation_id, property_id, route_key, step, status,
+      -- property_id stays NULL (unique (kind, property_id, client_id) on the queue); the property is in reason
+      INSERT INTO public.whatsapp_outreach_queue (company_id, kind, client_id, conversation_id, route_key, step, status,
                                                   approved_at, scheduled_for, template_name, template_params, messages, summary, auto_ok, dry_run, reason)
-      VALUES (g.company_id, 'owner_question', o.ocid, o.id, g.property_id, o.route_key, 'owner_question', 'approved', now(), now(),
+      VALUES (g.company_id, 'owner_question', o.ocid, o.id, o.route_key, 'owner_question', 'approved', now(), now(),
               'owner_buyer_question_ar_v1',
               jsonb_build_array(coalesce(nullif(p.area, ''), 'المنطقة'),
                                 CASE WHEN array_length(v_lines, 1) = 1 THEN v_lines[1] ELSE array_to_string(v_lines[1:3], ' و') END),
@@ -183,9 +191,11 @@ BEGIN
 
   -- 4. the owner answered: Ahmed gets the answer and the buyers waiting, once
   FOR q IN
-    SELECT w.id, w.company_id, w.conversation_id, w.route_key, w.sent_at, w.summary, w.property_id,
+    SELECT w.id, w.company_id, w.conversation_id, w.route_key, w.sent_at, w.summary,
+           substring(w.reason FROM 'owner_question:([0-9a-f-]{36})') AS property_id,
            (SELECT e.payload->>'buyers' FROM public.whatsapp_automation_events e WHERE e.action_type = 'owner_question' AND e.reason = 'ask_owner'
-             AND e.conversation_id = w.conversation_id AND e.payload->>'property_id' = w.property_id::text AND e.created_at <= w.created_at + interval '1 minute'
+             AND e.conversation_id = w.conversation_id AND e.payload->>'property_id' = substring(w.reason FROM 'owner_question:([0-9a-f-]{36})')
+             AND e.created_at <= w.created_at + interval '1 minute'
              ORDER BY e.created_at DESC LIMIT 1) AS buyers
       FROM public.whatsapp_outreach_queue w
      WHERE w.kind = 'owner_question' AND w.status = 'sent' AND w.sent_at > now() - interval '3 days'
@@ -209,6 +219,29 @@ BEGIN
         headers := jsonb_build_object('content-type', 'application/json', 'x-crm-agent', v_secret),
         body := jsonb_build_object('action', 'notify_owner', 'company_id', q.company_id, 'route_key', q.route_key, 'text', v_text,
                                    'event_key', 'owner_question_reply:' || q.id));
+    END IF;
+  END LOOP;
+  -- 5. the owner did not answer within 4 hours (counted 8:00-21:00): Ahmed gets the questions and the buyers waiting, once
+  FOR q IN
+    SELECT w.id, w.company_id, w.conversation_id, w.route_key, w.sent_at, w.summary,
+           (SELECT e.payload->>'buyers' FROM public.whatsapp_automation_events e WHERE e.action_type = 'owner_question' AND e.reason = 'ask_owner'
+             AND e.conversation_id = w.conversation_id AND e.payload->>'property_id' = substring(w.reason FROM 'owner_question:([0-9a-f-]{36})')
+             AND e.created_at <= w.created_at + interval '1 minute' ORDER BY e.created_at DESC LIMIT 1) AS buyers
+      FROM public.whatsapp_outreach_queue w
+     WHERE w.kind = 'owner_question' AND w.status = 'sent' AND w.sent_at < now() - interval '4 hours' AND w.sent_at > now() - interval '3 days'
+       AND NOT EXISTS (SELECT 1 FROM public.whatsapp_messages m WHERE m.conversation_id = w.conversation_id AND m.direction = 'inbound' AND m.message_timestamp > w.sent_at)
+       AND NOT EXISTS (SELECT 1 FROM public.whatsapp_automation_events e WHERE e.action_type IN ('owner_question_noreply', 'owner_question_reply') AND e.payload->>'queue_id' = w.id::text)
+  LOOP
+    v_text := concat_ws(E'\n', '⏳ المالك ما رد على أسئلة الزباين من ' || round(extract(epoch FROM now() - q.sent_at) / 3600) || ' ساعات', q.summary,
+                        'الزباين اللي ينتظرون: ' || coalesce(q.buyers, '-'), 'كلّمه أو قل لي وش نرد عليهم');
+    v_out := v_out || jsonb_build_object('case', 'owner_no_reply', 'text', v_text);
+    IF NOT p_dry THEN
+      INSERT INTO public.whatsapp_automation_events (company_id, conversation_id, action_type, status, applied_at, reason, payload)
+      VALUES (q.company_id, q.conversation_id, 'owner_question_noreply', 'applied', now(), 'owner_no_reply', jsonb_build_object('queue_id', q.id));
+      PERFORM net.http_post(url := 'https://dmsckqjkcnsfmnzfjczz.supabase.co/functions/v1/whatsapp-owner-hot-alert',
+        headers := jsonb_build_object('content-type', 'application/json', 'x-crm-agent', v_secret),
+        body := jsonb_build_object('action', 'notify_owner', 'company_id', q.company_id, 'route_key', q.route_key, 'text', v_text,
+                                   'event_key', 'owner_question_noreply:' || q.id));
     END IF;
   END LOOP;
   RETURN jsonb_build_object('dry', p_dry, 'cases', v_out);
