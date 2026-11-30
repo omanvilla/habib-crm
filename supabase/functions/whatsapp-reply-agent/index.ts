@@ -540,7 +540,7 @@ export function r145Lines(texts: string[], c: any) {
     && !c.hourSaidRe.test(inbound.slice(-3).join(" \n ")) && !t.some((x) => c.askHourRe.test(x) || /متى\s*(ناوي|بت?مر|تقدر|يناسبك|تبي|تبغى)/.test(x))) {
     t.push("كم الساعة تقريباً بتمر عليها ؟"); f145.guard_open_hour = true;
   }
-  if ((serving || !!c.viewingTime) && c.category === "buyer" && c.purpose !== "rent" && !c.paymentKnown
+  if ((serving || !!c.viewingTime) && t.length > 0 && c.category === "buyer" && c.purpose !== "rent" && !c.paymentKnown
     && !outbound.some((x) => PAY_ASKED_RE.test(x)) && !inbound.some((x) => PAY_SAID_RE.test(x)) && !t.some((x) => /[؟?]/.test(x))) {
     t.push("وبالنسبة للشراء بيكون كاش ولا عن طريق البنك ؟"); f145.guard_pay_asked = true;
   }
