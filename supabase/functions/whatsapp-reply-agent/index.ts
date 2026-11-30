@@ -1136,6 +1136,30 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     texts = en ? ["The house is open, you can visit it anytime", "When would you like to visit?"] : ["البيت مفتوح تقدر تشوفه على راحتك", "متى يناسبك تزور ؟"];
     out.action = "none"; out.handoff_reason = null; out.guard_view_open = true;
   }
+  // R140 (Ahmed 30 Nov 2026: «بالليل ما تخليهم يزوروا، بالليل أفضل الفترة النهارية، يعني يقولهم الزيارة من الساعة كذا للساعة كذا …
+  // إلا إذا كنا شايفين يعني زبون جاد»; بني جابر wrote at 9:52 PM «أنا الحين قريب الفيلا»): a visit after Maghrib gets no location
+  // and no booking. He is told visits are by day and asked for a day time instead. Not for a client who already visited one of
+  // our properties or whom the agent reads as strong (a serious buyer), not where the owner arranges the visit himself (R77),
+  // not for the R74 area location.
+  {
+    const NIGHT_WORD = /(^|[^ء-ي])(الليل[ةه]?|بالليل|في\s*الليل|ليلا|ليلاً|(ال|بال|بعد\s*ال|بعد\s*)?(عشا|عشاء|مغرب)|بعد\s*صلا[ةه]\s*(المغرب|العشا|العشاء))(?![ء-ي])/;
+    const NOW_WORD = /الحين|ال[اآ]ن|ذلحين|هالحين|(^|\s)تو(\s|$)|طالع|في\s*الطريق|جاي|واصل|وصلت|وصلنا|قريب\s*(من\s*)?(ال)?(ف|ڤ)يل|عند\s*(ال)?(ف|ڤ)يل|(^|\s)(اليوم|الليل[ةه])(\s|$)/;
+    // (the caller passes Oman's clock as c.nowHM «HH:MM»; without it only the words and the visit time count)
+    const hm = typeof c.nowHM === "string" ? c.nowHM : "";
+    const nightClock = (t: string) => /^\d{2}:\d{2}/.test(t) && (t.slice(0, 5) >= "17:30" || t.slice(0, 5) < "06:00");
+    const lastSaid140 = inbound.slice(-3).map(body).join(" \n ");
+    const placeAction = ["send_location", "send_lockbox"].includes(out.action);
+    const serious = out.seriousness === "strong" || c.visitedSome === true || c.visitedProp === true;
+    const atNight = nightClock(String(out.viewing_time || "")) || NIGHT_WORD.test(lastSaid140) || (nightClock(hm) && NOW_WORD.test(lastSaid140));
+    if (placeAction && atNight && !serious && !out.location_for_area && c.prop?.visit_method !== "owner_lives" && !c.hardHandoff) {
+      const VISIT_LINE = /مفتوح|تشوف|الموقع|لوكيشن|تفضل|الساع[ةه]|متى\s*يناسبك|يناسبك|https?:\/\//;
+      texts = texts.filter((t) => !(t.length <= 250 && VISIT_LINE.test(t)));
+      texts.push("الزيارات تكون بالنهار من الصبح لين قبل المغرب، عشان تشوف الفيلا زين في الضوء");
+      texts.push("يناسبك باكر الصبح ولا العصر ؟");
+      out.action = "none"; out.viewing_date = null; out.viewing_time = null; out.guard_r140_day_visit = true;
+      out.guard_hour_asked = undefined; out.guard_period_hour = undefined;
+    }
+  }
   // R116: «اسمك الكريم ؟ ومتى يناسبك تزور ؟» in one line: the other question first, the name question last on its own line
   {
     let moved = false;
@@ -3093,7 +3117,7 @@ Deno.serve(async (req) => {
       saidVisited: history.some((h: any) => h.direction === "inbound" && SAID_VISITED.test(String(h.transcript || h.body || ""))),
       handoffOpen: !!conv.human_handoff_required, hardHandoff: HARD_HANDOFF.test(String(out.handoff_reason || "")),
       gone: goneRows, available: props, route: String(conv.route_key || ""), typeLabel: typeAr, msgType: msg.message_type,
-      budget: Number(out.request?.budget_max || client?.budget_max || 0) || null });
+      budget: Number(out.request?.budget_max || client?.budget_max || 0) || null, nowHM: new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()) });
     // R138a: an ad lead's first reply carries the ad, the video and «مفتوحة» (adFirstReply above)
     if (!redo) texts = adFirstReply(out, texts, prop, history);
     // R114 guard (18 Nov audit, Raiaheen «فلا الرميس قابله للتفاوض؟»): a question about a villa got the rest house ad (the rest
