@@ -186,7 +186,63 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     t = t.map((x) => (x.length <= 200 ? x.replace(/\s*(في\s*|على\s*|ع\s*)?(ال)?ساع[ةه]\s*[0-9٠-٩]{1,2}([:٫.][0-9٠-٩]{2})?(\s*(العصر|الصبح|المغرب|الظهر|المسا|الليل|ص|م)(?=\s|$))?/g, "").trim() : x));
     fixes.push("hour_not_said");
   }
+  // 5. R141 (Ahmed 30 Nov 2026, 92374446: «تمام تواصل معهم مباشرة دام الرقم موجود على واجهة الفيلا»): we never send a client to
+  //    someone else. A line telling him to contact them goes; nothing else is changed.
+  if (!["send_owner_number", "send_location", "send_lockbox"].includes(String(out.action || "")) && t.some((x) => FG_SEND_AWAY.test(x))) {
+    t = t.flatMap((x) => { if (!FG_SEND_AWAY.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !FG_SEND_AWAY.test(l)).join("\n").trim(); return rest ? [rest] : []; });
+    fixes.push("send_away");
+  }
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
+  return out;
+}
+const FG_SEND_AWAY = /(^|[\s،,.])(تواصل|كلم|اتصل|راسل)\s*(معهم|معاهم|فيهم|عليهم|بهم|مع\s*(المعلن|الوسيط|اللي\s*نزل|المكتب\s*الثاني))|(^|[\s،,.])(كلمهم|راسلهم|كلموهم)($|[\s،,.!])/;
+// R141 (Ahmed 30 Nov 2026): a broker (ضياء) filmed «فيلا في بركاء بـ 20 ألف» on Radwan's villa, which carries our Barka sign, so
+// people write to us about that video. They get one line, «هذا الفيديو مب تابع لنا», and nothing more on it, even when they say
+// the number on the sign is ours. A question about another property later is answered as usual.
+export const V20_LINE = "إذا تقصد فيديو الفيلا اللي في بركاء بـ 20 ألف، هذا الفيديو مب تابع لنا";
+const V20_MARK = "هذا الفيديو مب تابع لنا";
+const V20_PRICE = /(^|[^0-9٠-٩۰-۹])(٢٠|20|۲۰)(\s*[,٬.]?\s*(٠٠٠|000|۰۰۰))?(?![0-9٠-٩۰-۹])\s*(الف|ألف|آلاف|الاف|ريال|ر\.?ع)|(^|[^0-9٠-٩۰-۹])(٢٠|20|۲۰)\s*[,٬.]\s*(٠٠٠|000|۰۰۰)(?![0-9٠-٩۰-۹])|عشرين\s*(الف|ألف)|DgKTpoDoaeK/i;
+// the video showed a villa: villa / house / video words (whole words for «ريل»)
+const V20_PROP = /فيل|فله|فلل|(^|[^ء-ي])(بيت|بيوت|منزل|منازل)($|[^ء-ي])|فيديو|مقطع|(^|[^ء-ي])(ال)?ريل($|[^ء-ي])|انست|DgKTpoDoaeK/i;
+// 20k as land, an apartment, a down payment or a loan is a real request, and so is a burst that names another price or rent
+const V20_NOT = /(^|[^ء-ي])(ال)?(ارض|أرض|اراضي|أراضي|شق[هة]|شقق|مقدم|دفع[هة]|قرض|عربون|اقساط|أقساط|ايجار|إيجار|للايجار|للإيجار)/;
+const V20_SIGN = /(الرقم|رقمكم|رقمك|رقم\s*المكتب)[^\n]{0,30}(اللوح|الواجه|البيت|الفيلا|الفله|اليافط|معلق|مكتوب)|نفس\s*(ال)?رقم(ك|كم)?|رقمكم\s*(موجود|مكتوب|معلق)/;
+// after the line, only these short replies stay quiet (a new question about anything else is answered)
+const V20_ACK = /^[\s.!،,🙏👍😅🤣😂]*(طيب|اوكي|أوكي|اوك|ok|okay|تمام|شكرا|شكراً|مشكور|خلاص|طاف|عادي|سبحان\s*الله|الله\s*يعطيك\s*العافي[ةه]|حسنا|ماشي|اها|آها|اوه|معقول[ةه]?|يمكن|كيف|ليش|غريب[ةه]?)([\s.!،,🙏👍😅🤣😂]|طيب|خلاص|طاف|شكرا|مشكور|كذا|شفته|هو|اخوي|اخي|الغالي)*$/i;
+function v20OtherPrice(t: string) {
+  const nums = [...String(t).replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).matchAll(/(\d{2,3})\s*(الف|ألف)/g)].map((m) => Number(m[1]));
+  return nums.some((n) => n !== 20);
+}
+function v20Other(t: string) { return V20_NOT.test(t) || v20OtherPrice(t); }
+export function video20kGuard(out: any, history: any[]) {
+  const body = (h: any) => String(h.transcript || h.body || "");
+  let lo = -1; (history || []).forEach((h: any, i: number) => { if (h.direction === "outbound") lo = i; });
+  const msgs = (history || []).slice(lo + 1).filter((h: any) => h.direction === "inbound").map(body).filter((x: string) => x.trim());
+  const burst = msgs.join("\n");
+  if (!burst.trim()) return out;
+  const wk = Date.now() - 7 * 86400000;
+  const sentBefore = (history || []).some((h: any) => h.direction === "outbound" && body(h).includes(V20_MARK)
+    && new Date(h.message_timestamp || h.created_at || Date.now()).getTime() >= wk);
+  // the property word or the reel may be in his message just before ours (91996933: the reel, then «ف بركاء سعره ٢٠ الف»)
+  const lately = (history || []).filter((h: any) => h.direction === "inbound").slice(-4).map(body).join("\n");
+  const isV20msg = (t: string) => (/DgKTpoDoaeK/i.test(t) || (V20_PRICE.test(t) && (V20_PROP.test(t) || /DgKTpoDoaeK/i.test(lately) || (/بركا/.test(t) && V20_PROP.test(lately))))) && !v20Other(t);
+  const isV20 = msgs.some(isV20msg) && !v20OtherPrice(burst);
+  const lastOurs = lo >= 0 ? body(history[lo]) : "";
+  const quietOnly = msgs.every((m: string) => isV20msg(m) || V20_SIGN.test(m) || V20_ACK.test(m.replace(/\s+/g, " ").trim()));
+  if (sentBefore && quietOnly && (isV20 || msgs.some((m: string) => V20_SIGN.test(m)) || lastOurs.includes(V20_MARK))) {
+    out.reply_messages = []; out.action = "none"; out.handoff_reason = null; out.video20k = "quiet";
+  } else if (!sentBefore && isV20) {
+    const greet = /(^|\s)(السلام|سلام)\s*عليكم/.test(burst) ? ["وعليكم السلام ورحمة الله وبركاته"] : [];
+    // another real question in the same burst keeps the model's answer to it (lines about 20k / «مو حسابنا» / the name go)
+    const otherAsk = msgs.some((m: string) => !isV20msg(m) && !V20_SIGN.test(m) && !V20_ACK.test(m.trim()) && m.replace(/\s+/g, "").length > 8
+      && !/^\s*(ال)?(سلام|السلام|مرحبا|هلا|صباح|مساء)/.test(m));
+    const kept = otherAsk ? (out.reply_messages || []).flatMap((x: any) => String(x || "").split(/\n+/)).map((l: string) => l.trim())
+      .filter((l: string) => l && !/^\s*وعليكم\s*السلام/.test(l) && !/(20|٢٠|عشرين)|تابع\s*لنا|حسابنا|تزيد\s*شوي|اسمك\s*الكريم/.test(l)) : [];
+    out.reply_messages = [[...greet, V20_LINE].join("\n\n"), ...(kept.length ? [kept.join("\n")] : [])];
+    if (!kept.length) { out.action = "none"; out.handoff_reason = null; }
+    out.video20k = "told";
+  } else return out;
+  out.crm_note = `فيديو الـ 20 ألف (مب تابع لنا، R141)${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1000);
   return out;
 }
 // </final-send-guard>
@@ -743,7 +799,9 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // The same line with no location going out (it went earlier in the chat): only a line about seeing the open house, and only
   // when the client never said an hour anywhere in the chat.
   const sendingPlace = ["send_location", "send_lockbox"].includes(out.action);
-  const ourHour = (t: string) => t.length <= 200 && OUR_HOUR.test(t) && (sendingPlace || (/مفتوح|تشوف/.test(t) && !/[اأ]مس|كانت/.test(t)));
+  const OPEN_HOURS_LINE = /بالنهار\s*من|من\s*[0-9٠-٩]{1,2}\s*(الصبح|الصباح)?\s*(لين|الى|إلى|لحد)\s*[0-9٠-٩]/;
+  // (30 Nov dry run 92499699: the R140 opening hours «من 8 الصبح لين 5 العصر» lost its hours here: «من لين»)
+  const ourHour = (t: string) => t.length <= 200 && OUR_HOUR.test(t) && !OPEN_HOURS_LINE.test(t) && (sendingPlace || (/مفتوح|تشوف/.test(t) && !/[اأ]مس|كانت/.test(t)));
   if ((sendingPlace || (out.action === "none" && ["buyer", "tenant"].includes(out.category))) && !out.location_for_area && c.prop?.visit_method !== "owner_lives"
     && !HOUR_SAID.test((sendingPlace ? inbound.slice(-3) : inbound).map(body).join(" \n ")) && texts.some(ourHour)) {
     const PART = "(العصر|الصبح|الصباح|المغرب|المسا|المساء|الظهر|الليل)";
@@ -770,7 +828,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
       }
       if (["send_location", "send_lockbox"].includes(out.action)) {
         const PART = "(العصر|الصبح|الصباح|المغرب|المسا|المساء|الظهر|الليل)";
-        texts = texts.map((t) => (t.length <= 200 && OUR_HOUR.test(t)
+        texts = texts.map((t) => (t.length <= 200 && OUR_HOUR.test(t) && !OPEN_HOURS_LINE.test(t)
           ? t.replace(new RegExp(`\\s*(على\\s*)?الساع[ةه]\\s*[0-9٠-٩]+(\\s*ونص)?(\\s*${PART})?`, "g"), "").replace(new RegExp(`\\s*[0-9٠-٩]+(\\s*ونص)?\\s*${PART}`, "g"), "").replace(/\s+/g, " ").trim() : t))
           .filter((t) => !(t.length <= 200 && ASK_HOUR.test(t))).filter(Boolean);
         texts.push("كم الساعة تقريباً ؟");
@@ -1221,6 +1279,42 @@ const FEMALE_KUNYA_RE = /(^|[\s|،,(])(أم|ام|إم)\s+[ء-ي]{2,}/;
 // the same name typed in Latin letters («Om Muhsen», «Umm Ali»). «Om» is also an Indian man's name (Om Prakash), so the
 // Latin form only counts when the customer writes to us in Arabic.
 const FEMALE_KUNYA_LATIN_RE = /(^|[\s|,(])(umm|um|oum|omm|om)[\s_.-]+[a-z]{3,}/i;
+// R15b (30 Nov 2026, 79475900: WhatsApp name «Um AyA», he wrote «محسن الجابري» and got «الفيلا مفتوحه تقدرين تشوفينها»):
+// a man's name the client typed himself beats the WhatsApp «أم ...». Only clear male first names count.
+const MALE_FIRST_NAMES = new Set(("محمد احمد أحمد علي محسن محمود حمود حمد سالم سليم سعيد سعد خالد خليفه خلفان سلمان سليمان حمزه عمار عمر عثمان " +
+  "يوسف يعقوب ابراهيم إبراهيم اسماعيل إسماعيل اسحاق موسى عيسى يحيى زكريا ناصر منصور منذر هلال بلال طلال جمال كمال فيصل فهد ماجد " +
+  "راشد رشيد حمدان سيف سعود مسعود مبارك هيثم هشام وليد خميس جمعه سلطان عزان عزيز عبدالله عبدالرحمن عبدالعزيز عبدالهادي عبدالمجيد " +
+  "عبدالكريم عبدالرحيم عبدالحميد عبدالملك عبدالسلام عبدالوهاب عبدالحكيم مازن ياسر ياسين انور أنور اكبر أكبر اصيل أصيل حلمي عرفات " +
+  "مرتضى صالح طالب غالب حسن حسين حسام زاهر زايد زياد مهند مالك نبيل نايف نواف بدر قيس مصطفى مرهون اسعد أسعد نزار ثاني " +
+  "حارث حمير شهاب صقر عادل عامر عوض فايز فراس قاسم كريم لؤي مجدي مروان معاذ مهدي نادر هاني هود وائل وسام يونس ادريس إدريس").split(/\s+/).filter(Boolean));
+export function maleStatedName(name: unknown): boolean {
+  const n = String(name || "").replace(/[ً-ْـ]/g, "").replace(/ة/g, "ه").trim();
+  if (!n || /^(ام|أم|إم)\s/.test(n)) return false;
+  const first = n.replace(/^((م|د)\s*[/.]\s*|(المهندس|الدكتور|المهندسه|الدكتوره)\s+)/, "").split(/\s+/)[0] || "";
+  if (/^(ابو|أبو|بو)$/.test(first) && n.split(/\s+/).length > 1) return true;
+  if (/^(ابو|أبو)[ء-ي]{2,}/.test(first)) return true;
+  if (/^عبد/.test(first) && (first.length >= 6 || (first === "عبد" && n.split(/\s+/).length > 1))) return true;
+  return MALE_FIRST_NAMES.has(first) || MALE_FIRST_NAMES.has(first.replace(/ه$/, "ة").replace(/ة/g, "ه"));
+}
+// the feminine verb forms the brain uses for a woman, turned back to the masculine (only whole words)
+const MASC_FIX: [RegExp, string][] = [
+  [/تقدرين/g, "تقدر"], [/تشوفينها/g, "تشوفها"], [/تشوفينه/g, "تشوفه"], [/تشوفين/g, "تشوف"], [/تزورين/g, "تزور"], [/تحبين/g, "تحب"],
+  [/تبين(?!\s*(أن|ان|لي|لنا))/g, "تبي"], [/تبغين/g, "تبغى"], [/تبحثين/g, "تبحث"], [/تريدين/g, "تريد"], [/تمرين/g, "تمر"], [/تجين/g, "تجي"],
+  [/تعرفين/g, "تعرف"], [/تفضلين/g, "تفضل"], [/ارسلي/g, "ارسل"], [/أرسلي/g, "أرسل"], [/اكتبي/g, "اكتب"], [/خذي\s+راحتك/g, "خذ راحتك"],
+  [/تشرفنا\s+فيكِ/g, "تشرفنا فيك"], [/حياكِ/g, "حياك"],
+];
+export function mascGuard(out: any, statedName: unknown) {
+  if (!maleStatedName(statedName)) return out;
+  let changed = false;
+  out.reply_messages = (out.reply_messages || []).map((x: any) => {
+    let y = String(x || "");
+    for (const [re, to] of MASC_FIX) y = y.replace(new RegExp(`(^|[^ء-ي])(${re.source})(?=$|[^ء-ي])`, "g"), (_m: string, a: string) => a + to);
+    if (y !== x) changed = true;
+    return y;
+  });
+  if (changed) out.final_guard = [...new Set([...(out.final_guard || []), "masc_name"])];
+  return out;
+}
 // R17 (dry run 10 Nov): a residency line must not promise it («الإقامة الدائمة ما لها سعر محدد ومضمونة بمجرد شراء العقار»).
 // A line about work rights («ما تعطي حق العمل تلقائياً») is the allowed knowledge line and stays.
 const RESIDENCY_WORD_RE = /(إقام|اقام)(ة|ه)/;
@@ -1472,6 +1566,13 @@ async function reelCovers(companyId: string, propIds: string[]) {
 }
 
 const IG_RE = /instagram\.com\/(?:reels?|p|tv)\/([A-Za-z0-9_-]+)/i;
+// R142: the post an ad lead came from (referral.source_url is the Instagram post, or a Facebook link; video_url the ad video)
+export function referralKeyOf(h: any): string {
+  const r = h?.referral; if (!r) return "";
+  const ig = String(r.source_url || "").match(IG_RE);
+  if (ig) return `instagram:${ig[1]}`;
+  return facebookKeyOf(String(r.video_url || "")) || facebookKeyOf(String(r.source_url || ""));
+}
 
 // Facebook (11 Nov 2026, Ahmed): properties are posted on the Facebook page and customers send its links, mostly
 // «facebook.com/share/r|v/...». Same keys as normalize_property_marketing_link (SQL80).
@@ -2297,6 +2398,8 @@ Deno.serve(async (req) => {
       if (k.startsWith("instagram:")) codes.add(k);
       const mm = String(h.body || "").match(IG_RE);
       if (mm) codes.add(`instagram:${mm[1]}`);
+      const rk = referralKeyOf(h);
+      if (rk) codes.add(rk);
     }
     // Facebook links: the key as sent (often a share code), then the real video/post id read from Facebook (cached).
     const fbOf: Record<string, { sent: string; key: string; caption: string | null; page_id: string | null }> = {};
@@ -2409,9 +2512,12 @@ Deno.serve(async (req) => {
     const transcript = history.map((h: any) => {
       const who = h.direction === "inbound" ? "العميل" : (h.actor_type === "human" ? "المكتب (شخص)" : "المكتب (رد سابق منك)");
       let text = h.transcript ? `[رسالة صوتية: ${h.transcript}]` : (h.body || (h.message_type === "audio" ? "[رسالة صوتية ما انفهمت]" : `[${h.message_type}]`));
-      const key = fbOf[h.id]?.key || String(h.property_link_key || "") || ((String(h.body || "").match(IG_RE) || [])[1] ? `instagram:${String(h.body).match(IG_RE)![1]}` : "");
+      const key = fbOf[h.id]?.key || String(h.property_link_key || "") || ((String(h.body || "").match(IG_RE) || [])[1] ? `instagram:${String(h.body).match(IG_RE)![1]}` : "") || (reels[referralKeyOf(h)] ? referralKeyOf(h) : "");
       const reel = key ? reels[key] : null;
       let extra = "";
+      // R142 (30 Nov 2026: the Meta ad button «أبي أزور فيلا الرميس اليوم» got «64 او 72 ؟» four times, and the ad's own post link
+      // got nothing for 6 h): a message that came from an ad carries the ad's headline and text, so the model knows the property
+      if (h.referral && (h.referral.headline || h.referral.body)) extra += ` {جاي من إعلان ممول. عنوانه: «${short(String(h.referral.headline || ""), 120)}». نصه: ${short(String(h.referral.body || ""), 300).replace(/\n+/g, " / ")}${reel?.property_id ? "" : ". حدد العقار من السعر والمواصفات اللي في الإعلان ولا تسأله أي وحدة"}}`;
       if (reel?.facebook) extra += reel.property_id
         ? ` {منشور فيسبوك من صفحتنا${reel.caption ? `. وصفه: ${short(reel.caption, 300).replace(/\n+/g, " / ")}` : ""} | عقار مرتبط: ${reel.property_id}}`
         : reel.caption
@@ -2500,13 +2606,17 @@ Deno.serve(async (req) => {
     // the agent's own memory (agent_note, never overwritten by the webhook); before it exists, the conversation summary
     profile.push(`- ملاحظات العقل السابقة عن العميل: ${short(conv.agent_note || conv.ai_summary || "لا يوجد", 1500)}`);
     if (conv.agent_seriousness) profile.push(`- تقييمك السابق لجديته: ${SERIOUS_AR[conv.agent_seriousness] || conv.agent_seriousness}${conv.agent_seriousness_reason ? ` (${short(conv.agent_seriousness_reason, 200)})` : ""}`);
+    // R15b: a man's name he typed himself (saved on the client and different from his WhatsApp name)
+    const typedMale = String(client.name || "").trim() !== String(conv.customer_name || "").trim() && maleStatedName(client.name);
     const context = [
       `الوقت الحالي في عمان: ${omanNow()}`,
       `الاسم المسجل من الواتساب، مو دليل على اسمه الحقيقي: ${client.name || conv.customer_name || "غير معروف"}`,
       // R15 (dry run 10 Nov: «أم راكان» was still answered in the masculine): «أم فلان» is a woman, say it plainly
-      ...(FEMALE_KUNYA_RE.test(`${client.name || ""} | ${conv.customer_name || ""}`)
+      // R15b: a man's name he typed himself (saved on the client) wins over the WhatsApp «Um ...»
+      ...(typedMale ? [`العميل رجل (كتب اسمه «${String(client.name).trim().slice(0, 40)}»): خاطبه بالمذكر في كل الكلام حتى لو اسم الواتساب «أم ...» (تقدر، تشوفها، متى يناسبك تزور ؟)، R15b`] : [])
+      ,...(!typedMale && (FEMALE_KUNYA_RE.test(`${client.name || ""} | ${conv.customer_name || ""}`)
         || (FEMALE_KUNYA_LATIN_RE.test(`${client.name || ""} | ${conv.customer_name || ""}`)
-          && history.some((h: any) => h.direction === "inbound" && /[ء-ي]/.test(String(h.body || "")))) ? ["العميلة امرأة (اسمها «أم ...»): خاطبها بالمؤنث في كل الكلام (تقدرين، تشوفينه، يناسبك، متى يناسبك تزورين ؟)، R15"] : []),
+          && history.some((h: any) => h.direction === "inbound" && /[ء-ي]/.test(String(h.body || ""))))) ? ["العميلة امرأة (اسمها «أم ...»): خاطبها بالمؤنث في كل الكلام (تقدرين، تشوفينه، يناسبك، متى يناسبك تزورين ؟)، R15"] : []),
       `هل سألناه عن اسمه قبل: ${nameAskedBefore ? "نعم، لا تسأل مرة ثانية أبداً" : "لا"}`,
       ...(behaviorText ? [behaviorText, "(استخدم سلوك العميل لتفهم جديته وتختار أسلوب الرد: لا تعامل المتجوّل مثل الساخن، ولا ترد على الكل بنفس الأسلوب)"] : []),
       `الرقم اللي كلمنا عليه: ${conv.route_key === "barka" ? "رقم بركاء" : "رقم مسقط"}`,
@@ -3284,6 +3394,10 @@ Deno.serve(async (req) => {
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
       finalSendGuard(out, ro.data || [], Date.now(), saidRecent);
     } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent); }
+    // R141: the «20 ألف» video of another broker gets one line and then silence; R15b: a man's typed name gets the masculine
+    if (!redo) try { video20kGuard(out, history); if (out.video20k && !(out.reply_messages || []).length) actionMsgs.length = 0; } catch (e) { console.error("[reply-agent] video20k", String((e as any)?.message || e)); }
+    // R15b: only a name he typed (stated now, or saved earlier and different from the WhatsApp name)
+    try { mascGuard(out, out.client_name_stated || (String(client.name || "").trim() !== String(conv.customer_name || "").trim() ? client.name : "")); } catch (_) { /* optional */ }
     // R138: an owner question keeps the chat with the agent («سألنا صاحب الفيلا ونرد عليك») and is queued for the owner
     if (!redo && out.action === "handoff" && UNKNOWN_Q.test(String(out.handoff_reason || ""))) {
       try {
@@ -3424,12 +3538,12 @@ Deno.serve(async (req) => {
     // redirect is really sent (once per chat)
     let burstFrom = 0;
     history.forEach((h: any, i: number) => { if (h.direction === "outbound") burstFrom = i + 1; });
-    const reelKeyOf = (h: any) => fbOf[h.id]?.key || String(h.property_link_key || "") || ((String(h.body || "").match(IG_RE) || [])[1] ? `instagram:${String(h.body).match(IG_RE)![1]}` : "");
+    const reelKeyOf = (h: any) => fbOf[h.id]?.key || String(h.property_link_key || "") || ((String(h.body || "").match(IG_RE) || [])[1] ? `instagram:${String(h.body).match(IG_RE)![1]}` : "") || referralKeyOf(h);
     if (history.slice(burstFrom).some((h: any) => h.direction === "inbound" && reels[reelKeyOf(h)]?.project)) { out.category = "investor"; analysis.project_reel_investor = true; }
     // 8 Nov (Ahmed): investors and owners of Muscat-area properties who write to the Barka number are sent to the Muscat number (R9), nothing is held
     const MUSCAT_AREAS = /(الحيل|الخوض|السيب|بوشر|العامرات|مطرح|قريات|المعبيلة|الموالح|مسقط|الأنصب|الانصب|مدينة السلطان)/;
     const muscatOwner = out.category === "seller" && MUSCAT_AREAS.test(`${(out as any).owner_offer?.area || ""} ${(out as any).owner_offer?.wilayat || ""}`);
-    const redirectToMuscat = conv.route_key === "barka" && (out.category === "investor" || muscatOwner);
+    const redirectToMuscat = conv.route_key === "barka" && !out.video20k && (out.category === "investor" || muscatOwner);
     if (redirectToMuscat) {
       const salam = (out.reply_messages || []).find((r: string) => /^وعليكم السلام/.test(String(r).trim()));
       const line = out.category === "investor" ? "الاستثمار والمشاريع تتابعها معنا على رقم مسقط 71770030 واتساب" : "عقارك تتابعه معنا على رقم مسقط 71770030 واتساب";
