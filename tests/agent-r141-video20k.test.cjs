@@ -14,7 +14,7 @@ const g = (hist, reply = ['بـ20 الف ما عندنا فيلا متوفره �
 
 test('R141 first question about the 20k villa gets only the one line (92374446)', () => {
   const o = g([outb('شفنا اتصالك'), inb('سلام عليكم  هل عندكم فيلا  ب ٢٠ الف ريال عماني  ؟')]);
-  assert.deepStrictEqual(o.reply_messages, ['وعليكم السلام ورحمة الله وبركاته', V20_LINE]);
+  assert.deepStrictEqual(o.reply_messages, [`وعليكم السلام ورحمة الله وبركاته\n\n${V20_LINE}`]);
   assert.strictEqual(o.action, 'none'); assert.strictEqual(o.video20k, 'told');
   assert.strictEqual(g([inb('https://www.instagram.com/reel/DgKTpoDoaeK/?x=1')]).video20k, 'told');
   assert.strictEqual(g([inb('حصلت عارض بيت ع 20 ألف بركاء موجود')]).video20k, 'told');
@@ -56,4 +56,34 @@ test('R142 the ad referral is read (source post and video)', () => {
   const s = idx.slice(idx.indexOf('export function referralKeyOf'));
   assert.ok(/referral\.source_url/.test(s.slice(0, 400)) || /r\.source_url/.test(s.slice(0, 400)));
   assert.ok(idx.includes('جاي من إعلان ممول'));
+});
+test('R141 the reel just before, then «ف بركاء سعره ٢٠ الف» (91996933)', () => {
+  const o = g([inb('https://www.instagram.com/reel/DgKTpoDoaeK/?lqvp=x'), outb('اكتب لي المنطقة او السعر اللي في الاعلان اذا ما عليك امر'), inb('ف بركاء سعره ٢٠ الف \n\nمعك احلام')]);
+  assert.strictEqual(o.video20k, 'told');
+  // a budget of 20k with no video, no property word and no Barka stays with the model
+  assert.ok(!g([inb('عندي 20 الف بس')]).video20k);
+});
+test('R141 review: real requests are not the video', () => {
+  for (const t of ['عندكم ارض ب 20 الف ابي ابني بيت', 'شفت اعلان ارض في بركاء ب 20 الف', 'شفت اعلانكم شقة ب 20 الف', 'ابي بيت والمقدم 20 الف والباقي اقساط',
+    'عندي قرض 20 الف ابي بيت', 'فيلا 20 الف دفعه اولى', 'بيت بـ 45 الف وبيت ب 20 الف', 'دفعت في ابريل ٢٠ الف']) assert.ok(!g([inb(t)]).video20k, t);
+  assert.strictEqual(g([inb('هل عندكم فيلا ب ۲۰ الف')]).video20k, 'told');
+});
+test('R141 review: after the line, new questions are answered', () => {
+  const h = [inb('هل عندكم فيلا ب 20 الف'), outb(V20_LINE)];
+  for (const t of ['عندك فلل ثانية', 'ابي ارض في بركاء', 'عندكم شي في الرميس', 'كم سعر الفلل عندكم', 'ابي فيلا ب 70 الف', 'طيب ارسل لي العروض', 'السلام عليكم'])
+    assert.ok(!g([...h, inb(t)]).video20k, t);
+  assert.strictEqual(g([...h, inb('سبحان الله. كذا شفته')]).video20k, 'quiet');
+});
+test('R141 review: a second question in the same burst keeps its answer', () => {
+  const o = g([inb('فيلا ب 20 الف ريال'), inb('وعندكم ارض في الرميس')], ['بـ20 الف ما عندنا', 'حالياً ما عندنا أرض في الرميس', 'اسمك الكريم ؟']);
+  assert.deepStrictEqual(o.reply_messages, [V20_LINE, 'حالياً ما عندنا أرض في الرميس']);
+});
+test('R141 review: the owner-number line and our own «we contact them» lines stay', () => {
+  const keep = (r, a = 'none') => finalSendGuard({ reply_messages: r, action: a }, [], Date.now()).reply_messages;
+  assert.deepStrictEqual(keep(['تواصل مع صاحب العقار مباشرة ونسق معه الزيارة'], 'send_owner_number'), ['تواصل مع صاحب العقار مباشرة ونسق معه الزيارة']);
+  for (const t of ['بنتواصل مع صاحب الفيلا ونرد عليك', 'احنا نتواصل معهم ونرد عليك', 'بنتكلم معهم ونرجع لك']) assert.deepStrictEqual(keep([t]), [t], t);
+});
+test('R15b review: names starting with م / د are read whole', () => {
+  for (const n of ['منصور', 'مازن', 'ماجد', 'مبارك', 'مهند', 'مروان', 'مصطفى', 'معاذ', 'د. خالد', 'م/محمد']) assert.ok(maleStatedName(n), n);
+  assert.deepStrictEqual(mascGuard({ reply_messages: ['تبين أن الفيلا مباعة', 'تبين تشوفها ؟'] }, 'خالد').reply_messages, ['تبين أن الفيلا مباعة', 'تبي تشوفها ؟']);
 });
