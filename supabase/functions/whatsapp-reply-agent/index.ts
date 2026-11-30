@@ -799,7 +799,9 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // The same line with no location going out (it went earlier in the chat): only a line about seeing the open house, and only
   // when the client never said an hour anywhere in the chat.
   const sendingPlace = ["send_location", "send_lockbox"].includes(out.action);
-  const ourHour = (t: string) => t.length <= 200 && OUR_HOUR.test(t) && (sendingPlace || (/مفتوح|تشوف/.test(t) && !/[اأ]مس|كانت/.test(t)));
+  const OPEN_HOURS_LINE = /بالنهار\s*من|من\s*[0-9٠-٩]{1,2}\s*(الصبح|الصباح)?\s*(لين|الى|إلى|لحد)\s*[0-9٠-٩]/;
+  // (30 Nov dry run 92499699: the R140 opening hours «من 8 الصبح لين 5 العصر» lost its hours here: «من لين»)
+  const ourHour = (t: string) => t.length <= 200 && OUR_HOUR.test(t) && !OPEN_HOURS_LINE.test(t) && (sendingPlace || (/مفتوح|تشوف/.test(t) && !/[اأ]مس|كانت/.test(t)));
   if ((sendingPlace || (out.action === "none" && ["buyer", "tenant"].includes(out.category))) && !out.location_for_area && c.prop?.visit_method !== "owner_lives"
     && !HOUR_SAID.test((sendingPlace ? inbound.slice(-3) : inbound).map(body).join(" \n ")) && texts.some(ourHour)) {
     const PART = "(العصر|الصبح|الصباح|المغرب|المسا|المساء|الظهر|الليل)";
@@ -826,7 +828,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
       }
       if (["send_location", "send_lockbox"].includes(out.action)) {
         const PART = "(العصر|الصبح|الصباح|المغرب|المسا|المساء|الظهر|الليل)";
-        texts = texts.map((t) => (t.length <= 200 && OUR_HOUR.test(t)
+        texts = texts.map((t) => (t.length <= 200 && OUR_HOUR.test(t) && !OPEN_HOURS_LINE.test(t)
           ? t.replace(new RegExp(`\\s*(على\\s*)?الساع[ةه]\\s*[0-9٠-٩]+(\\s*ونص)?(\\s*${PART})?`, "g"), "").replace(new RegExp(`\\s*[0-9٠-٩]+(\\s*ونص)?\\s*${PART}`, "g"), "").replace(/\s+/g, " ").trim() : t))
           .filter((t) => !(t.length <= 200 && ASK_HOUR.test(t))).filter(Boolean);
         texts.push("كم الساعة تقريباً ؟");
