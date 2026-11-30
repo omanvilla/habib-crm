@@ -560,7 +560,7 @@ const R146_Q_LIKE = /((صاحب|مالك)\s*العقار|المالك)\s*(ولا
 const R146_BROKER = /((انا|أنا|احنا|إحنا|نحن)\s*(وسيط|وسيطة|مكتب|دلال))|وسيط\s*عقار|مكتب\s*عقار|(اعرض|أعرض|نعرض|اسوق|أسوق|نسوق)(ه|ها)?\s*عن\s*(صاحب|مالك)|(مب|مو|مش|ماهو|ماهي|ما\s*هو|ما\s*هي)\s*(لي|حقي|حقنا|ملكي)(?=$|[\s،,.!؟?])|صاحب(ه|ها)?\s*(طلب|كلفني|عطاني)/;
 const R146_RELATIVE = /(ابوي|أبوي|والدي|الوالد|امي|أمي|والدتي|الوالدة|اخوي|أخوي|اختي|أختي|عمي|خالي|زوجتي|زوجي|ولدي|بنتي|وكالة|موكل)/;
 const R146_ASK_OWNER = /رقم\s*(صاحب\s*العقار|صاحب\s*البيت|صاحب\s*الفيلا|صاحب\s*الارض|صاحب\s*الأرض|المالك)|الوكالة|لازم\s*صاحب\s*العقار\s*يتواصل/;
-export function r146Guard(out: any, recentInbound: string) {
+export function r146Guard(out: any, recentInbound: string, recentOurs = "") {
   const fixes: string[] = [];
   let msgs: string[] = (out.reply_messages || []).map((t: any) => String(t));
   msgs = msgs.map((t) => (t.length <= 90 && R146_Q_LIKE.test(t) && t.trim() !== R146_Q ? (fixes.push("question_verbatim"), R146_Q) : t));
@@ -581,6 +581,19 @@ export function r146Guard(out: any, recentInbound: string) {
       else if (!kept.includes(next)) kept.push(next);
     }
     msgs = kept;
+    // he goes on like an owner: a handoff only to «coordinate with the owner» is not needed (the study handoff stays)
+    if (out.action === "handoff" && !/^\s*دراسة\s*سعر/.test(String(out.handoff_reason || "")) && /صاحب\s*العقار|المالك|وسيط|مكتب/.test(String(out.handoff_reason || ""))) {
+      out.action = "none"; out.handoff_reason = null; fixes.push("no_owner_handoff");
+    }
+  } else if (offering && !out.owner_offer?.party && !R146_RELATIVE.test(said) && !String(recentOurs || "").includes(R146_Q)
+             && out.category === "seller" && msgs.some((t) => R146_ASK_OWNER.test(t))) {
+    // not known yet whether he is the owner: the question first, not the owner's number (dry run 30 Nov, listing image)
+    const kept: string[] = [];
+    for (const t of msgs) {
+      if (!R146_ASK_OWNER.test(t)) kept.push(t);
+      else if (!kept.includes(R146_Q)) kept.push(R146_Q);
+    }
+    msgs = kept; fixes.push("question_before_owner_number");
   }
   if (fixes.length) { out.reply_messages = msgs; out.r146_guard = [...new Set(fixes)]; }
   return out;
@@ -3423,7 +3436,8 @@ Deno.serve(async (req) => {
     out.reply_messages = texts.slice(0, 3);
     // R146: word-for-word question, and no owner's-number request to a broker offering a property
     if (!redo && !ignored) try {
-      r146Guard(out, history.filter((h: any) => h.direction === "inbound").slice(-8).map((h: any) => String(h.transcript || h.body || "")).join(" "));
+      r146Guard(out, history.filter((h: any) => h.direction === "inbound").slice(-8).map((h: any) => String(h.transcript || h.body || "")).join(" "),
+        history.filter((h: any) => h.direction === "outbound").slice(-12).map((h: any) => String(h.body || "")).join("\n"));
     } catch (_) { /* optional */ }
     // decision 42: the skipped sold notice opens the first reply, once (not over silence, an ignored chat or a line that already says it)
     if (soldLine && out.reply_messages.length && !ignored) {

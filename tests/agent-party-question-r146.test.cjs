@@ -20,7 +20,7 @@ test('the answer is kept on the offer: broker never undone by the agent, owner f
 });
 // the code guard (dry run 30 Nov: the model still asked a broker for the owner's number and reworded the question)
 const block=idx.slice(idx.indexOf('export const R146_Q'),idx.indexOf('export function recentPropOf('));
-const js=block.replace(/export /g,'').replace(/: any\b/g,'').replace(/: string\[\]/g,'').replace(/recentInbound: string/,'recentInbound').replace(/\(t: any\)/g,'(t)');
+const js=block.replace(/export /g,'').replace(/: any\b/g,'').replace(/: string\[\]/g,'').replace(/recentInbound: string/,'recentInbound').replace(/const kept: string\[\]/g,'const kept').replace(/\(t: any\)/g,'(t)');
 const {r146Guard,R146_Q}=new Function(js+';return {r146Guard,R146_Q};')();
 test('guard: a reworded question goes word for word',()=>{
   const o=r146Guard({reply_messages:['انت صاحب العقار ولا تعرضه عن المالك ؟','ارسل الملكية'],category:'seller',owner_offer:null,action:'none'},'عندي بيت للبيع');
@@ -43,4 +43,16 @@ test('guard: a relative or a buyer keeps the old lines',()=>{
 test('guard runs after the reply lines are set, before the owner_leads write',()=>{
   const g=idx.indexOf('r146Guard(out, history.filter'), w=idx.indexOf('if (party === "broker") await db.from("owner_leads")');
   assert(g>0&&w>g);
+});
+test('guard: a broker is not handed off just to coordinate with the owner; the study handoff stays',()=>{
+  const a=r146Guard({reply_messages:['ارسل رقم صاحب العقار'],category:'broker',owner_offer:{kind:'villa',party:'broker'},action:'handoff',handoff_reason:'وسيط يعرض عقار ويحتاج تنسيق مع صاحب العقار'},'انا وسيط');
+  assert.equal(a.action,'none'); assert.equal(a.handoff_reason,null);
+  const b=r146Guard({reply_messages:['تمام وصلت'],category:'seller',owner_offer:{kind:'villa',party:'broker'},action:'handoff',handoff_reason:'دراسة سعر: (وسيط) فيلا'},'انا وسيط');
+  assert.equal(b.action,'handoff');
+});
+test('guard: not known yet → the question instead of the owner number, once',()=>{
+  const a=r146Guard({reply_messages:['ارسل رقم صاحب العقار اذا ما عليك امر'],category:'seller',owner_offer:{kind:'house',party:null},action:'none'},'[صورة إعلان]','السلام عليكم');
+  assert.deepStrictEqual(a.reply_messages,[R146_Q]);
+  const b=r146Guard({reply_messages:['ارسل رقم صاحب العقار اذا ما عليك امر'],category:'seller',owner_offer:{kind:'house',party:null},action:'none'},'لا مب انا',R146_Q);
+  assert.deepStrictEqual(b.reply_messages,['ارسل رقم صاحب العقار اذا ما عليك امر']);
 });
