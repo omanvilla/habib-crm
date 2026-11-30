@@ -487,8 +487,9 @@ export function adFirstReply(out: any, texts: string[], prop: any, history: any[
   const out3 = [[greet, ad].filter(Boolean).join("\n\n")];
   if (prop.video && /^https:\/\//.test(String(prop.video))) out3.push(String(prop.video));
   const asks = rest.some((l) => /[؟?]$/.test(l));
-  const tail = loc ? [...rest, "", "اسمك الكريم ؟"] : [...rest, ...(rest.length ? [""] : []), open, asks ? "" : visitQ, "", "اسمك الكريم ؟"];
-  out3.push(tail.filter((x, i, a) => x || (i > 0 && a[i - 1])).join("\n").replace(/^\n+/, "").replace(/\n{3,}/g, "\n\n"));
+  const name = rest.some((l) => /اسمك\s*الكريم/.test(l)) ? "" : "اسمك الكريم ؟";
+  const tail = loc ? [...rest, "", name] : [...rest, ...(rest.length ? [""] : []), open, asks ? "" : visitQ, "", name];
+  out3.push(tail.filter((x, i, a) => x || (i > 0 && a[i - 1])).join("\n").replace(/\n{3,}/g, "\n\n").trim());
   out.guard_ad_first_reply = true;
   return out3;
 }
@@ -899,6 +900,10 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     // a day ahead or an unsure one: no visit is noted at today's hour (the visit extractor notes the day he gives)
     if (vague || (OTHER_DAY_R131.test(saidR131) && !out.viewing_date) || (!TODAY_R131.test(saidR131) && !out.viewing_date)) out.no_location_visit = true;
   }
+  // (dry run 30 Nov, also on the live code: «وين موقع مكتبكم؟» got the office address AND the villa's map link) a question about
+  // the office's place answered with the office address sends no property location
+  if (out.action === "send_location" && /مكتب/.test(String(c.burstSaid || "")) && LOCATION_ASK.test(String(c.burstSaid || ""))
+    && texts.some((t) => /(موقع|مكان)\s*(ال)?مكتب|مكتبنا/.test(t))) { out.action = "none"; out.guard_office_not_villa = true; }
   // R139 (Ahmed 30 Nov 2026, card «ابنِ الكل»; 3 ad leads asked for the location and 92789666 went quiet when it was held back):
   // an OPEN property sends its location when the client asks for it, even before he names a day (R11 waits for a day only for
   // the others). No visit is noted (no time given); he is asked when he plans to pass so the visit can be followed up.
