@@ -5,7 +5,7 @@ const idx = fs.readFileSync(path.join(__dirname, '../supabase/functions/whatsapp
 const re = (name) => { const m = idx.match(new RegExp(`const ${name} = (\\/.+\\/[a-z]*);`)); assert.ok(m, name); return eval(m[1]); };
 // the final guard, loaded as plain JS (types stripped)
 const block = idx.split('// <final-send-guard>')[1].split('// </final-send-guard>')[0]
-  .replace(/export function/g, 'function').replace(/:\s*(any|string|number|boolean)(\[\])?/g, '').replace(/new Set<string>\(/g, 'new Set(');
+  .replace(/export function/g, 'function').replace(/:\s*(any|string|number|boolean)(\[\])?/g, '').replace(/export const/g, 'const').replace(/new Set<string>\(/g, 'new Set(');
 const finalSendGuard = new Function(`${block}; return finalSendGuard;`)();
 const run = (reply, action = 'none', recent = []) => finalSendGuard({ reply_messages: reply, action }, recent, Date.parse('2026-11-28T08:00:00Z')).reply_messages;
 
