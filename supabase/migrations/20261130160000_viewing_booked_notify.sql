@@ -33,7 +33,11 @@ BEGIN
       LEFT JOIN LATERAL (SELECT c.* FROM public.whatsapp_conversations c WHERE c.client_id = v.client_id AND c.ignored_at IS NULL
                           ORDER BY c.last_inbound_at DESC NULLS LAST LIMIT 1) c ON true
      WHERE v.created_via = 'whatsapp_ai' AND NOT coalesce(v.archived, false)
-       AND v.created_at > now() - interval '3 days' AND v.viewing_date >= v_today
+       AND v.viewing_date >= v_today
+       -- new bookings of the last 3 days, and any booking already notified (so a later change or cancel still reaches Ahmed)
+       AND (v.created_at > now() - interval '3 days'
+            OR EXISTS (SELECT 1 FROM public.whatsapp_automation_events e0 WHERE e0.action_type = 'viewing_notice' AND e0.client_id = v.client_id
+                        AND e0.payload->>'viewing_id' = v.id::text))
        AND p.owner_client_id IS DISTINCT FROM v.client_id
        AND NOT EXISTS (SELECT 1 FROM public.properties x WHERE x.owner_client_id = v.client_id)
      ORDER BY v.created_at

@@ -37,7 +37,7 @@ DECLARE
   v_maram uuid := 'cffb3a2a-8412-4505-a2d2-a289c690a644';
   v_maram_ok boolean; v_maram_n int; v_wa_n int := 0;
   v_noun text; v_masc boolean; v_label text; v_avail boolean; v_gone text; v_service boolean; v_msgs jsonb; v_tpl text; v_params jsonb;
-  v_qid uuid; v_story text; v_say text; v_ifthen jsonb; v_results jsonb; v_opinion text; v_sort int; v_done_at timestamptz;
+  v_qid uuid; v_story text; v_say text; v_ifthen jsonb; v_results jsonb; v_opinion text; v_sort int; v_done_at timestamptz; v_no_tpl boolean;
 BEGIN
   IF NOT p_dry AND (v_hour < 9 OR v_hour >= 20 OR v_dow = 5) THEN RETURN jsonb_build_object('skipped', 'hours', 'hour', v_hour); END IF;
   SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'crm_reply_agent';
@@ -107,6 +107,7 @@ BEGIN
                    ELSE CASE WHEN v_masc THEN 'ما عاد متوفر' ELSE 'ما عادت متوفرة' END END;
     v_label := v_noun || ' في ' || coalesce(nullif(r.area, ''), 'المنطقة') || CASE WHEN v_avail AND r.price >= 1000 THEN ' بـ ' || round(r.price / 1000.0)::int || ' الف' ELSE '' END;
 
+    v_no_tpl := false;
     -- 1. WhatsApp: once per client and property; not needed when 2 follow-ups went unanswered or the «انحجز» notice covers it
     IF r.conv IS NOT NULL AND r.q_status IS NULL AND coalesce(r.fu_n, 0) < 2 AND NOT (NOT v_avail AND r.sold_at IS NOT NULL)
        AND coalesce(r.last_msg_at, '-infinity') < now() - interval '2 days' AND v_wa_n < 8
@@ -141,6 +142,7 @@ BEGIN
         END IF;
         CONTINUE;
       END IF;
+      v_no_tpl := true;   -- no approved template on this number: the call goes instead (Codex review on #142)
     END IF;
 
     -- 2. Maram's call with the story
@@ -151,6 +153,8 @@ BEGIN
                       WHEN r.q_status IS NULL AND coalesce(r.fu_n, 0) >= 2 THEN r.fu_last
                       -- our row never went (failed / skipped / held a day): the call still happens
                       WHEN r.q_status IN ('failed', 'skipped') OR (r.q_status IN ('approved', 'pending') AND r.q_created < now() - interval '1 day') THEN r.q_created
+                      -- the WhatsApp could not go at all (no approved template): the quiet chat counts as unanswered
+                      WHEN v_no_tpl THEN now() - interval '3 days'
                       END;
     CONTINUE WHEN NOT (r.conv IS NULL
                        OR (v_done_at IS NOT NULL AND v_done_at < now() - interval '2 days' AND coalesce(r.last_inbound_at, '-infinity') < v_done_at)
@@ -168,7 +172,7 @@ BEGIN
                    || CASE WHEN coalesce(r.last_inbound_at, '-infinity') < r.q_sent THEN ' وما رد.' ELSE ' ورد، بس ما انحجز له موعد في المكتب.' END
               WHEN NOT v_avail AND r.sold_at IS NOT NULL THEN ' انقال له بالواتساب إنه ' || v_gone || ' وانعرضت عليه خيارات ثانية.'
               WHEN coalesce(r.fu_n, 0) >= 2 THEN ' ما رد على ' || r.fu_n || ' متابعات بالواتساب.'
-              ELSE ' رسالة الواتساب ما وصلته.' END
+              ELSE ' ما وصلته رسالة واتساب منا بعد الزيارة.' END
       || CASE WHEN coalesce(r.last_in, '') <> '' THEN ' آخر كلامه (' || to_char(r.last_inbound_at AT TIME ZONE 'Asia/Muscat', 'DD/MM')
               || '): «' || left(regexp_replace(regexp_replace(r.last_in, '\s+', ' ', 'g'), '[0-9٠-٩][0-9٠-٩,.]*', '…', 'g'), 140) || '».' ELSE '' END
       || CASE WHEN r.payment_method IS NOT NULL THEN ' طريقة الدفع: ' || CASE r.payment_method WHEN 'cash' THEN 'كاش' WHEN 'bank' THEN 'بنك' WHEN 'finance' THEN 'تمويل' ELSE r.payment_method END || '.' ELSE '' END;
