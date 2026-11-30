@@ -52,6 +52,6 @@ test('R131: left alone',()=>{
  assert.equal(decide(['تمام'],[OUT('السعر 64 الف'),IN('اليوم شفت الاعلان')]).out.action,'none','a day word with no visit talk');
 });
 test('R131: wired into R11 and the visit block',()=>{
- assert(agent.includes('&& !TIME_SAID.test(recentIn) && !out.guard_location_on_day) {'));
+ assert(agent.includes('&& !TIME_SAID.test(recentIn) && !out.guard_location_on_day && !out.guard_open_location) {'));
  assert(agent.includes('!out.location_for_area && !out.no_location_visit && ["send_location"'));
 });
