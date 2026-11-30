@@ -94,3 +94,9 @@ test('R140 opening hours line is not stripped by the hour guards (92499699 «م�
   assert.ok(!re.test('تقدر تشوفها بكره الساعة 4 العصر'));
   assert.ok((idx.match(/!OPEN_HOURS_LINE\.test\(t\)/g) || []).length >= 2);
 });
+test('R141 the old wording «فالاعلان مو تابع لنا» counts as told (92374446)', () => {
+  const h = [inb('هو نفس رقمك'), outb('اذا نفس رقمنا فالاعلان مو تابع لنا اخوي')];
+  assert.strictEqual(g([...h, inb('سبحان الله. كذا شفته...يمكن شخص اخر معلق ع نفس الرقم. يمكن يعرفكم')]).video20k, 'quiet');
+  assert.strictEqual(g([...h, inb('هل عندكم فيلا ب 20 الف')]).video20k, 'quiet');
+  assert.ok(!g([...h, inb('طيب عندكم فلل في الرميس ؟')]).video20k);
+});
