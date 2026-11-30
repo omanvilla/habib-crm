@@ -34,13 +34,14 @@ test('R148 sits inside ownerQuestionReply before the 48h «سألنا صاحب»
 });
 
 const pickA = (start, end) => { const a = idx.indexOf(start); assert(a >= 0, start); const b = idx.indexOf(end, a); return idx.slice(a, b + end.length); };
-test('R44: «الرميس هو الرميس» (from «حي عاصم هو الرميس») says where it is instead', () => {
-  const a = idx.indexOf('  if (out.guard_r44) texts = texts.map((t) => (t.length <= 160'); const line = idx.slice(a, idx.indexOf('\n  // R45', a));
-  const run = new Function('out', 'texts', `${line.replace(/\(t\) =>/g, '(t)=>')}; return texts;`);
-  assert.deepStrictEqual(run({ guard_r44: true }, ['الرميس هو الرميس', 'الرميس هو نفسه الرميس في بركاء', 'متى يناسبك تزور ؟']),
-    ['في الرميس في بركاء', 'في الرميس في بركاء', 'متى يناسبك تزور ؟']);
-  assert.deepStrictEqual(run({ guard_r44: true }, ['الفيلا في الرميس ببركاء مو الرميس', 'الفيلا في الرميس، مب الرميس']), ['الفيلا في الرميس ببركاء', 'الفيلا في الرميس']);
-  assert.deepStrictEqual(run({ guard_r44: true }, ['الفيلا في الرميس مو الشخاخيط']), ['الفيلا في الرميس مو الشخاخيط']);
-  assert.deepStrictEqual(run({}, ['الرميس هو الرميس']), ['الرميس هو الرميس']);
-  assert.deepStrictEqual(run({ guard_r44: true }, ['الفيلا في الرميس']), ['الفيلا في الرميس']);
+test('R44: a short line that named «حي عاصم» and now names «الرميس» twice says where it is', () => {
+  const a = idx.indexOf('export function r44Line'); const fn = idx.slice(a, idx.indexOf('\n}\n', a) + 3).replace('export function', 'function').replace(/: string/g, '');
+  const r44Line = new Function(`${fn}; return r44Line;`)();
+  for (const t of ['حي عاصم هو الرميس', 'حي عاصم هو نفسه الرميس في بركاء', 'الفيلا في حي عاصم ببركاء مو الرميس', 'حي عاصم في الرميس بركاء', 'حي عاصم غير عن الرميس والاثنين في بركاء'])
+    assert.strictEqual(r44Line(t), 'في الرميس في بركاء', t);
+  assert.strictEqual(r44Line('الفيلا في حي عاصم'), 'الفيلا في الرميس');
+  assert.strictEqual(r44Line('عندنا فيلا في الرميس بـ 64 وفيلا ثانية في الرميس بـ 72'), 'عندنا فيلا في الرميس بـ 64 وفيلا ثانية في الرميس بـ 72');
+  // «… او الرميس» stays for the ownerDecisions line, which keeps the rest of the sentence
+  assert.strictEqual(r44Line('حاليا ما متوفر عندنا فيلا بالرميس قريب الشارع العام او حي عاصم'), 'حاليا ما متوفر عندنا فيلا بالرميس قريب الشارع العام او الرميس');
+  assert.ok(/texts = texts\.map\(r44Line\); out\.guard_r44 = true;/.test(idx));
 });

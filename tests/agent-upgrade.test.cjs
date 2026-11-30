@@ -146,8 +146,10 @@ test('R48: a property of the other branch is not served on this number, the cust
 test('14 Nov guards: rules that were words only are held by code (R16, R24, R34, R44, R9 on the Barka number)',async()=>{
  const block=agent.slice(at('    const SEE_FIRST = '),at('    // ---- 14 Nov 2026, batch 2 ----'))
   .replace(/\((\w+): (?:string|any)\)/g,'($1)').replace(/new Set<string>/g,'new Set').replace('const named: boolean[]','const named');
+ // R44's r44Line (30 Nov) lives above ownerDecisions
+ const r44At=agent.indexOf('export function r44Line');const r44Src=agent.slice(r44At,agent.indexOf('\n}\n',r44At)+3).replace('export function','function').replace(/: string/g,'');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const guards=new AsyncFunction('out','texts','history','visitedIds','SAID_VISITED','r16Seen','prop','short','goneRows','reels','linkedSold','linkedAvailable','groupTalk','SOLD_RE','conv','msg','mentionsProject',block+'\nreturn {out,texts};');
+ const guards=new AsyncFunction('out','texts','history','visitedIds','SAID_VISITED','r16Seen','prop','short','goneRows','reels','linkedSold','linkedAvailable','groupTalk','SOLD_RE','conv','msg','mentionsProject',r44Src+block+'\nreturn {out,texts};');
  const PROJECT=/مدينة السلطان هيثم|عايدة|اليزن/;
  const run=(texts,o={})=>guards({action:'none',handoff_reason:null,category:'buyer',property_id:null,intent:'x',...(o.out||{})},texts,
   o.history||[{direction:'inbound',body:o.said||'كم آخر سعر'}],new Set(o.visited||[]),re('SAID_VISITED'),async()=>o.r16||null,o.prop||null,(s)=>String(s),

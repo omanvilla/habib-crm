@@ -729,6 +729,16 @@ export function adFirstReply(out: any, texts: string[], prop: any, history: any[
   return out3;
 }
 // </fact-guard>
+// R44 again (30 Nov 2026, زكية 97327875 «فين مكان حي عاصم ولا رمسي»): the model tells «حي عاصم» and «الرميس» apart, and after the
+// replacement the sent lines read «الرميس هو الرميس» and «الرميس هو نفسه الرميس في بركاء» (dry runs of the same chat: «… الرميس ببركاء
+// مو الرميس», «الرميس في الرميس بركاء», «الرميس غير عن الرميس والاثنين في بركاء»). The naming is never explained, so a short line
+// that named «حي عاصم» and now names «الرميس» twice just says where it is. «… او الرميس» lines are left to ownerDecisions (R44 above).
+export function r44Line(t: string) {
+  if (!/حي\s*(ال)?عاصم/.test(t)) return t;
+  const r = t.replace(/حي\s*(ال)?عاصم/g, "الرميس");
+  if (r.length <= 100 && (r.match(/(?<![ء-ي])(ال)?رميس(?![ء-ي])/g) || []).length >= 2 && !/(?<![ء-ي])(او|أو|ولا|و)\s*(في\s*|ب)?الرميس(?![ء-ي])/.test(r)) return "في الرميس في بركاء";
+  return r;
+}
 function ownerDecisions(out: any, lines: string[], c: any) {
   let texts = [...lines];
   const body = (h: any) => String(h.transcript || h.body || "");
@@ -1018,11 +1028,6 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // R44: «حي عاصم» becomes «الرميس», which left «الرميس ولا الرميس ؟» and «… قريب الشارع العام او الرميس» in two sent replies.
   // The second mention in the same line is taken out.
   if (out.guard_r44) texts = texts.map((t) => (t.length <= 250 ? t.replace(/(الرميس[^\n؟?]{0,60}?)\s+(او|أو|ولا|و)\s*(في\s*|ب)?الرميس(?![ء-ي])/g, "$1") : t));
-  // R44 again (30 Nov 2026, زكية 97327875 «فين مكان حي عاصم ولا رمسي»): «حي عاصم هو الرميس» became «الرميس هو الرميس» and
-  // «الرميس هو نفسه الرميس في بركاء» in two sent replies. The naming is never explained, so the line just says where it is.
-  if (out.guard_r44) texts = texts.map((t) => (t.length <= 160 ? t.replace(/(?<![ء-ي])(ال)?رميس\s+(هو|هي)\s+(نفس(ه|ها)\s+)?(ال)?رميس(?![ء-ي])(\s*(في|ب)\s*بركاء)?/g, "في الرميس في بركاء") : t));
-  // (dry run of the same chat: «الفيلا في حي عاصم ببركاء مو الرميس» became «… الرميس ببركاء مو الرميس»): the denied second one goes
-  if (out.guard_r44) texts = texts.map((t) => (t.length <= 160 ? t.replace(/((ال)?رميس[^\n؟?]{0,60}?)\s*[،,]?\s*(مو|مب|مش|مهو|ماهو|مب\s*في|مو\s*في|وليس|ليس|غير)\s*(في\s*|ب)?(ال)?رميس(?![ء-ي])/g, "$1").trim() : t));
   // R45: «متى يناسبك ؟» becomes «يناسبك ؟», which left «… ونعرض لك الوحدات المتوفرة ويناسبك ؟»
   texts = texts.map((t) => (t.length <= 250 ? t.replace(/\s+و\s*يناسبك\s*؟/g, " يناسبك ؟") : t));
   // «متى يناسبك تزور واسمك الكريم ؟» (dry run of 16 Nov): the name question is not glued inside the visit question
@@ -3146,7 +3151,7 @@ Deno.serve(async (req) => {
     // R44: the two questions Ahmed banned on 12 Nov, and the old area name is never explained to the customer
     const BANNED_R44 = /البيت\s*لك\s*ولا\s*تعرضه|تشتري(ها|ه)\s*ولا\s*تعرض(ها|ه)/;
     if (texts.some((t) => BANNED_R44.test(t))) { texts = texts.filter((t) => !BANNED_R44.test(t)); out.guard_r44 = true; }
-    if (texts.some((t) => /حي\s*(ال)?عاصم/.test(t))) { texts = texts.map((t) => t.replace(/حي\s*(ال)?عاصم/g, "الرميس")); out.guard_r44 = true; }
+    if (texts.some((t) => /حي\s*(ال)?عاصم/.test(t))) { texts = texts.map(r44Line); out.guard_r44 = true; }
     // R9 / R22: no project and no developer unit is named on the Barka number, whatever category the model chose (until now this
     // was only flagged as project_named). The line is taken out; a reply left empty goes to Ahmed instead of silence.
     if (conv.route_key === "barka" && out.category !== "investor" && texts.length) {
