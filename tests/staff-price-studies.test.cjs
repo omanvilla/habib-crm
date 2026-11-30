@@ -9,9 +9,10 @@ const code=s=>s.split('\n').filter(l=>!l.startsWith('--')).join('\n');
 
 test('the studies screen is the owner\'s and the staff\'s: same list, same numbers, same buttons',()=>{
   assert(ui.includes("const canSee=()=>typeof currentProfile!=='undefined'&&currentProfile&&['owner','manager','agent'].includes(currentProfile.role);"));
-  assert(!/isOwner/.test(ui),'nothing on the screen is behind the owner role any more');
+  // SQL186 (Ahmed 30 Nov 2026): only owner net, commission and the internal report are behind the owner role
+  assert((ui.match(/isOwner\(\)\?/g)||[]).length===2,'only the private numbers and the internal PDF are owner-only');
   assert(ui.includes("window.crmPriceStudiesCount=()=>canSee()?waiting().length:0;"),'the home tile counts for staff');
-  assert(ui.includes("cell('صافي المالك',i.owner_net,true)+cell('العمولة',i.commission,true)")&&ui.includes('data-path="\'+esc(i.internal_report_path||\'\')+\'">التقرير الداخلي PDF</button>'),'every number and both reports');
+  assert(ui.includes("cell('صافي المالك',i.owner_net,true)+cell('العمولة',i.commission,true)")&&ui.includes('data-path="\'+esc(i.internal_report_path||\'\')+\'">التقرير الداخلي PDF</button>'),'the numbers and both reports are still drawn (owner)');
   assert(!ui.includes('يشوفه الموظف')&&!ui.includes('يشوفها الموظف'),'no line says staff cannot see it');
   assert(ui.includes('داخلي للمكتب، ما يوصل للمالك'),'still never sent to the owner of the property');
   assert(home.includes("const ps=(owner||canResume())&&typeof window.crmPriceStudiesRefresh==='function'?"),'read for staff with the rest of the home');

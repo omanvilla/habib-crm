@@ -551,6 +551,88 @@ export function r145Lines(texts: string[], c: any) {
 // R143: a burst that points at a property of its own (link, reel, price or a size) is not given the last one
 export const R143_OTHER_PROP = /https?:\/\/|instagram|reel|[0-9٠-٩]{2,}/i;
 // R143: the property of the newest sent reply that named one (analysis.property_id), if it is still available
+// R146 (Ahmed 30 Nov 2026 «نعم للثلاثة»): the dry run showed the model still asking a broker for the owner's number and
+// rewording the question, whatever the prompt said. So the code makes sure: the question goes word for word, and a broker or
+// office offering a property is never asked for the owner's number or a power of attorney; it carries on as an owner offer
+// (category seller, owner_offer.party broker). A relative or someone with a وكالة keeps the old lines.
+export const R146_Q = "العقار باسمك ولا تعرضه عن صاحبه ؟";
+const R146_Q_LIKE = /((صاحب|مالك)\s*العقار|المالك)\s*(ولا|او|أو)\s*(وسيط|تعرض)|العقار\s*باسمك|انت\s*(المالك|صاحب\s*العقار)\s*(ولا|او|أو)/;
+const R146_BROKER = /((انا|أنا|احنا|إحنا|نحن)\s*(وسيط|وسيطة|مكتب|دلال))|وسيط\s*عقار|مكتب\s*عقار|(اعرض|أعرض|نعرض|اسوق|أسوق|نسوق)(ه|ها)?\s*عن\s*(صاحب|مالك)|(مب|مو|مش|ماهو|ماهي|ما\s*هو|ما\s*هي)\s*(لي|حقي|حقنا|ملكي)(?=$|[\s،,.!؟?])|صاحب(ه|ها)?\s*(طلب|كلفني|عطاني)/;
+const R146_RELATIVE = /(?<![\u0600-\u06FF])(ابوي|أبوي|والدي|الوالد|امي|أمي|والدتي|الوالدة|اخوي|أخوي|اختي|أختي|عمي|خالي|زوجتي|زوجي|ولدي|بنتي|وكالة|موكل|قريبي|نسيبي)(?![\u0600-\u06FF])/;
+const R146_ASK_OWNER = /رقم\s*(صاحب\s*العقار|صاحب\s*البيت|صاحب\s*الفيلا|صاحب\s*الارض|صاحب\s*الأرض|المالك)|الوكالة|لازم\s*صاحب\s*العقار\s*يتواصل/;
+export function r146Guard(out: any, recentInbound: string, recentOurs = "") {
+  const fixes: string[] = [];
+  let msgs: string[] = (out.reply_messages || []).map((t: any) => String(t));
+  // only a line that is the question alone (≤ 60 chars, one question mark) is replaced, and the question goes once
+  msgs = msgs.map((t) => (t.length <= 60 && R146_Q_LIKE.test(t) && (t.match(/[؟?]/g) || []).length <= 1 && t.trim() !== R146_Q ? (fixes.push("question_verbatim"), R146_Q) : t))
+    .filter((t, i, a) => t !== R146_Q || a.indexOf(t) === i);
+  const said = String(recentInbound || "");
+  const party = out.owner_offer?.party || null;
+  // the model's own party wins; the words only decide when it gave none (review 30 Nov: «عرضته قبل عند مكتب عقار» is an owner)
+  const broker = party === "broker" || (!party && R146_BROKER.test(said) && !R146_RELATIVE.test(said));
+  // an offer only: an owner offer, a seller, or a «broker» who says he offers one (never a broker or buyer looking for a client)
+  const brokerOffers = out.category === "broker" && /(اعرض|أعرض|نعرض)(ه|ها)?\s*عن|(عندي|عندنا|معي)\s+(\S+\s+)?(فيلا|بيت|ارض|أرض|عقار|منزل|توين)\s+(\S+\s+)?للبيع/.test(said)
+    && !/زبون|زبونة|عميل|(ابي|أبي|ابغى|نبي|يبي|يدور|ندور)\s/.test(said);
+  const offering = !!out.owner_offer || out.category === "seller" || brokerOffers;
+  if (broker && offering && out.action !== "send_owner_number") {
+    if (out.category === "broker") { out.category = "seller"; fixes.push("category_seller"); }
+    if (out.owner_offer && !out.owner_offer.party) { out.owner_offer.party = "broker"; fixes.push("party_broker"); }
+    const land = out.owner_offer?.kind === "land";
+    const next = land ? "ارسل الملكية والكروكي اذا ما عليك امر" : "ارسل تفاصيل العقار اذا ما عليك امر";
+    const kept: string[] = [];
+    for (const t of msgs) {
+      if (!R146_ASK_OWNER.test(t)) { kept.push(t); continue; }
+      fixes.push("no_owner_number");
+      const cut = t.replace(/\s*(و|او|أو)\s*رقم\s*(صاحب\s*(العقار|البيت|الفيلا|الارض|الأرض)|المالك)/g, "").trim();
+      if (cut !== t && !R146_ASK_OWNER.test(cut) && cut.length > 8) kept.push(cut);
+      else if (!kept.includes(next)) kept.push(next);
+    }
+    msgs = kept;
+    // he goes on like an owner: a handoff only to coordinate with the owner or get his number is not needed (the study and any
+    // negotiation handoff stay)
+    const hr = String(out.handoff_reason || "");
+    if (out.action === "handoff" && !/^\s*دراسة\s*سعر/.test(hr) && !/تفاوض|سعر\s*نهائي|آخر\s*سعر|اخر\s*سعر/.test(hr)
+        && /(تنسيق|يتواصل|التواصل|رقم)\s*.{0,15}(صاحب\s*العقار|المالك)|وسيط\s*يعرض/.test(hr)) {
+      out.action = "none"; out.handoff_reason = null; fixes.push("no_owner_handoff");
+    }
+  } else if (offering && !party && !R146_RELATIVE.test(said) && !String(recentOurs || "").includes(R146_Q)
+             && out.category === "seller" && msgs.some((t) => R146_ASK_OWNER.test(t))) {
+    // not known yet whether he is the owner: the question first, not the owner's number (dry run 30 Nov, listing image)
+    const kept: string[] = [];
+    for (const t of msgs) {
+      if (!R146_ASK_OWNER.test(t)) kept.push(t);
+      else if (!kept.includes(R146_Q)) kept.push(R146_Q);
+    }
+    msgs = kept; fixes.push("question_before_owner_number");
+  }
+  // guard_r146: a pinned reply is not sent over this fix (the auto-rule check skips any guard_*)
+  if (fixes.length) { out.reply_messages = msgs; out.r146_guard = [...new Set(fixes)]; out.guard_r146 = true; }
+  return out;
+}
+
+// R147 (Ahmed 30 Nov 2026, أبو آلين 99685443: he said «الشخاخيط خلف بيبيتو», a villa we no longer market, and the agent tied his
+// sign photo to رضوان's villa in الصومحان الجنوبية and told him «عندنا في الشخاخيط فيلتين»): when the client names an area and
+// the property the agent picked is in another area, it does not guess. Nothing is sent; the question goes to Ahmed as R41
+// («سؤال ما عندي جوابه:»), he answers by hand and taps «احفظ», and the saved answer tells the agent next time.
+export function areaCore(a: unknown): string {
+  const w = String(a || "").trim().split(/\s+/)[0] || "";
+  return w.length >= 4 ? w : "";
+}
+export function r147Guard(out: any, recentInbound: string, props: any[], gone: any[]) {
+  if (!out.property_id || out.action === "handoff" || !(out.reply_messages || []).length) return out;
+  const prop = (props || []).find((p: any) => p.id === out.property_id);
+  if (!prop) return out;
+  const said = String(recentInbound || "");
+  const mine = areaCore(prop.area);
+  if (!mine || said.includes(mine)) return out;
+  const others = [...new Set([...(props || []), ...(gone || [])].map((p: any) => areaCore(p.area)).filter((a) => a && a !== mine && said.includes(a)))];
+  if (!others.length) return out;
+  out.reply_messages = []; out.action = "handoff"; out.guard_r147 = true;
+  out.handoff_reason = `سؤال ما عندي جوابه: أي عقار يقصد بالضبط؟ قال «${said.replace(/\s+/g, " ").slice(-140)}» (ذكر ${others.join("، ")})، `
+    + `والعقل كان بيربطه بـ ${prop.internal_name || prop.title || prop.area} في ${prop.area}. أكّد له، واضغط «احفظ» عشان العقل يعرفها المرة الجاية (R147)`;
+  return out;
+}
+
 export function recentPropOf(analyses: any[], props: any[]) {
   for (const a of analyses || []) {
     const id = a && typeof a === "object" ? String(a.property_id || "") : "";
@@ -1724,8 +1806,10 @@ const schema = {
         visit_method: { type: ["string", "null"], enum: ["open", "lockbox", "office", null] }, visit_instructions: { type: ["string", "null"] },
         // SQL101 (Ahmed 14 Nov): the owner's answer about electricity and water, asked once with the key question
         electricity: { type: ["string", "null"], enum: ["yes", "no", null] }, water: { type: ["string", "null"], enum: ["yes", "no", null] },
+        // R146 (Ahmed 30 Nov 2026): «العقار باسمك ولا تعرضه عن صاحبه ؟», owner or broker before the study
+        party: { type: ["string", "null"], enum: ["owner", "broker", "relative", null] },
       },
-      required: ["kind", "area", "wilayat", "price", "land_size", "built_size", "visit_method", "visit_instructions", "electricity", "water"],
+      required: ["kind", "area", "wilayat", "price", "land_size", "built_size", "visit_method", "visit_instructions", "electricity", "water", "party"],
     }] },
     request: { anyOf: [{ type: "null" }, {
       type: "object", additionalProperties: false,
@@ -3384,6 +3468,17 @@ Deno.serve(async (req) => {
     } catch (_) { /* optional */ }
     if (texts.length > 3) { const q = texts.find((t) => t.length < 90 && /تزور|تزيد\s*شوي|كم\s*الساع|كاش\s*ولا/.test(t)); texts = q ? [...texts.filter((t) => t !== q).slice(0, 2), q] : texts.slice(0, 3); }
     out.reply_messages = texts.slice(0, 3);
+    // R146: word-for-word question, and no owner's-number request to a broker offering a property
+    if (!redo && !ignored) try {
+      r146Guard(out, history.filter((h: any) => h.direction === "inbound").slice(-8).map((h: any) => String(h.transcript || h.body || "")).join(" "),
+        history.filter((h: any) => h.direction === "outbound").slice(-12).map((h: any) => String(h.body || "")).join("\n"));
+    } catch (_) { /* optional */ }
+    // R147: the client named an area and the property picked is in another one: ask Ahmed, never guess. Only his words since
+    // the office last wrote by hand (an answer from Ahmed settles it), and only the last 6 (photos and voice notes count).
+    if (!redo && !ignored) try {
+      let fromIdx = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound" && h.actor_type === "human") fromIdx = i + 1; });
+      r147Guard(out, history.slice(fromIdx).filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.transcript || h.body || "")).join(" "), props, goneRows);
+    } catch (_) { /* optional */ }
     // decision 42: the skipped sold notice opens the first reply, once (not over silence, an ignored chat or a line that already says it)
     if (soldLine && out.reply_messages.length && !ignored) {
       if (!out.reply_messages.some((t: string) => /انحجز|انباع|ابتاع/.test(t))) out.reply_messages = [soldLine, ...out.reply_messages];
@@ -3550,8 +3645,15 @@ Deno.serve(async (req) => {
         // SQL101: electricity and water as the owner said them; an empty answer never wipes a saved one
         if (["yes", "no"].includes(o.electricity)) row.electricity_connected = o.electricity;
         if (["yes", "no"].includes(o.water)) row.water_connected = o.water;
-        if ((ex.data || []).length) await db.from("owner_leads").update(row).eq("id", ex.data![0].id);
+        // R146: «من هو» from the owner's own answer. A broker is never turned back into an owner by the agent, and an owner / relative
+        // answer only fills an empty («unknown») offer, so what Ahmed set on the owners screen stays (SQL185 columns)
+        const party = o.party === "broker" ? "broker" : (o.party === "owner" || o.party === "relative") ? "owner" : null;
+        const exId = (ex.data || []).length ? ex.data![0].id : null;
+        if (exId) await db.from("owner_leads").update(row).eq("id", exId);
         else await db.from("owner_leads").insert({ ...row, company_id: msg.company_id, client_id: client.id, conversation_id: conv.id });
+        // (review 30 Nov) the broker mark is written once: a later turn never overwrites what Ahmed wrote in party_note
+        if (party === "broker") await db.from("owner_leads").update({ party_kind: "broker", party_note: "العقل: قال إنه يعرضه عن صاحبه (وسيط/مكتب)" }).eq("conversation_id", conv.id).neq("party_kind", "broker");
+        if (party === "owner") await db.from("owner_leads").update({ party_kind: "owner", party_note: o.party === "relative" ? "العقل: قريب صاحب العقار أو موكل" : "العقل: قال العقار باسمه" }).eq("conversation_id", conv.id).eq("party_kind", "unknown");
         await db.rpc("crm_match_owner_leads");
         // SQL101: a property of this owner already in the CRM takes the electricity / water answer where the office left it empty
         if (row.electricity_connected || row.water_connected) {

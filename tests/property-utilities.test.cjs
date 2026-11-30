@@ -30,7 +30,7 @@ test('the agent tells a buyer only what is recorded, and keeps the owner\'s answ
   assert.equal(util({electricity_connected:null,water_connected:null}),'','nothing is said when nothing is recorded (R41 answers then)');
   assert(agent.includes('${terms}${rented}${nego}${util} | الزيارة:'));
   assert(agent.includes('electricity: { type: ["string", "null"], enum: ["yes", "no", null] }, water: { type: ["string", "null"], enum: ["yes", "no", null] },'));
-  assert(agent.includes('"visit_method", "visit_instructions", "electricity", "water"]'));
+  assert(agent.includes('"visit_method", "visit_instructions", "electricity", "water", "party"]'),'R146 added party after water');
   assert(agent.includes('if (["yes", "no"].includes(o.electricity)) row.electricity_connected = o.electricity;'));
   assert(agent.includes('.is("electricity_connected", null)')&&agent.includes('.is("water_connected", null)'),'never over what the office wrote');
   assert(brain.includes('"والكهرباء والماء موصلين ؟"')&&brain.includes('owner_offer.electricity و water'));

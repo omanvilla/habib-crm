@@ -14,6 +14,7 @@
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   const num=v=>v==null||v===''?'—':Number(v).toLocaleString('en-US');
   // R59 (14 Nov 2026, Ahmed, SQL104): the owner and the staff (manager, agent) see the studies, decide them and save the inspection
+  const isOwner=()=>typeof currentProfile!=='undefined'&&currentProfile&&currentProfile.role==='owner';
   const canSee=()=>typeof currentProfile!=='undefined'&&currentProfile&&['owner','manager','agent'].includes(currentProfile.role);
   const toast=(m,t)=>{if(typeof showToast==='function')showToast(m,t);};
   const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -275,10 +276,11 @@
       +'<small class="cps-facts">السعر اللي في بال المالك: <b dir="ltr">'+num(i.owner_price)+'</b></small>'
       +(note?'<p class="cps-note">'+esc(note)+'</p>':'')+gradeLine(i)+outreachLine(i)
       +'<div class="cps-nums">'+cell('القيمة السوقية',i.market_value)+cell('سعر العرض',i.asking_price)+cell('هامش التفاوض',i.negotiation_margin)+'</div>'
-      +'<p class="cps-private">داخلي للمكتب، ما يوصل للمالك</p>'
-      +'<div class="cps-nums">'+cell('صافي المالك',i.owner_net,true)+cell('العمولة',i.commission,true)+'</div>'
+      // SQL186 (Ahmed 30 Nov 2026): owner net, commission and the internal report are for Ahmed only, not staff
+      +(isOwner()?'<p class="cps-private">داخلي للمكتب، ما يوصل للمالك</p>'
+      +'<div class="cps-nums">'+cell('صافي المالك',i.owner_net,true)+cell('العمولة',i.commission,true)+'</div>':'')
       +'<div class="cps-files"><button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.owner_report_path||'')+'">تقرير المالك PDF</button>'
-      +'<button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.internal_report_path||'')+'">التقرير الداخلي PDF</button>'
+      +(isOwner()?'<button type="button" class="btn-secondary" data-cps="file" data-path="'+esc(i.internal_report_path||'')+'">التقرير الداخلي PDF</button>':'')
       // 19 Nov 2026 (Ahmed): «فتح في واتساب الجوال» opens the chat with the owner message already typed, while it can still go
       +(typeof window.crmWaButtons==='function'?window.crmWaButtons({phone:i.phone,conversationId:i.conversation_id,clientId:i.client_id,cls:'btn-secondary',text:phoneable(i)?i.owner_message:''}):'')+'</div>'
       // SQL96: the office inspection, while the task is still open (nothing left to study once the owner has the study)
