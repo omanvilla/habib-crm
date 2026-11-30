@@ -23,6 +23,15 @@ test('R148: furniture question, and the masculine noun', () => {
   const out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: الأثاث'), { ...rent, type: 'house', public_details: 'غير مفروشة' }, ['متى يناسبك تزور ؟'], 'فيه اثاث؟');
   assert.deepStrictEqual(out.reply_messages, ['البيت غير مفروش، والأثاث يكون على المستأجر']);
 });
+test('R148 review fixes: villa furniture is feminine, 3 model lines never cut the answer, a figure line stays, «بدون مكيف مركزي» is not «بدون مكيفات»', () => {
+  let out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: الأثاث'), { ...rent, public_details: 'غير مفروشة' }, ['متى يناسبك تزور ؟'], 'فيه اثاث؟');
+  assert.deepStrictEqual(out.reply_messages, ['الفيلا غير مفروشة، والأثاث يكون على المستأجر']);
+  out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: المكيفات', { reply_messages: ['الإيجار 340', 'فيها 4 غرف', 'موقف سيارات'] }), rent, ['متى يناسبك تزور ؟'], 'مكيفات؟');
+  assert.strictEqual(out.reply_messages.length, 3); assert.match(out.reply_messages.join('\n'), /تركيب المكيفات يكون على المستأجر/);
+  out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: المكيفات', { reply_messages: ['الإيجار 340 والفيلا بدون مكيفات'] }), rent, ['متى يناسبك تزور ؟'], 'مكيفات؟');
+  assert.strictEqual(out.reply_messages[0], 'الإيجار 340 والفيلا بدون مكيفات');
+  assert.ok(F.ownerQuestionReply(hand('سؤال ما عندي جوابه: المكيفات'), { ...rent, public_details: 'بدون مكيف مركزي، فيها سبليت' }, [], 'مكيفات؟').owner_question);
+});
 test('R148 does not touch: sale listings, listings that do not say so, other questions', () => {
   assert.ok(F.ownerQuestionReply(hand('سؤال ما عندي جوابه: المكيفات'), { ...rent, listing_purpose: 'sale' }, [], 'مكيفات؟').owner_question);
   assert.ok(F.ownerQuestionReply(hand('سؤال ما عندي جوابه: المكيفات'), { ...rent, public_details: 'للإيجار فيلا' }, [], 'مكيفات؟').owner_question);

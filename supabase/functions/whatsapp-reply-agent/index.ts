@@ -650,22 +650,25 @@ export function r148NoAcAnswer(out: any, prop: any, noun: string, oursRecent: st
   const topic = ownerQuestionTopic(out.handoff_reason);
   if (!R148_TOPIC.test(topic)) return false;
   const facts = `${prop.public_details || ""} ${prop.description || ""} ${prop.marketing || ""}`;
-  const noAc = /(بدون|بلا|ما\s*فيها|مافيها)\s*(ال)?(مكيفات|مكيف|تكييف)/.test(facts);
+  // («بدون مكيف مركزي» with split units is not «بدون مكيفات»: review 30 Nov)
+  const noAc = /(بدون|بلا|ما\s*فيها|مافيها)\s*(ال)?(مكيفات|مكيف|تكييف)(?!\s*(ال)?مركزي)/.test(facts);
   const unfurn = /غير\s*مفروش|بدون\s*(ال)?(أ|ا)ثاث|بدون\s*فرش/.test(facts);
   const askAc = /مكيف|تكييف|كندشن|كنديشن/.test(topic);
   let line = "";
   if (askAc && noAc) line = `${noun} بدون مكيفات${unfurn ? " وبدون أثاث" : ""}، وصاحب البيت ما بيركب مكيفات. تركيب المكيفات يكون على المستأجر`;
-  else if (!askAc && unfurn) line = `${noun} غير مفروش${/[ةه]$/.test(noun) ? "ة" : ""}${noAc ? " وبدون مكيفات" : ""}، والأثاث يكون على المستأجر`;
+  else if (!askAc && unfurn) line = `${noun} غير مفروش${["الفيلا", "الشقة", "الاستراحة", "المزرعة"].includes(noun) ? "ة" : ""}${noAc ? " وبدون مكيفات" : ""}، والأثاث يكون على المستأجر`;
   if (!line) return false;
   let texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
-  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم|مكيف|تكييف|(أ|ا)ثاث|مفروش/.test(t));
+  // a model line about ACs or furniture goes (the answer replaces it), unless it carries a figure (rent, rooms) worth keeping
+  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم/.test(t) && !(/مكيف|تكييف|(أ|ا)ثاث|مفروش/.test(t) && !/[0-9٠-٩]/.test(t)));
   let at = texts.length;
   while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
   texts.splice(at, 0, line);
   const ours = (oursRecent || []).map((x) => String(x || ""));
   const visitAsked = ours.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t)) || texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t));
   if (!visitAsked && out.category !== "active_deal") texts.splice(at + 1, 0, "متى يناسبك تزور ؟");
-  out.reply_messages = texts.slice(0, 3);
+  // (review 30 Nov: slice(0, 3) could cut the answer itself when the model left 3 lines) the earlier lines are joined instead
+  out.reply_messages = texts.length > 3 ? [texts.slice(0, -2).join("\n\n"), ...texts.slice(-2)] : texts;
   out.action = "none"; out.handoff_reason = null; out.guard_r148_no_ac = true;
   return true;
 }
