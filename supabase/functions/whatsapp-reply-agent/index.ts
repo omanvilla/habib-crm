@@ -551,6 +551,41 @@ export function r145Lines(texts: string[], c: any) {
 // R143: a burst that points at a property of its own (link, reel, price or a size) is not given the last one
 export const R143_OTHER_PROP = /https?:\/\/|instagram|reel|[0-9٠-٩]{2,}/i;
 // R143: the property of the newest sent reply that named one (analysis.property_id), if it is still available
+// R146 (Ahmed 30 Nov 2026 «نعم للثلاثة»): the dry run showed the model still asking a broker for the owner's number and
+// rewording the question, whatever the prompt said. So the code makes sure: the question goes word for word, and a broker or
+// office offering a property is never asked for the owner's number or a power of attorney; it carries on as an owner offer
+// (category seller, owner_offer.party broker). A relative or someone with a وكالة keeps the old lines.
+export const R146_Q = "العقار باسمك ولا تعرضه عن صاحبه ؟";
+const R146_Q_LIKE = /((صاحب|مالك)\s*العقار|المالك)\s*(ولا|او|أو)\s*(وسيط|تعرض)|العقار\s*باسمك|انت\s*(المالك|صاحب\s*العقار)\s*(ولا|او|أو)/;
+const R146_BROKER = /((انا|أنا|احنا|إحنا|نحن)\s*(وسيط|وسيطة|مكتب|دلال))|وسيط\s*عقار|مكتب\s*عقار|(اعرض|أعرض|نعرض|اسوق|أسوق|نسوق)(ه|ها)?\s*عن\s*(صاحب|مالك)|(مب|مو|مش|ماهو|ماهي|ما\s*هو|ما\s*هي)\s*(لي|حقي|حقنا|ملكي)(?=$|[\s،,.!؟?])|صاحب(ه|ها)?\s*(طلب|كلفني|عطاني)/;
+const R146_RELATIVE = /(ابوي|أبوي|والدي|الوالد|امي|أمي|والدتي|الوالدة|اخوي|أخوي|اختي|أختي|عمي|خالي|زوجتي|زوجي|ولدي|بنتي|وكالة|موكل)/;
+const R146_ASK_OWNER = /رقم\s*(صاحب\s*العقار|صاحب\s*البيت|صاحب\s*الفيلا|صاحب\s*الارض|صاحب\s*الأرض|المالك)|الوكالة|لازم\s*صاحب\s*العقار\s*يتواصل/;
+export function r146Guard(out: any, recentInbound: string) {
+  const fixes: string[] = [];
+  let msgs: string[] = (out.reply_messages || []).map((t: any) => String(t));
+  msgs = msgs.map((t) => (t.length <= 90 && R146_Q_LIKE.test(t) && t.trim() !== R146_Q ? (fixes.push("question_verbatim"), R146_Q) : t));
+  const said = String(recentInbound || "");
+  const broker = out.owner_offer?.party === "broker" || (R146_BROKER.test(said) && !R146_RELATIVE.test(said));
+  const offering = !!out.owner_offer || out.category === "seller" || /للبيع|نبيع|ابيع|أبيع|يبيع|تبيع|اعرض|أعرض|نعرض/.test(said);
+  if (broker && offering && out.action !== "send_owner_number") {
+    if (out.category === "broker") { out.category = "seller"; fixes.push("category_seller"); }
+    if (out.owner_offer && out.owner_offer.party !== "broker") { out.owner_offer.party = "broker"; fixes.push("party_broker"); }
+    const land = out.owner_offer?.kind === "land";
+    const next = land ? "ارسل الملكية والكروكي اذا ما عليك امر" : "ارسل تفاصيل العقار اذا ما عليك امر";
+    const kept: string[] = [];
+    for (const t of msgs) {
+      if (!R146_ASK_OWNER.test(t)) { kept.push(t); continue; }
+      fixes.push("no_owner_number");
+      const cut = t.replace(/\s*(و|او|أو)\s*رقم\s*(صاحب\s*(العقار|البيت|الفيلا|الارض|الأرض)|المالك)/g, "").trim();
+      if (cut !== t && !R146_ASK_OWNER.test(cut) && cut.length > 8) kept.push(cut);
+      else if (!kept.includes(next)) kept.push(next);
+    }
+    msgs = kept;
+  }
+  if (fixes.length) { out.reply_messages = msgs; out.r146_guard = [...new Set(fixes)]; }
+  return out;
+}
+
 export function recentPropOf(analyses: any[], props: any[]) {
   for (const a of analyses || []) {
     const id = a && typeof a === "object" ? String(a.property_id || "") : "";
@@ -3386,6 +3421,10 @@ Deno.serve(async (req) => {
     } catch (_) { /* optional */ }
     if (texts.length > 3) { const q = texts.find((t) => t.length < 90 && /تزور|تزيد\s*شوي|كم\s*الساع|كاش\s*ولا/.test(t)); texts = q ? [...texts.filter((t) => t !== q).slice(0, 2), q] : texts.slice(0, 3); }
     out.reply_messages = texts.slice(0, 3);
+    // R146: word-for-word question, and no owner's-number request to a broker offering a property
+    if (!redo && !ignored) try {
+      r146Guard(out, history.filter((h: any) => h.direction === "inbound").slice(-8).map((h: any) => String(h.transcript || h.body || "")).join(" "));
+    } catch (_) { /* optional */ }
     // decision 42: the skipped sold notice opens the first reply, once (not over silence, an ignored chat or a line that already says it)
     if (soldLine && out.reply_messages.length && !ignored) {
       if (!out.reply_messages.some((t: string) => /انحجز|انباع|ابتاع/.test(t))) out.reply_messages = [soldLine, ...out.reply_messages];

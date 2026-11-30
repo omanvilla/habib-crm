@@ -18,3 +18,29 @@ test('the answer is kept on the offer: broker never undone by the agent, owner f
   assert(!idx.includes('reach_source: "came_himself"'),'reach_source left to the office rules (an office-call owner is not «came himself»)');
   assert(brain.includes('category=seller و owner_offer.party = broker')&&brain.includes('أو هو وسيط أو مكتب: سطر R146)'),'a broker offer reaches the owner steps and the study');
 });
+// the code guard (dry run 30 Nov: the model still asked a broker for the owner's number and reworded the question)
+const block=idx.slice(idx.indexOf('export const R146_Q'),idx.indexOf('export function recentPropOf('));
+const js=block.replace(/export /g,'').replace(/: any\b/g,'').replace(/: string\[\]/g,'').replace(/recentInbound: string/,'recentInbound').replace(/\(t: any\)/g,'(t)');
+const {r146Guard,R146_Q}=new Function(js+';return {r146Guard,R146_Q};')();
+test('guard: a reworded question goes word for word',()=>{
+  const o=r146Guard({reply_messages:['انت صاحب العقار ولا تعرضه عن المالك ؟','ارسل الملكية'],category:'seller',owner_offer:null,action:'none'},'عندي بيت للبيع');
+  assert.deepStrictEqual(o.reply_messages,[R146_Q,'ارسل الملكية']);
+});
+test('guard: a broker offering is not asked for the owner number and becomes a seller offer',()=>{
+  const a=r146Guard({reply_messages:['ارسل رقم صاحب العقار اذا ما عليك امر'],category:'broker',owner_offer:{kind:'land',party:null},action:'none'},'انا وسيط، صاحب البيت طلب مني اعرضه');
+  assert.deepStrictEqual(a.reply_messages,['ارسل الملكية والكروكي اذا ما عليك امر']);
+  assert.equal(a.category,'seller'); assert.equal(a.owner_offer.party,'broker');
+  const b=r146Guard({reply_messages:['تمام ارسل تفاصيل الفيلا ورقم صاحب العقار اذا ما عليك امر'],category:'broker',owner_offer:null,action:'none'},'عندي فيلا للبيع في الرميس، مب لي، اعرضها عن صاحبها');
+  assert.deepStrictEqual(b.reply_messages,['تمام ارسل تفاصيل الفيلا اذا ما عليك امر']);
+  assert.equal(b.category,'seller');
+});
+test('guard: a relative or a buyer keeps the old lines',()=>{
+  const r=r146Guard({reply_messages:['ارسل رقم صاحب العقار اذا ما عليك امر'],category:'seller',owner_offer:{kind:'villa',party:null},action:'none'},'البيت باسم ابوي');
+  assert.deepStrictEqual(r.reply_messages,['ارسل رقم صاحب العقار اذا ما عليك امر']);
+  const buyer=r146Guard({reply_messages:['تواصل مع صاحب العقار مباشرة'],category:'buyer',owner_offer:null,action:'send_owner_number'},'انا وسيط عندي زبون');
+  assert.deepStrictEqual(buyer.reply_messages,['تواصل مع صاحب العقار مباشرة']);
+});
+test('guard runs after the reply lines are set, before the owner_leads write',()=>{
+  const g=idx.indexOf('r146Guard(out, history.filter'), w=idx.indexOf('if (party === "broker") await db.from("owner_leads")');
+  assert(g>0&&w>g);
+});
