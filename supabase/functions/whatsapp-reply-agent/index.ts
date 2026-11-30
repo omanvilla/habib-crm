@@ -524,6 +524,28 @@ export function soldWordFix(texts: string[], soldRows: any[]) {
   });
   return { texts: out, changed };
 }
+// R145 (Ahmed 30 Nov 2026: «خلي كلاود كان يحجز لهم موعد، بس يخبرنا انه في زبون بيروح … حتى يحاول بالتوقيت» and
+// «يسألهم … كاش ولا بنك … خليه يرسل ويشوف كيف»): a: an open or lockbox property still gets «كم الساعة تقريباً ؟» when
+// the location goes and he named no time, so the office knows when he goes; b: a buyer with a visit going out (or an hour
+// just set) is asked once «كاش ولا عن طريق البنك ؟», only when no other question is in the reply and he never spoke of payment.
+export const PAY_SAID_RE = /كاش|نقد|بنك|تمويل|قرض|اسكان|إسكان|سكني/;
+export const PAY_ASKED_RE = /كاش\s*ولا|عن\s*طريق\s*البنك\s*ولا|ولا\s*(عن\s*طريق\s*)?(تمويل|البنك)\s*[؟?]/;
+export function r145Lines(texts: string[], c: any) {
+  let t = [...(texts || [])];
+  const f145: any = {};
+  const inbound = (c.history || []).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || ""));
+  const outbound = (c.history || []).filter((h: any) => h.direction === "outbound").map((h: any) => String(h.transcript || h.body || ""));
+  const serving = ["send_location", "send_lockbox", "book_viewing"].includes(String(c.action || ""));
+  if (serving && c.prop && ["open", "lockbox"].includes(String(c.prop.visit_method || "")) && !c.viewingTime && ["buyer", "tenant"].includes(String(c.category || ""))
+    && !c.hourSaidRe.test(inbound.slice(-3).join(" \n ")) && !t.some((x) => c.askHourRe.test(x))) {
+    t.push("كم الساعة تقريباً بتمر عليها ؟"); f145.guard_open_hour = true;
+  }
+  if ((serving || !!c.viewingTime) && c.category === "buyer" && c.purpose !== "rent" && !c.paymentKnown
+    && !outbound.some((x) => PAY_ASKED_RE.test(x)) && !inbound.some((x) => PAY_SAID_RE.test(x)) && !t.some((x) => /[؟?]/.test(x))) {
+    t.push("وبالنسبة للشراء بيكون كاش ولا عن طريق البنك ؟"); f145.guard_pay_asked = true;
+  }
+  return { texts: t, flags: f145 };
+}
 // R143: a burst that points at a property of its own (link, reel, price or a size) is not given the last one
 export const R143_OTHER_PROP = /https?:\/\/|instagram|reel|[0-9٠-٩]{2,}/i;
 // R143: the property of the newest sent reply that named one (analysis.property_id), if it is still available
@@ -3353,7 +3375,12 @@ Deno.serve(async (req) => {
       texts.push(/[0-9٠-٩]/.test(String(burstSaid || "")) || out.request?.budget_max ? "تقدر تزيد شوي ؟" : "متى يناسبك تزور ؟"); out.guard_budget_question = true;
     }
     // keep the question even when there are two ads
-    if (texts.length > 3) { const q = texts.find((t) => t.length < 90 && /تزور|تزيد\s*شوي/.test(t)); texts = q ? [...texts.filter((t) => t !== q).slice(0, 2), q] : texts.slice(0, 3); }
+    if (!redo && !ignored) try {
+      const r145 = r145Lines(texts, { history, action: out.action, prop, viewingTime: out.viewing_time, category: out.category, purpose: prop?.listing_purpose,
+        paymentKnown: !!client?.payment_method, hourSaidRe: HOUR_SAID, askHourRe: ASK_HOUR });
+      texts = r145.texts; Object.assign(out, r145.flags);
+    } catch (_) { /* optional */ }
+    if (texts.length > 3) { const q = texts.find((t) => t.length < 90 && /تزور|تزيد\s*شوي|كم\s*الساع|كاش\s*ولا/.test(t)); texts = q ? [...texts.filter((t) => t !== q).slice(0, 2), q] : texts.slice(0, 3); }
     out.reply_messages = texts.slice(0, 3);
     // decision 42: the skipped sold notice opens the first reply, once (not over silence, an ignored chat or a line that already says it)
     if (soldLine && out.reply_messages.length && !ignored) {
