@@ -40,7 +40,7 @@
   async function load(){
     if(state.loading)return;state.loading=true;
     try{
-      const l=await supa.from('owner_leads').select('id,client_id,conversation_id,kind,area,wilayat,price,land_size,built_size,plot_no,notes,status,created_at').order('created_at',{ascending:false}).limit(1000);
+      const l=await supa.from('owner_leads').select('id,client_id,conversation_id,kind,area,wilayat,price,land_size,built_size,plot_no,notes,status,created_at,party_kind,reach_source,broker_sign_down_at').order('created_at',{ascending:false}).limit(1000);
       if(l.error)throw l.error;
       const leads=l.data||[];
       // Batches run side by side (10 Nov 2026): one after the other they took about 4 s and the page sat on «جاري التحميل».
@@ -68,12 +68,23 @@
       &&(!state.kind||x.kind===state.kind)&&(!state.onlyBuyers||x.buyers.length)
       &&(!q||[x.owner.name,x.owner.phone,x.area,x.wilayat,x.notes].some(v=>String(v||'').includes(q))));
   }
+  /* SQL185 (Ahmed 30 Nov 2026, rulebook 4.1-4.2ب): «من هو» (owner / broker), «كيف وصلنا», and the broker's sign. Every broker
+     (Helmi too) takes his sign down before we work his property; a broker's study stays inside the office. */
+  const PARTY={unknown:'❔ ما نعرف: مالك ولا وسيط',owner:'👤 مالك',broker:'🏢 وسيط'};
+  const REACH={came_himself:'جانا بنفسه',office_call:'احنا رحنا له (اتصال المكتب)',market_scan:'من مسح السوق',omanreal:'من عمان ريل',open_market:'من السوق المفتوح',ahmed:'جابه أحمد',unknown:''};
+  function partyBox(x){
+    const pk=x.party_kind||'unknown';
+    return '<div class="ol-party"><select data-ol="party" aria-label="مالك ولا وسيط">'+Object.keys(PARTY).map(k=>'<option value="'+k+'"'+(k===pk?' selected':'')+'>'+PARTY[k]+'</option>').join('')+'</select>'
+      +(REACH[x.reach_source]?'<small class="rp-muted"> · '+esc(REACH[x.reach_source])+'</small>':'')
+      +(pk==='broker'?'<label class="ol-sign"><input type="checkbox" data-ol="sign"'+(x.broker_sign_down_at?' checked':'')+'> نزّل لوحته من العقار</label>'
+        +(x.broker_sign_down_at?'':'<small class="ol-warn">شرطنا: ما نشتغل على عقار الوسيط لين ينزّل لوحته</small>'):'')+'</div>';
+  }
   function card(x){
     const title=(KINDS[x.kind]||x.kind||'عقار')+' · '+(x.area||x.wilayat||'منطقة غير محددة')+(x.area&&x.wilayat?' ('+x.wilayat+')':'');
     const facts=[x.price?'السعر '+k(x.price):'بدون سعر',x.land_size?'أرض '+Number(x.land_size).toLocaleString('en-US')+' م²':'',x.built_size?'بناء '+Number(x.built_size).toLocaleString('en-US')+' م²':'',x.plot_no?'قطعة '+x.plot_no:'',STATUS[x.status]||x.status,'وصل '+String(x.created_at||'').slice(0,10)].filter(Boolean);
     const open=state.open.has(x.id),shown=open?x.buyers:x.buyers.slice(0,5);
     return '<section class="rp-card ol-card" data-lead="'+esc(x.id)+'"><div class="ol-head"><strong>'+esc(title)+'</strong><span class="ol-count'+(x.buyers.length?' on':'')+'">'+x.buyers.length+' مشتري</span></div>'
-      +'<p class="rp-muted">'+esc((x.owner.name||'مالك')+(x.owner.phone?' · '+x.owner.phone:''))+'</p><p class="ol-facts">'+facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</p>'
+      +'<p class="rp-muted">'+esc((x.owner.name||'مالك')+(x.owner.phone?' · '+x.owner.phone:''))+'</p>'+partyBox(x)+'<p class="ol-facts">'+facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</p>'
       +(x.buyers.length?'<ul class="ol-buyers">'+shown.map(b=>'<li><button type="button" class="ol-link" data-ol="client" data-client="'+esc(b.client_id)+'">'+esc(b.client.name||'عميل')+'</button> · ميزانية '+esc(k(b.budget_max))+(b.preferred_area?' · '+esc(b.preferred_area):'')+'</li>').join('')+'</ul>'
         +(x.buyers.length>5?'<button type="button" class="ol-link" data-ol="more">'+(open?'أقل':'عرض كل المشترين ('+x.buyers.length+')')+'</button>':''):'<p class="rp-muted">ما في مشتري مطابق لين الحين</p>')
       // 11 Nov 2026 (Ahmed): the owner's chat opens in the phone's WhatsApp or in the CRM (crm-wa-buttons.js)
@@ -96,6 +107,10 @@
     if(t.id==='olKind'){state.kind=t.value;render();return;}
     if(t.id==='olStatus'){state.status=t.value;render();return;}
     if(t.id==='olBuyers'){state.onlyBuyers=t.checked;render();return;}
+    if(t.dataset&&(t.dataset.ol==='party'||t.dataset.ol==='sign')){const id=t.closest('[data-lead]').dataset.lead,x=state.rows.find(y=>y.id===id);
+      const patch=t.dataset.ol==='party'?{party_kind:t.value}:{broker_sign_down_at:t.checked?new Date().toISOString():null};
+      const r=await supa.from('owner_leads').update(Object.assign({updated_at:new Date().toISOString()},patch)).eq('id',id);
+      if(r.error){toast('تعذر الحفظ: '+r.error.message,'error');render();return;}if(x)Object.assign(x,patch);toast('تم','success');render();return;}
     if(t.dataset&&t.dataset.ol==='status'){const id=t.closest('[data-lead]').dataset.lead;const r=await supa.from('owner_leads').update({status:t.value,updated_at:new Date().toISOString()}).eq('id',id);
       if(r.error){toast('تعذر الحفظ: '+r.error.message,'error');return;}const x=state.rows.find(y=>y.id===id);if(x)x.status=t.value;toast('تم','success');render();}
   });

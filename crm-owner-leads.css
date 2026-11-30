@@ -10,3 +10,8 @@
 #page-owner-leads .ol-buyers{margin:6px 0;padding-inline-start:18px;font-size:13px;line-height:1.9}
 #page-owner-leads .ol-link{background:none;border:0;padding:0;color:#1d5fa8;cursor:pointer;font:inherit;text-decoration:underline}
 #page-owner-leads .rp-actions select{padding:6px 8px;border:1px solid var(--border,#e5e0d8);border-radius:8px;background:#fff}
+/* SQL185: who he is (owner / broker) and the broker's sign */
+.ol-party{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0}
+.ol-party select{font:inherit;padding:4px 6px;border-radius:8px}
+.ol-sign{display:inline-flex;align-items:center;gap:4px;font-size:13px}
+.ol-warn{display:block;width:100%;color:#b45309;font-size:12.5px}

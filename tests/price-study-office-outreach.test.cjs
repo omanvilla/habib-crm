@@ -16,20 +16,22 @@ test('office_outreach comes from «اتصال المكتب» on the chat, set wh
   assert(fwd.includes('s.office_outreach'),'the screen gets the flag');
   assert(rb.includes("WHERE status = 'kept_internal'"),'the rollback keeps those studies held, not lost');
 });
-test('a fitting price stays inside the office and opens «زيارة وتوقيع»; a higher price is sent',()=>{
-  assert(fn.includes('if (s.office_outreach && (!ask || ask <= Number(s.asking_price || 0))) return await keptInternal(s, conv, lead, property, ask, "office");'));
+// SQL185 (Ahmed 30 Nov 2026): nothing goes to an owner we went to, whatever his price; above ours = a decision row for Ahmed
+test('a fitting price stays inside the office and opens «زيارة وتوقيع»; a higher price stays inside too and goes to Ahmed as a decision',()=>{
+  assert(fn.includes('if (internal === "office") return await keptInternal(s, conv, lead, property, ask, ask && ask > Number(s.asking_price || 0) ? "office_high" : "office");'));
   const k=fn.slice(fn.indexOf('async function keptInternal'),fn.indexOf('async function sentByPhone'));
   assert(k.includes('status: "kept_internal"'));
   assert(!k.includes('metaSend'),'nothing goes to the owner');
   assert(k.includes('زيارة وتوقيع'));
-  assert(k.includes('.ilike("title", "زيارة وتوقيع%")'),'one open visit task per offer');
+  assert(k.includes('.ilike("title", `${head}%`)'),'one open visit / decision task per offer');
+  assert(k.includes('"قرار: سعر المالك أعلى من سعرنا"')&&k.includes('"قرار: عقار وسيط"'));
 });
 test('outside the 24-hour window only the full template goes (report as header), never the old question template',()=>{
   const out=fn.slice(fn.indexOf('if (!inWindow) {'),fn.indexOf('let textId'));
   assert(out.includes('const tpl = await fullTemplateApproved(conv.company_id, conv.route_key, kind);'));
   assert(out.includes('if (!tpl) return await set("approved", "template_not_approved");'));
   assert(out.includes('{ type: "header", parameters: [{ type: "document"'));
-  assert(out.includes('const kind = s.office_outreach ? "high" : "full";'));
+  assert(out.includes('const kind = "full"; // «high» (office owners) is never sent since SQL185'));
   assert(!out.includes('templateApproved(conv.company_id, conv.route_key);'),'the old question template is not used');
   assert(fn.includes('name: "owner_price_study_full_ar_v1"')&&fn.includes('name: "owner_price_study_high_ar_v1"'));
   assert(fn.includes('{ type: "HEADER", format: "DOCUMENT", example: { header_handle: [h.handle] } }'));
@@ -43,6 +45,6 @@ test('a villa or building gets no number before the inspection (21 Nov 2026); la
 });
 test('the screen says what «موافق» does for an office-call owner',()=>{
   assert(ui.includes("if(i.status==='kept_internal')"));
-  assert(ui.includes('من اتصال المكتب: المالك ما طلب دراسة.'));
+  assert(ui.includes('<b>احنا اللي رحنا له</b> (مرام اتصلت أو جبناه من السوق): الدراسة لنا احنا بس، ما ينرسل له شي.'));
   assert(ui.includes('held_by_ahmed_new_flow:'));
 });

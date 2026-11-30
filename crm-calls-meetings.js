@@ -79,7 +79,7 @@
     const ph=byId('ccmPhone'),nm=byId('ccmName');if(ph)ph.value=String(x.phone||'').replace(/[^\d]/g,'').replace(/^968(?=\d{8}$)/,'');if(nm)nm.value=x.name||'';
     const k=document.querySelector('#crmCallDlg input[name="ccmKind"][value="'+(x.hunt_id?'advertiser':'owner')+'"]');if(k)k.checked=true;
   }
-  // today's count and target on the button: «3/10»; a day off shows «3/—»
+  // today's count and target on the button: «3/4» (4 owner calls in today's list); none in the list shows «3/—»
   function todayLabel(){
     if(!callsToday)return '';
     const t=Number(callsToday.target||0),n=Number(callsToday.mine||0);
@@ -109,7 +109,8 @@
     if(w.nextElementSibling!==host)host.parentNode.insertBefore(w,host);
     byId('crmCallHomeBtn').innerHTML='📞 سجّل اتصال'+todayLabel();
     const mine=byId('crmCallMine');
-    if(mine)mine.innerHTML=callsToday?(Number(callsToday.target||0)?'':'اليوم ما عليه هدف (عطلة أو إجازة) · ')+'<b>الأسبوع</b> '+pair(callsToday.week)+' · <b>الشهر</b> '+pair(callsToday.month):'';
+    // SQL185 (Ahmed 30 Nov 2026, rulebook 6.3ب/6.10): no fixed 10 a day. The day's target = the owner calls in that person's «مهامي اليوم»
+    if(mine)mine.innerHTML=callsToday?(Number(callsToday.target||0)?'':'ما في اتصالات ملاك في قائمة اليوم · ')+'<b>الأسبوع</b> '+pair(callsToday.week)+' · <b>الشهر</b> '+pair(callsToday.month):'';
     // 16 Nov 2026 (Ahmed: «وين اقدر اشوف انها اتصلت 20 اتصال في ذاك اليوم؟»): the owner and the manager see each person's calls
     if(callsToday&&manages()){
       let p=byId('crmCallPeople');
@@ -206,7 +207,7 @@
   function dayRow(p,x,today,canWrite){
     const t=Number(x.target||0),n=Number(x.calls||0),past=x.day<today,off=!t;
     if(off&&!n&&!x.note)return '';
-    const state=off?(x.note&&DAY_KINDS[x.note.kind]&&['leave','holiday'].includes(x.note.kind)?DAY_KINDS[x.note.kind]:'عطلة'):n>t?'فوق الهدف ✓':n===t?'وصل ✓':past?'ناقص '+(t-n):'لين الحين';
+    const state=off?(x.note&&DAY_KINDS[x.note.kind]&&['leave','holiday'].includes(x.note.kind)?DAY_KINDS[x.note.kind]:(x.day>='2026-12-01'&&new Date(x.day+'T12:00:00Z').getUTCDay()!==5?'ما في اتصالات ملاك في قائمته':'عطلة')):n>t?'فوق الهدف ✓':n===t?'وصل ✓':past?'ناقص '+(t-n):'لين الحين';
     const cls=off?'off':n>=t?'ok':past?'short':'now';
     const note=x.note?'<small class="ccm-why">'+esc(DAY_KINDS[x.note.kind]||'')+(x.note.all?' (للكل)':'')+(x.note.note?': '+esc(x.note.note):'')+'</small>':'';
     const ask=canWrite&&!off&&n<t&&x.day<=today&&!x.note;
@@ -223,10 +224,10 @@
     const tabs=people.length>1?'<div class="cfu-tabs">'+people.map(x=>'<button type="button" class="cfu-tab'+(x.user_id===logUser?' on':'')+'" data-ccm="log-user" data-user="'+esc(x.user_id)+'">'+esc(x.name)+'</button>').join('')+'</div>':'';
     let sums='';
     if(callsToday&&p){const s=p.user_id===self?callsToday:(callsToday.people||[]).find(x=>x.user_id===p.user_id)||{};
-      if(s.week)sums='<p class="ccm-people"><b>الأسبوع</b> '+pair(s.week)+' · <b>الشهر</b> '+pair(s.month)+'<br><small class="ccm-note">الهدف 10 اتصالات في اليوم من الأحد للخميس، والأسبوع مجموع أيامه. الجمعة والسبت والإجازات ما تنحسب'
+      if(s.week)sums='<p class="ccm-people"><b>الأسبوع</b> '+pair(s.week)+' · <b>الشهر</b> '+pair(s.month)+'<br><small class="ccm-note">ما في رقم ثابت (قرار أحمد 30 نوفمبر). هدف كل يوم = اتصالات الملاك اللي في «مهامي اليوم» ذاك اليوم، والأسبوع مجموع أيامه. الجمعة والإجازات ما تنحسب. قبل 1 ديسمبر كان 10 باليوم'
         // SQL113 (17 Nov 2026, Ahmed: «خلي التارجت 100 اتصال مبدئيا الشهر الأول … بعدين نزيد شوية شوية»): the month has its own number
         +(s.month&&s.month.fixed?'. هدف الشهر حدده أحمد':'')+'</small></p>';}
-    // the owner sets this month's number here (empty = 10 × working days again)
+    // the owner sets this month's number here (empty = the sum of the days' lists again)
     if(role()==='owner'&&callsToday&&callsToday.month)sums+='<div class="ccm-row ccm-month"><label>هدف الشهر للموظف<input class="fi" type="number" inputmode="numeric" dir="ltr" min="1" max="2000" id="ccmMonthTarget" value="'+(callsToday.month.fixed?Number(callsToday.month.target):'')+'" placeholder="'+Number(callsToday.month.target||0)+'"></label><button type="button" class="btn-secondary" data-ccm="month-save">حفظ</button></div>';
     d.innerHTML='<div class="ccm-form"><h3>سجل الاتصالات <small>آخر 31 يوم</small></h3>'+tabs+sums
       +'<button type="button" class="coh-add" data-ccm="leave-open">+ سجّل إجازة'+(manages()?' أو إجازة رسمية':'')+'</button><div id="ccmLeaveBox"></div>'
@@ -264,7 +265,7 @@
     b.disabled=true;
     const r=await supa.rpc('crm_set_call_month_target',{p_month:muscatDay(0),p_target:n});
     if(r.error){b.disabled=false;toast('ما انحفظ: '+(r.error.message||''),'error');return;}
-    toast(n===null?'رجع هدف الشهر 10 × أيام الدوام':'هدف الشهر صار '+n,'success');await loadCalls();loadLog();
+    toast(n===null?'رجع هدف الشهر مجموع قوائم الأيام':'هدف الشهر صار '+n,'success');await loadCalls();loadLog();
   }
   async function saveLeave(b){
     const who=byId('ccmLeaveWho')?byId('ccmLeaveWho').value:'me',from=byId('ccmLeaveFrom').value,to=byId('ccmLeaveTo').value||from;

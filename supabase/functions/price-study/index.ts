@@ -420,7 +420,13 @@ async function templateApproved(companyId: string, routeKey: string) {
   return pick(fresh.filter((x: any) => x.route === routeKey));
 }
 async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
-  const claim = await db.from("owner_price_studies").update({ status: "sending", updated_at: new Date().toISOString() }).eq("id", studyId).eq("status", from).select("*");
+  // SQL185 (Ahmed 30 Nov 2026, rulebook 5.1ب / 4.2ب): an owner WE went to, and a broker, get nothing from the study. Asked
+  // BEFORE the claim: the database refuses «sending» for these studies unless the claim carries the marker 'internal_check'
+  // (trigger crm_price_study_internal_guard), so no other path can send them.
+  const pre = await db.rpc("crm_price_study_internal_reason", { p_study_id: studyId });
+  if (pre.error) return { study_id: studyId, skipped: `internal_check_failed: ${short(pre.error.message, 120)}` };
+  const internal = (pre.data || null) as "office" | "broker" | null;
+  const claim = await db.from("owner_price_studies").update({ status: "sending", updated_at: new Date().toISOString(), ...(internal ? { send_error: "internal_check" } : {}) }).eq("id", studyId).eq("status", from).select("*");
   const s: any = (claim.data || [])[0];
   if (!s) return { study_id: studyId, skipped: `not_${from}` };
   const set = async (status: string, send_error: string | null, more: Record<string, unknown> = {}) => {
@@ -430,15 +436,19 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
   try {
     const { conv, phone: to, lead, property } = await studyContext(s);
     if (!conv || !["barka", "muscat"].includes(conv.route_key)) return await set("send_failed", "conversation_missing");
-    // SQL150 (Ahmed 21 Nov 2026): an owner the office called did not ask for a study. If his price fits (not above our asking
-    // price) the study stays inside the office and the next step is the visit; only a price above it goes to him (the run
-    // writes that message as «السعر أعلى من السوق» with the prices it found).
+    // SQL150 (Ahmed 21 Nov 2026) + SQL185 (Ahmed 30 Nov 2026: «هذه الرسالة زين نوقفها»): an owner the office went to did not
+    // ask for a study. It stays inside the office whatever his price: fits → «زيارة وتوقيع»; above our asking price → a decision
+    // row for Ahmed. «السعر أعلى من السوق» is not sent any more. A broker's property: studied, kept inside, Ahmed decides
+    // (the broker takes his sign down first, rulebook 4.2).
     // 21 Nov 2026 (Ahmed: «لازم نكون متأكدين من الدراسة 100% قبل لا تنرسل للمالك... خاصة الفلل»): a villa or any building gets
     // no number before the office inspected it. The study stays inside the office and «زيارة وتوقيع» opens; the price is given
     // to the owner at the visit, with the cost sheet. Land is unchanged. After the inspection the run studies it again (final).
     const ask = Number(s.owner_price ?? lead?.price ?? 0);
+    if (internal === "broker") return await keptInternal(s, conv, lead, property, ask, "broker");
+    if (internal === "office") return await keptInternal(s, conv, lead, property, ask, ask && ask > Number(s.asking_price || 0) ? "office_high" : "office");
+    // belt and braces: nothing below this line may run for a study that must stay inside
+    if (internal || s.send_error === "internal_check") return await set("approved", "internal_check_blocked");
     if (isBuilding(lead) && !(await inspected(s.task_id))) return await keptInternal(s, conv, lead, property, ask, "building");
-    if (s.office_outreach && (!ask || ask <= Number(s.asking_price || 0))) return await keptInternal(s, conv, lead, property, ask, "office");
     const phoneId = digits(conv.meta_phone_number_id);
     if (!to || !phoneId) return await set("send_failed", "owner_number_or_branch_number_missing");
     if (!s.owner_report_path) return await set("send_failed", "owner_report_missing");
@@ -454,7 +464,7 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
       // 21 Nov 2026 (Ahmed): «دراسة سعر عقارك جاهزة نرسلها لك هنا ؟» is not sent any more. The whole study goes in the full
       // template (report attached); until Meta approves it as UTILITY on this number the study waits (approved,
       // template_not_approved) and goes as plain text the moment the owner writes (owner_inbound), or from the branch phone.
-      const kind = s.office_outreach ? "high" : "full";
+      const kind = "full"; // «high» (office owners) is never sent since SQL185
       const tpl = await fullTemplateApproved(conv.company_id, conv.route_key, kind);
       if (!tpl) return await set("approved", "template_not_approved");
       const file = await db.storage.from(BUCKET).download(s.owner_report_path);
@@ -470,7 +480,8 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
       const body = tpl.text.replace("{{1}}", place).replace("{{2}}", net);
       await recordOut(s, conv, phoneId, to, t.id, "template", body, { template: tpl.name, document: { filename: REPORT_NAME }, media: { kind: "document", mime_type: "application/pdf", filename: REPORT_NAME, id: up.id } });
       const now = new Date().toISOString();
-      await db.from("owner_price_studies").update({ status: "sent", sent_at: now, template_sent_at: now, owner_report_wamid: t.id, send_error: null, updated_at: now }).eq("id", s.id);
+      const ok1 = await db.from("owner_price_studies").update({ status: "sent", sent_at: now, template_sent_at: now, owner_report_wamid: t.id, send_error: null, updated_at: now }).eq("id", s.id);
+      if (ok1.error) console.error("[price-study] sent not recorded", s.id, ok1.error.message);
       const after = await afterSent(s, conv, now);
       if (after.length) await db.from("owner_price_studies").update({ send_error: `sent, not recorded: ${after.join(", ")}` }).eq("id", s.id);
       return { study_id: studyId, status: "sent", template: tpl.name, not_recorded: after };
@@ -492,7 +503,8 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
     if (!d.id) return await set("send_failed", `report: ${d.error}`);
     await recordOut(s, conv, phoneId, to, d.id, "document", REPORT_NAME, { document: { filename: REPORT_NAME }, media: { kind: "document", mime_type: "application/pdf", filename: REPORT_NAME, id: up.id } });
     const now = new Date().toISOString();
-    await db.from("owner_price_studies").update({ status: "sent", sent_at: now, owner_report_wamid: d.id, send_error: null, updated_at: now }).eq("id", s.id);
+    const ok2 = await db.from("owner_price_studies").update({ status: "sent", sent_at: now, owner_report_wamid: d.id, send_error: null, updated_at: now }).eq("id", s.id);
+    if (ok2.error) console.error("[price-study] sent not recorded", s.id, ok2.error.message);
     const after = await afterSent(s, conv, now);
     if (after.length) await db.from("owner_price_studies").update({ send_error: `sent, not recorded: ${after.join(", ")}` }).eq("id", s.id);
     return { study_id: studyId, status: "sent", not_recorded: after };
@@ -509,25 +521,31 @@ async function inspected(taskId: string | null) {
   const r = await db.from("owner_price_study_inspections").select("task_id,note,photos").eq("task_id", taskId).maybeSingle();
   return !!r.data && (String(r.data.note || "").trim().length > 0 || (r.data.photos || []).length > 0);
 }
-async function keptInternal(s: any, conv: any, lead: any, property: string, ask: number, why: "office" | "building" = "office") {
+async function keptInternal(s: any, conv: any, lead: any, property: string, ask: number, why: "office" | "office_high" | "broker" | "building" = "office") {
   const now = new Date().toISOString();
-  const done = await db.from("owner_price_studies").update({ status: "kept_internal", send_error: null, updated_at: now }).eq("id", s.id).eq("status", "sending").select("id");
+  const done = await db.from("owner_price_studies").update({ status: "kept_internal", send_error: null, updated_at: now, ...(why === "building" ? {} : { office_outreach: why !== "broker" ? true : s.office_outreach }) }).eq("id", s.id).eq("status", "sending").select("id");
   if (!(done.data || []).length) return { study_id: s.id, skipped: "changed_meanwhile" };
   const after: string[] = [];
   if (s.task_id) { const t = await db.from("tasks").update({ done: true, completed_at: now }).eq("id", s.task_id); if (t.error) after.push("task"); }
   const fits = ask ? `السعر اللي طالبه المالك ${money(ask)} مناسب (سعر العرض عندنا ${money(s.asking_price)})` : "المالك ما حدد سعره";
   const line = why === "building"
     ? `دراسة داخلية ${dayAr()} (فيلا أو مبنى بدون معاينة): ما ينرسل رقم للمالك قبل المعاينة. ${ask ? `طالب ${money(ask)}، والسعر العادل عندنا ${money(s.owner_net)} صافي (سعر العرض ${money(s.asking_price)})` : "المالك ما حدد سعره"}. الخطوة الجاية: زيارة ومعاينة، والسعر يتعطى له في الزيارة مع ورقة التكلفة (في التقرير الداخلي)`
+    : why === "broker"
+    ? `دراسة داخلية ${dayAr()} (عقار وسيط): ما انرسلت للوسيط. ${ask ? `طالب ${money(ask)}، وسعر العرض عندنا ${money(s.asking_price)}` : "ما حدد السعر"}. شرطنا: الوسيط ينزّل لوحته من العقار قبل ما نشتغل عليه. القرار لأحمد`
+    : why === "office_high"
+    ? `دراسة داخلية ${dayAr()} (احنا اللي رحنا له): سعره ${money(ask)} أعلى من سعر العرض عندنا ${money(s.asking_price)}، وما انرسل له شي. القرار لأحمد: نكلمه ينزل ولا نتركه`
     : `دراسة داخلية ${dayAr()} (اتصال المكتب): ${fits}، وما انرسلت له. الخطوة الجاية: زيارة وتوقيع`;
   if (lead?.id) { const u = await db.from("owner_leads").update({ notes: [lead.notes, line].filter(Boolean).join("\n").slice(0, 4000), updated_at: now }).eq("id", lead.id); if (u.error) after.push("owner_lead"); }
   const KIND_AR: Record<string, string> = { villa: "فيلا", house: "بيت", land: "أرض", apartment: "شقة", building: "مبنى", farm: "مزرعة", shop: "محل", chalet: "شاليه", resthouse: "استراحة", twin_villa: "توين فيلا" };
   const place = lead ? [lead.area, lead.wilayat].filter(Boolean).join(" ، ") : "";
   const what = lead ? [KIND_AR[String(lead.kind || "")] || lead.kind || "عقار", place, lead.land_size ? `أرض ${lead.land_size} م²` : ""].filter(Boolean).join(" · ") : property;
-  const title = short(`زيارة وتوقيع: ${what || "عقار المالك"}`, 200);
-  const open = lead?.id ? await db.from("tasks").select("id").eq("owner_lead_id", lead.id).eq("done", false).ilike("title", "زيارة وتوقيع%").limit(1) : { data: [] };
+  // office_high / broker: a decision row for Ahmed instead of «زيارة وتوقيع» (rulebook 5.1ب, 4.2)
+  const head = why === "office_high" ? "قرار: سعر المالك أعلى من سعرنا" : why === "broker" ? "قرار: عقار وسيط" : "زيارة وتوقيع";
+  const title = short(`${head}: ${what || "عقار المالك"}`, 200);
+  const open = lead?.id ? await db.from("tasks").select("id").eq("owner_lead_id", lead.id).eq("done", false).ilike("title", `${head}%`).limit(1) : { data: [] };
   if (!(open.data || []).length) {
     const owner = await db.from("profiles").select("id").eq("company_id", s.company_id).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
-    const notes = [line, ask ? "" : "اسأل المالك عن السعر اللي يبيه قبل الزيارة.", `القيمة السوقية ${money(s.market_value)} · سعر العرض ${money(s.asking_price)} · صافي المالك ${money(s.owner_net)}`].filter(Boolean).join("\n");
+    const notes = [line, ask || why === "broker" ? "" : "اسأل المالك عن السعر اللي يبيه قبل الزيارة.", `القيمة السوقية ${money(s.market_value)} · سعر العرض ${money(s.asking_price)} · صافي المالك ${money(s.owner_net)}`].filter(Boolean).join("\n");
     const t = await db.from("tasks").insert({ company_id: s.company_id, user_id: owner.data?.id || null, client_id: s.client_id || conv.client_id || null, owner_lead_id: lead?.id || null,
       title, notes: short(notes, 1000), due_date: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat" }).format(new Date()), priority: "high", done: false });
     if (t.error) after.push("visit_task");

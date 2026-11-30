@@ -14,6 +14,7 @@
 -- SQL162: both read crm_hunt_leads (public market ads) and call_next works for both (call_next=ok).
 -- SQL167: both read crm_missed_calls (Maram calls them back); missed_call_rpc=denied for both (only the phones' function writes).
 -- SQL170: price_queue_rpc=denied for both (the cloud pricing reads it as the service role).
+-- SQL185: internal_reason_rpc=denied and reserved_followups=denied for both.
 DO $chk$
 DECLARE
   co   uuid := (SELECT id FROM public.companies ORDER BY created_at LIMIT 1);
@@ -90,6 +91,13 @@ BEGIN
     -- SQL170: the pricing queue (owner names, prices, waiting_docs) is the service role's only
     BEGIN PERFORM * FROM public.crm_price_study_queue(); one := one || '{"price_queue_rpc":"allowed"}';
     EXCEPTION WHEN insufficient_privilege THEN one := one || '{"price_queue_rpc":"denied"}'; END;
+    -- SQL185: the internal-study check and the reserved follow-ups are the service role's only (denied for both)
+    BEGIN PERFORM public.crm_price_study_internal_reason(gen_random_uuid()); one := one || '{"internal_reason_rpc":"allowed"}';
+    EXCEPTION WHEN insufficient_privilege THEN one := one || '{"internal_reason_rpc":"denied"}';
+              WHEN OTHERS THEN one := one || jsonb_build_object('internal_reason_rpc', SQLERRM); END;
+    BEGIN PERFORM * FROM crm_repair_private.reserved_followups(co); one := one || '{"reserved_followups":"allowed"}';
+    EXCEPTION WHEN insufficient_privilege THEN one := one || '{"reserved_followups":"denied"}';
+              WHEN OTHERS THEN one := one || jsonb_build_object('reserved_followups', SQLERRM); END;
     -- temporary data for the staff account, written through RLS as that account
     IF who.k = 'staff' THEN
       BEGIN
