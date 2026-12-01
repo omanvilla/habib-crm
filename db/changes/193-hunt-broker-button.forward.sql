@@ -1,4 +1,4 @@
--- SQL192 (1 Dec 2026): Maram's «🏢 طلع وسيط» button on a day task also marks the
+-- SQL193 (1 Dec 2026): Maram's «🏢 طلع وسيط» button on a day task also marks the
 -- hunter list (public.crm_hunt_leads, «صائد العقارات») as broker, not only owner_leads.
 -- Before: hunt sellers called from the day list stayed status 'new' after Maram found a broker,
 -- so they kept showing as «ينتظرون اتصال مرام».

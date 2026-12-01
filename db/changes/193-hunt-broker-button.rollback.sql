@@ -1,4 +1,4 @@
--- SQL192 rollback: back to the SQL185 version (owner_leads only). Hunt rows already marked broker stay.
+-- SQL193 rollback: back to the SQL185 version (owner_leads only). Hunt rows already marked broker stay.
 CREATE OR REPLACE FUNCTION crm_repair_private.day_task_mark_broker()
  RETURNS trigger
  LANGUAGE plpgsql
