@@ -171,6 +171,14 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     seen.add(n); kept.push(x);
   }
   t = kept;
+  // R154 (Ahmed 1 Dec 2026: «الحل إذا انحذف الرد كله يحولها لكم … نعم أوكي، سوي كذا»): 1 Dec a Meta-ad client asked «وكيف الدفع»,
+  //    the model repeated the details it had sent 2 minutes before, this rule removed all of it, and she got nothing and no one
+  //    was told. A reply emptied by the repeat rule, with no media action going out, becomes a handoff.
+  if (!t.length && fixes.includes("sent_15min") && ["none", "", "undefined"].includes(String(out.action || "none"))) {
+    out.action = "handoff";
+    out.handoff_reason = `ما انرد: الرد طلع نفس الكلام اللي انرسل قبل شوي فانحذف. ${(String(said || "").trim() ? `آخر كلامه: «${String(said).trim().slice(-160)}»` : String(out.intent || "").slice(0, 160))}`.trim();
+    fixes.push("empty_after_repeat");
+  }
   // 3. a location promise with no location going out
   if (!["send_location", "send_lockbox", "send_owner_number"].includes(String(out.action || "")) && t.some((x) => x.length <= 200 && FG_LOC_PROMISE.test(x))) {
     t = t.flatMap((x) => {
@@ -3890,6 +3898,13 @@ Deno.serve(async (req) => {
       const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
       finalSendGuard(out, ro.data || [], Date.now(), saidRecent);
+      // R154: no handoff when something already went out after his newest message (a parallel run answered), or the chat is
+      //    already waiting on a handoff (its reason stays as it is)
+      if ((out.final_guard || []).includes("empty_after_repeat")) {
+        const lastIn = Math.max(0, ...history.filter((h: any) => h.direction === "inbound").map((h: any) => new Date(h.message_timestamp || h.created_at || 0).getTime()));
+        const answered = (ro.data || []).some((h: any) => new Date(h.message_timestamp || h.created_at || 0).getTime() > lastIn);
+        if (answered || conv.human_handoff_required) { out.action = "none"; out.handoff_reason = null; out.final_guard = out.final_guard.filter((x: string) => x !== "empty_after_repeat").concat(answered ? ["repeat_already_answered"] : ["repeat_handoff_open"]); }
+      }
     } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent); }
     // R141: the «20 ألف» video of another broker gets one line and then silence; R15b: a man's typed name gets the masculine
     if (!redo) try { video20kGuard(out, history); if (out.video20k && !(out.reply_messages || []).length) actionMsgs.length = 0; } catch (e) { console.error("[reply-agent] video20k", String((e as any)?.message || e)); }
