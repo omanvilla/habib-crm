@@ -1639,7 +1639,12 @@ async function closeDraft(draftId: string, analysis: any, instruction: string, b
 }
 const enc = new TextEncoder();
 const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "");
-const short = (v: unknown, n = 1500) => { const s = String(v ?? "").trim(); return s.length > n ? s.slice(0, n) + "…" : s; };
+// 1 Dec 2026: a cut that splits an emoji leaves half of it (a lone surrogate) and OpenAI refuses the whole request with
+// «Invalid body: failed to parse JSON value» (every chat with the rent reel DgXsHZuiR8T failed: its caption cut at 300 ended
+// inside 👨‍👩‍👧‍👦). wellFormed drops any half; short (self-contained, tests pick it alone) never leaves one; OpenAI bodies use wfJson.
+export const wellFormed = (s: string) => String(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+const wfJson = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === "string" ? wellFormed(x) : x);
+const short = (v: unknown, n = 1500) => { const s = String(v ?? "").trim().replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, ""); return s.length > n ? s.slice(0, n).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "") + "…" : s; };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function cors(req: Request) {
   const origin = req.headers.get("origin") || "";
@@ -2147,7 +2152,7 @@ async function watchVisit(msg: any, dry = false) {
     rows.map((h: any) => `[${String(h.message_timestamp).slice(0, 16)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
   const ai = await fetch("https://api.openai.com/v1/responses", {
     method: "POST", headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: VISIT_RULES, input, text: { format: { type: "json_schema", name: "visit_event", strict: true, schema: visitSchema } } }),
+    body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: VISIT_RULES, input, text: { format: { type: "json_schema", name: "visit_event", strict: true, schema: visitSchema } } }),
   });
   const p = await ai.json().catch(() => ({}));
   if (!ai.ok) throw new Error(p?.error?.message || `openai_${ai.status}`);
@@ -2883,7 +2888,7 @@ Deno.serve(async (req) => {
     const ai = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: wfJson({
         model: OPENAI_MODEL, store: false, reasoning: { effort: "medium" },
         instructions: BRAIN, input: parts.length > 1 ? [{ role: "user", content: parts }] : context,
         text: { format: { type: "json_schema", name: "omanvilla_reply", strict: true, schema } },
