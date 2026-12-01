@@ -1,0 +1,4 @@
+-- Rollback SQL194: re-run the consistency_check() block of db/changes/190-prevention-orders-consistency-golden.forward.sql
+-- (lines 289-404), then:
+-- REVOKE ALL ON FUNCTION crm_repair_private.consistency_check() FROM PUBLIC, anon, authenticated;
+-- Nothing else to undo: SQL194 only replaces a read-only function.
