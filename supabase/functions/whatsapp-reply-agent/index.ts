@@ -763,7 +763,8 @@ const R150_NO_AC = /(بدون|بلا|من\s*غير|ما\s*في[هة]ا?|مافي
 export function keyLine(prop: any) {
   if (!prop || prop.visit_method !== "open") return "";
   const m = String(prop.visit_instructions || "").match(/للزبون\s*:\s*([^\n]{8,220})/);
-  return m ? m[1].trim() : "";
+  // an office note written on the same line never rides along (review 1 Dec)
+  return m ? m[1].split(/\s*[.،|-]?\s*(?:للمكتب|داخلي|ملاحظ[ةه])\s*:/)[0].trim() : "";
 }
 export function rentNegoReason(out: any, prop: any) {
   const why = String(out.handoff_reason || "");
@@ -791,13 +792,20 @@ export function rentGuard(out: any, prop: any, said: string, ours: string[] = []
     if (texts.length !== n) out.guard_r150_key = "open_line_removed";
     // the model's own words about the key: with the location they give way to the office line; before any location they go
     const KEY_TALK = /مفتاح|بيب\s*التنكر/;
+    // only a line that says WHERE the key is; «تستلم المفتاح بعد العقد» is not one (review 1 Dec)
+    const KEY_PLACE = /بيب\s*التنكر|(ال)?مف[اا]تيح?\S*\s*(موجود[ةه]?\s*)?(في|عند|تحت|داخل|جنب|فوق|ورا|خلف)(\s|$)|مفتاح\S*\s*موجود/;
+    const OTHER_FACT = /[0-9٠-٩]|ريال|[اإ]يجار|عقد|ت[أا]مين|ملكي[ةه]/;
     if (going && !sentBefore(key)) {
-      texts = texts.filter((t) => !(t.length <= 200 && KEY_TALK.test(t) && !t.includes(key)));
+      texts = texts.filter((t) => !(t.length <= 200 && KEY_TALK.test(t) && !t.includes(key) && !OTHER_FACT.test(t)));
       if (!texts.some((t) => t.includes(key))) { texts.push(key); out.guard_r150_key = "sent"; }
     } else if (!going && !sentBefore(key)) {
       const m = texts.length;
-      texts = texts.filter((t) => !(t.length <= 200 && KEY_TALK.test(t)));
-      if (texts.length !== m) out.guard_r150_key = "held_until_location";
+      texts = texts.filter((t) => !(t.length <= 200 && KEY_PLACE.test(t)));
+      if (texts.length !== m) {
+        out.guard_r150_key = "held_until_location";
+        // never leave him with silence: the place waits for the location, the offer does not
+        if (!texts.length && out.action === "none") texts.push("ارسل لك الموقع ؟");
+      }
     }
   }
   if (prop.listing_purpose === "rent" && ["tenant", "buyer"].includes(String(out.category || ""))) {

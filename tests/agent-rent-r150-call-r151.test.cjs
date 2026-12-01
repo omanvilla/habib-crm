@@ -103,6 +103,21 @@ test('R150d (post-publish check): the model key words give way to the office lin
   assert.deepStrictEqual(out.reply_messages, ['المفتاح في بيب التنكر جنب الباب']);
   assert.match(idx, /out\.action === "send_lockbox" && prop\?\.visit_method !== "lockbox" && keyLine\(prop\)/);
 });
+test('R150d (review of #162): no silence, no lost fact, no office note', () => {
+  // the place is held but he is never left with nothing
+  let out = F.rentGuard(o({ reply_messages: ['المفتاح موجود عند الفيلا، ارسل لك الموقع ؟'] }), keyed, 'كيف ادخل الفيلا ؟');
+  assert.deepStrictEqual(out.reply_messages, ['ارسل لك الموقع ؟']);
+  // a line about the key that names no place is left alone
+  for (const line of ['تستلم المفتاح بعد توقيع العقد ودفع التأمين', 'الفيلا جاهزة وتسليم المفتاح بعد نقل الملكية']) {
+    out = F.rentGuard(o({ reply_messages: [line] }), keyed, 'متى استلم المفتاح ؟');
+    assert.deepStrictEqual(out.reply_messages, [line]);
+  }
+  // with the location, a line that also carries the rent is kept
+  out = F.rentGuard(o({ action: 'send_location', reply_messages: ['الإيجار 340 ريال والمفتاح عند الفيلا'] }), keyed, 'كم الايجار وارسل الموقع');
+  assert.deepStrictEqual(out.reply_messages, ['الإيجار 340 ريال والمفتاح عند الفيلا', KEY]);
+  // an office note on the same line stays in the office
+  assert.strictEqual(F.keyLine({ visit_method: 'open', visit_instructions: 'للزبون: المفتاح في بيب التنكر عند الفيلا. للمكتب: المالك سالم 99123456' }), 'المفتاح في بيب التنكر عند الفيلا');
+});
 test('rentGuard leaves a reply it does not touch exactly as it was', () => {
   const lines = ['١', '٢', '٣', '٤'];
   assert.deepStrictEqual(F.rentGuard(o({ reply_messages: lines }), rent, 'هلا').reply_messages, lines);
