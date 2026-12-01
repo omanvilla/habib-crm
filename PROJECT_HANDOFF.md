@@ -843,3 +843,8 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - Dry run (dryrun v177 → d691684): the 3 failed messages now answer (Hussain: «الفيلا متوفره / كم الساعة تقريباً اليوم ؟ / اسمك الكريم ؟» + visit handoff; Um Nouf: silent handoff on «قابل للتفاوض» per R135); 5 recent sent messages unchanged in kind.
 - Live still v132 → 0cbf3b6 until Ahmed approves. After approval: merge, pin live loader to the merge sha. Rollback 0cbf3b6.
 - Pending-chat check 1 Dec: of ~30 real pending chats most were closers («تم», stickers) or ignored; the rest: open handoffs waiting on Ahmed's answer, owner chats (muted by rule), call requests (already on Maram's 1 Dec list). Added Ahmed day task «3 ملاك ردوا على الدراسة أمس» (Sharifa 57 net, 99599705 broker «نهايته 60», 91944459).
+
+## 1 Dec 2026 — lone-surrogate fix LIVE (Ahmed «انشر الحين» card)
+- PR #156 merged 7e69ece. Live whatsapp-reply-agent v133 → 7e69ece; dryrun v178 same. Rollback 0cbf3b6.
+- Resumed the two failed chats: Hussain 37722662 got «كم الساعة تقريباً اليوم ؟»; Um Nouf 79476515 → silent handoff «قابل للتفاوض» (R135, waits for Ahmed).
+- Ahmed: AC cost is NOT deducted from rent (Yousef villa 92c39fc1). Saved answer added + public_details line; sent to Zakia 97327875 (draft ad65053c, manual_by ahmed_ac_rent_answer_20261201) with the reel as the full video; her handoff closed and chat returned to the agent.
