@@ -703,7 +703,8 @@ export function ownerQuestionReply(out: any, prop: any, oursRecent: string[], sa
 // 7 asked for details or the video, 2 asked the price that was in the ad): the first reply to an ad lead carries the ad
 // text, the video, «مفتوحة» for an open villa, then the visit question and the name.
 // R149: the Meta ad's ready-made buttons (the client tapped, he did not type a day): interest, not a booked visit
-export const AD_BUTTON_R149 = /^\s*(أبي|ابي)\s*[اأ]زور\s*(فيلا|بيت|شق[ةه])[^\n]{0,30}\s(اليوم|باكر|بكر[ةه])\s*$|^\s*عندي\s*سؤال\s*عن\s*(فيلا|بيت|شق[ةه])[^\n]{0,30}قبل\s*الزيار[ةه]\s*$/;
+export const AD_BUTTON_R149 = /^(أبي|ابي|أبغى|ابغى)\s*[اأ]زور\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}\s(اليوم|باكر|بكر[ةه])[\s.!؟?]*$|^عندي\s*سؤال\s*عن\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}قبل\s*الزيار[ةه][\s.!؟?]*$/;
+export const isAdButtonR149 = (t: string) => AD_BUTTON_R149.test(String(t || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim());
 export const R138_AD_OPENER = /شفت\s*(ال)?(إ|ا)علان|من\s*(ال)?(إ|ا)علان|(ابي|أبي|ابغى|أبغى)\s*(أ|ا)?(عاين|زور)|عندي\s*سؤال\s*عن\s*(فيل|بيت|شق)/;
 export function adFirstReply(out: any, texts: string[], prop: any, history: any[]) {
   // (the ad's buttons «أبي أزور فيلا الرميس اليوم / باكر» bring the location at once (R131): the ad and video go before it)
@@ -1114,7 +1115,9 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   const ELSEWHERE_R132 = /(رايح|رايحين|رحت|رحنا|طالع|طالعين|نروح|بنروح|[اأ]روح|بروح|جاي|جايين)\s*(من\s*|على\s*|ع\s*|الى\s*|إلى\s*|ل)?(ال)?(بنك|بنوك|دوام|شغل|عمل|مستشفى|سوق|مول|مدرس[ةه]|جامع[ةه]|مسجد|صلا[ةه]?|مطار|عزا[ءء]?|عرس|سفر)/g;
   const saidR130 = String(c.burstSaid || "").replace(ELSEWHERE_R132, " ");
   // R149: words that make a «coming» talk unsure (the location may go, no visit is noted from them)
-  const UNSURE_R149 = /متى\s*(ما\s*)?(يفض|يفرغ|[اأ]فض|نفض|يصير|يناسب(هم|ني)|[اأ]قدر|نقدر|بجي|نجي|[اأ]جي)|ما\s*[اأ]عرف\s*متى|ما\s*ندري|(بشوف|[اأ]شوف|نشوف)(هم)?\s*متى|خلال\s*(ال)?[اأ]يام|قبل\s*(لا|ما)\s*([اأ]جي|نجي|بجي|اوصل|[اأ]وصل)|(بتواصل|بخبرك|ببلغك|برجع\s*لك|بكلمك)|[اأ]قرب\s*فرص|(^|\s)يمكن(\s|$)|احتمال|[اأ]يام\s*الجاي|ال[اأ]سبوع\s*(الجاي|القادم|الياي)|بعدين/;
+  const UNSURE_R149 = /متى\s*(ما\s*)?(يفض|يفرغ|[اأ]فض|نفض|يصير|يناسب(هم|ني)|بجي|نجي|[اأ]جي)|ما\s*[اأ]عرف\s*متى|م?ا?\s*[اأ]?دري\s*متى|مادري|ما\s*ندري|(بشوف|[اأ]شوف|نشوف)(هم)?\s*متى|خلال\s*(ال)?[اأ]يام|قبل\s*(لا|ما)\s*([اأ]جي|نجي|بجي)|[اأ]قرب\s*فرص|(^|[\s،,.])يمكن($|[\s،,.!؟?])|احتمال\s*(اجي|أجي|نجي|بجي|نمر|بمر)|[اأ]يام\s*الجاي|ال[اأ]سبوع\s*(الجاي|القادم|الياي)|(اذا|إذا|لو)\s*(فضيت|فضينا|قدرت|تفرغت)|على\s*حسب\s*(ال)?(دوام|وقت|ظروف)|(مب|مو|مش)\s*متأكد|مب\s*متاكد|مو\s*متاكد/;
+  // …unless he is clearly there or on the way («وصلت الحين بكلمك», «احنا بالطريق احتمال نتأخر»)
+  const SURE_NOW_R149 = /وصلت|وصلنا|(^|[\s،,.])(واصل|واصلين|واصله|واصلة)($|[\s،,.!؟?])|عند\s*(ال)?(بيت|فيلا|فل[ةه]|موقع)|بالطريق|في\s*الطريق|على\s*الطريق|(^|[\s،,.])(الحين|ال[اآ]ن|طالع|طالعين|جايين)($|[\s،,.!؟?])/;
   const LOC_WHEN_Q = "متى بتروح ؟ عشان ارسلك اللوكيشن على طول";
   const PROMISED_LOC = /(برسل|ارسل|أرسل|نرسل|بنرسل|برسلك|ارسلك)\s*(لك|ل[كج])?\s*(ال)?(موقع|لوكيشن|اللوكيشن)|برسلك\s*الموقع/;
   const COMING_NOW = /(^|[\s،,.])(وصلت|وصلنا|واصل|واصلين|واصله|واصلة|([اأ]نا|احنا|صرت|صرنا)\s*قريب(ه|ة|ين)?|قريبين|بالطريق|في\s*الطريق|ع\s*الطريق|على\s*الطريق|جاي|جايه|جاية|جايين|نروح|بنروح|رايح|رايحين|طالع|طالعين|متحرك|متحركين|بعد\s*شوي[اهة]?|الحين|ال[اآ]ن|ا?ليوم|حالي[اًا]*\s*(ف|في|ب)\s*[ء-ي]+|عند\s*(ال)?(بيت|فيلا|فل[ةه]|موقع|منطق[ةه]))($|[\s،,.؟?!])|انتظر\s*(ال)?(لوكيشن|موقع)|وين\s*(ال)?(لوكيشن|موقع)/;
@@ -1128,7 +1131,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     out.viewing_date = null; out.viewing_time = null; out.handoff_reason = null; out.guard_location_now = true;
     // R149 (sales review 1 Dec 2026: «بشوفهم متى يفضيو … و نروح نشوف؟» and «قبل لا أجي بيوم بتواصل معك، ما أعرف متى بجي» each got
     // a visit noted at that minute, then «تحب نحدد لك موعد ثاني ؟» as if he missed it): an unsure time sends the location but notes no visit
-    if (UNSURE_R149.test(saidR130)) out.no_location_visit = true;
+    if (UNSURE_R149.test(saidR130) && !SURE_NOW_R149.test(saidR130)) out.no_location_visit = true;
     if (!["open", "lockbox"].includes(String(c.prop.visit_method || ""))) out.coming_alert = true;
   }
   // R131 (Ahmed 28 Nov 2026, after five clients who named a day got «برسلك الموقع» and nothing: «ايوه اسوي، بس اهم شيء نتاكد
@@ -1159,6 +1162,10 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     out.action = "send_location"; out.handoff_reason = null; out.guard_location_on_day = true;
     // a day ahead or an unsure one: no visit is noted at today's hour (the visit extractor notes the day he gives)
     if (vague || (OTHER_DAY_R131.test(saidR131) && !out.viewing_date) || (!TODAY_R131.test(saidR131) && !out.viewing_date)) out.no_location_visit = true;
+    // R149: the ad's ready-made button («أبي أزور فيلا الرميس اليوم», tapped, not typed) sends the location but notes no visit
+    const BTN_R149 = /^(أبي|ابي|أبغى|ابغى)\s*[اأ]زور\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}\s(اليوم|باكر|بكر[ةه])[\s.!؟?]*$/;
+    const daysR149 = String(c.burstSaid || "").split(/\n+/).map((t: string) => t.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim()).filter((t: string) => VISIT_VERB.test(t) || DAY_SURE.test(t));
+    if (daysR149.length && daysR149.every((t: string) => BTN_R149.test(t))) out.no_location_visit = true;
   }
   // (dry run 30 Nov, also on the live code: «وين موقع مكتبكم؟» got the office address AND the villa's map link) a question about
   // the office's place answered with the office address sends no property location
@@ -2142,7 +2149,7 @@ async function watchVisit(msg: any, dry = false) {
   const lastIn = rows.filter((h: any) => h.direction === "inbound").slice(-3).map((h: any) => h.transcript || h.body || "").join(" ");
   // R149 (sales review 1 Dec 2026, 94229288: the ad button «أبي أزور فيلا الرميس اليوم» at 18:15, then «ميزانيتي 38 ألف» and
   // no interest, was saved as a visit today 16:00): a ready-made ad button is not a day the client chose
-  const lastInTyped = rows.filter((h: any) => h.direction === "inbound").slice(-3).map((h: any) => h.transcript || h.body || "").filter((t: string) => !AD_BUTTON_R149.test(t)).join(" ");
+  const lastInTyped = rows.filter((h: any) => h.direction === "inbound").slice(-3).map((h: any) => h.transcript || h.body || "").filter((t: string) => !isAdButtonR149(t)).join(" ");
   if (!VISIT_HINT.test(lastInTyped)) return { event: "none", skipped: lastInTyped === lastIn ? "no_hint" : "ad_button" };
   const [propsR, openR] = await Promise.all([
     db.from("properties").select("id,type,area,price,bedrooms,land_size,listing_purpose,branch_key").eq("company_id", msg.company_id).in("status", ["available", "reserved"]).eq("archived", false),
@@ -2154,7 +2161,7 @@ async function watchVisit(msg: any, dry = false) {
     props.map((p: any) => `- id=${p.id} | ${typeAr(p.type)} ${p.listing_purpose === "rent" ? "للإيجار" : "للبيع"} | ${p.area} | ${Number(p.price || 0).toLocaleString("en-US")} | ${p.bedrooms || "?"} غرف | أرض ${p.land_size || "?"}م`).join("\n"),
     "", "مواعيد مسجلة الحين لهذا العميل:", (openR.data || []).map((v: any) => `- ${v.property_id} يوم ${v.viewing_date} الساعة ${String(v.viewing_time || "غير محددة").slice(0, 5)}`).join("\n") || "لا يوجد",
     "", "المحادثة (الأقدم أولاً):",
-    rows.map((h: any) => `[${String(h.message_timestamp).slice(0, 16)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${h.direction === "inbound" && AD_BUTTON_R149.test(String(h.body || "")) ? `[ضغط زر جاهز في الإعلان: «${short(h.body, 80)}»، مو موعد]` : short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
+    rows.map((h: any) => `[${String(h.message_timestamp).slice(0, 16)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${h.direction === "inbound" && isAdButtonR149(String(h.transcript || h.body || "")) ? `[ضغط زر جاهز في الإعلان: «${short(h.body, 80)}»، مو موعد]` : short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
   const ai = await fetch("https://api.openai.com/v1/responses", {
     method: "POST", headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: VISIT_RULES, input, text: { format: { type: "json_schema", name: "visit_event", strict: true, schema: visitSchema } } }),
