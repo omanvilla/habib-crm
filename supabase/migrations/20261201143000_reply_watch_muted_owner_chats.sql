@@ -1,4 +1,4 @@
--- SQL194 (Ahmed 1 Dec 2026, 6:05 PM: «المحادثات اللي العقل فيها موقوف … ولو ما رد عليها أحد اقترح نضيف لها تذكير … أيوة أفضل»).
+-- SQL195 (Ahmed 1 Dec 2026, 6:05 PM: «المحادثات اللي العقل فيها موقوف … ولو ما رد عليها أحد اقترح نضيف لها تذكير … أيوة أفضل»).
 -- reply_watch reminded only handoff chats where the agent is NOT muted. Owner chats and office-call chats (agent muted on
 -- purpose, a human answers) got nothing, e.g. Khalil Alrawahi sent his location 4:52 PM and the Al Sawadi land owner asked
 -- «كم العمولة» 5:17 PM with no reply and no reminder. New branch 'owner_wait': agent muted, direct_contact_kind owner or
@@ -32,7 +32,7 @@ BEGIN
                                    AND e2.status = 'applied' AND e2.payload->>'event_key' LIKE 'waiting:' || w.id || ':%'
                                    AND e2.created_at > date_trunc('day', now() AT TIME ZONE 'Asia/Muscat') AT TIME ZONE 'Asia/Muscat') >= 2))
     UNION ALL
-    -- SQL194: muted owner / office-call chats with a real unanswered message
+    -- SQL195: muted owner / office-call chats with a real unanswered message
     SELECT 'owner_wait', w.id, w.company_id, w.route_key, coalesce(nullif(c.name, ''), nullif(w.customer_name, ''), 'مالك'), w.customer_phone,
            round(extract(epoch FROM now() - w.last_inbound_at) / 60)::int,
            CASE WHEN lm.message_type = 'audio' THEN '🎤 ' ELSE '' END || coalesce(nullif(lm.body, ''), nullif(lm.transcript, ''), '(' || lm.message_type || ')'),
