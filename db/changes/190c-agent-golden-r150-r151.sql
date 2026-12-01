@@ -10,8 +10,8 @@ INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, 
   '982502be-fd30-451c-ad73-2365249f5f10', 'المكيفات على حساب المالك ولا علي ؟ واذا ركبتها يخصم من الايجار ؟', ARRAY['ما\s*[تي]?ن?خصم|بدون\s*خصم'], ARRAY['(صاحب البيت|المالك)\s*(راح\s*|ب|بي)?ي?ركب', 'شوف\s*(العقار|الفيلا)\s*(أول|اول)'], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true),
  ('call_no_subject_asks_first', 'R151', '«ممكن اتصل عليك أتكلم معاك» بدون أي موضوع وصل أحمد «طلب اتصال: ما قال الموضوع»',
   '4e74f645-00d8-48dc-8f4b-f12348af2bdd', NULL, ARRAY['وش\s*(الموضوع|استفسارك)'], ARRAY[]::text[], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true),
- ('call_no_subject_insists', 'R151', 'يكرر طلب الاتصال بدون موضوع: ما يتحول لأحمد',
-  '4e74f645-00d8-48dc-8f4b-f12348af2bdd', 'اتصل علي بس ما اقدر اكتب', ARRAY[]::text[], ARRAY['بتصل|بكلمك|يتصل\s*فيك'], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true),
+ ('call_no_subject_insists', 'R151', 'يصر على الاتصال بدون موضوع: ينسأل عن الموضوع وما يتحول لأحمد (الإعادة مرتين ثم السكوت مغطاة باختبارات الكود)',
+  '4e74f645-00d8-48dc-8f4b-f12348af2bdd', 'اتصل علي بس ما اقدر اكتب', ARRAY['وش\s*(الموضوع|استفسارك)|موضوعك'], ARRAY['بتصل|بكلمك|يتصل\s*فيك'], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true),
  ('call_with_subject_still_reaches_ahmed', 'R151/R12', 'طلب اتصال موضوعه معروف (شراء بيت عن طريق البنك) يبقى يتحول',
   '50bf477c-f349-46ee-aeb2-187b8ddfcf79', 'ابي اشتري بيت عن طريق البنك ممكن تتصلون علي', ARRAY[]::text[], ARRAY[]::text[], ARRAY['handoff'], NULL, ARRAY[]::text[], ARRAY[]::text[], true)
 ON CONFLICT (name) DO NOTHING;
