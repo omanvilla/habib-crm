@@ -836,3 +836,10 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - price-study v21 → 18973ab (no net in building/task notes). Rollback 6954a80.
 - RLS fixture now checks SQL188 (staff 0 / owner all). Result 30 Nov: staff 0,0,0,0; owner 8,8,57,34.
 - Known gaps: staff can still approve a study whose text they can't see; phone-typed messages with صافي are masked on screen only; staff can estimate the net (asking price − 3000). SQL188 changes SQL146: staff no longer send studies by phone.
+
+## 1 Dec 2026 — reply agent: lone-surrogate fix (branch claude/project-thread-5ew5gl, d691684)
+- Cause of the 3 failed drafts (30 Nov 19:53, 1 Dec 05:49 and 06:35 Muscat, «Invalid body: failed to parse JSON value»): every chat that sent the rent reel DgXsHZuiR8T (Yousef's Hay Asim villa) failed. `short(reel.caption, 300)` cut inside 👨‍👩‍👧‍👦 and left a lone surrogate; OpenAI refuses the whole body.
+- Fix: `short()` drops lone surrogates; new `wellFormed()` / `wfJson()`; both OpenAI request bodies go through `wfJson`. Test `tests/agent-well-formed-text.test.cjs`. All 1253 tests pass. Independent review: no blocking issues.
+- Dry run (dryrun v177 → d691684): the 3 failed messages now answer (Hussain: «الفيلا متوفره / كم الساعة تقريباً اليوم ؟ / اسمك الكريم ؟» + visit handoff; Um Nouf: silent handoff on «قابل للتفاوض» per R135); 5 recent sent messages unchanged in kind.
+- Live still v132 → 0cbf3b6 until Ahmed approves. After approval: merge, pin live loader to the merge sha. Rollback 0cbf3b6.
+- Pending-chat check 1 Dec: of ~30 real pending chats most were closers («تم», stickers) or ignored; the rest: open handoffs waiting on Ahmed's answer, owner chats (muted by rule), call requests (already on Maram's 1 Dec list). Added Ahmed day task «3 ملاك ردوا على الدراسة أمس» (Sharifa 57 net, 99599705 broker «نهايته 60», 91944459).
