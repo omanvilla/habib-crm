@@ -1,0 +1,39 @@
+name: Impact study
+# Ahmed, 1 Dec 2026: «فريق التدقيق … يدرس تبعاته … يختبره بأكثر من طريقة». A pull request that changes the reply agent, an edge
+# function or the database must carry the impact study in its description (docs/كتاب-التعليمات.md 2.14 and 2.15, the pull
+# request template has the questions). This check only reads the description and the list of changed files.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+permissions:
+  contents: read
+concurrency:
+  group: impact-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  impact-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The description has the impact study
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          agent=0; system=0
+          echo "$files" | grep -qE '^supabase/functions/whatsapp-reply-agent/' && agent=1
+          echo "$files" | grep -qE '^(supabase/functions/|db/changes/)' && system=1
+          if [ "$system" = 0 ]; then echo "No function or database change: no impact study needed."; exit 0; fi
+          fail=0
+          printf '%s' "$PR_BODY" | grep -q 'دراسة التبعات' || { echo "::error title=دراسة التبعات ناقصة::هذا الـ PR يغيّر دالة أو قاعدة البيانات. اكتب قسم «دراسة التبعات» في الوصف (القالب في .github/pull_request_template.md، كتاب التعليمات 2.14)."; fail=1; }
+          if [ "$agent" = 1 ]; then
+            printf '%s' "$PR_BODY" | grep -q 'الاختبار الثابت' || { echo "::error title=الاختبار الثابت ناقص::هذا الـ PR يغيّر العقل. اكتب نتيجة «الاختبار الثابت» (agent_golden_start / agent_golden_collect) في الوصف (كتاب التعليمات 2.15)."; fail=1; }
+          fi
+          exit $fail
