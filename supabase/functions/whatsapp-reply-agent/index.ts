@@ -702,6 +702,9 @@ export function ownerQuestionReply(out: any, prop: any, oursRecent: string[], sa
 // R138a (same day; the Meta ad study of 24 chats: 8 went quiet after «اسمك الكريم ؟ متى يناسبك تزور ؟» with no details,
 // 7 asked for details or the video, 2 asked the price that was in the ad): the first reply to an ad lead carries the ad
 // text, the video, «مفتوحة» for an open villa, then the visit question and the name.
+// R149: the Meta ad's ready-made buttons (the client tapped, he did not type a day): interest, not a booked visit
+export const AD_BUTTON_R149 = /^(أبي|ابي|أبغى|ابغى)\s*[اأ]زور\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}\s(اليوم|باكر|بكر[ةه])[\s.!؟?]*$|^عندي\s*سؤال\s*عن\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}قبل\s*الزيار[ةه][\s.!؟?]*$/;
+export const isAdButtonR149 = (t: string) => AD_BUTTON_R149.test(String(t || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim());
 export const R138_AD_OPENER = /شفت\s*(ال)?(إ|ا)علان|من\s*(ال)?(إ|ا)علان|(ابي|أبي|ابغى|أبغى)\s*(أ|ا)?(عاين|زور)|عندي\s*سؤال\s*عن\s*(فيل|بيت|شق)/;
 export function adFirstReply(out: any, texts: string[], prop: any, history: any[]) {
   // (the ad's buttons «أبي أزور فيلا الرميس اليوم / باكر» bring the location at once (R131): the ad and video go before it)
@@ -1111,6 +1114,10 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // going to the house; those words are taken out before the «on his way» test
   const ELSEWHERE_R132 = /(رايح|رايحين|رحت|رحنا|طالع|طالعين|نروح|بنروح|[اأ]روح|بروح|جاي|جايين)\s*(من\s*|على\s*|ع\s*|الى\s*|إلى\s*|ل)?(ال)?(بنك|بنوك|دوام|شغل|عمل|مستشفى|سوق|مول|مدرس[ةه]|جامع[ةه]|مسجد|صلا[ةه]?|مطار|عزا[ءء]?|عرس|سفر)/g;
   const saidR130 = String(c.burstSaid || "").replace(ELSEWHERE_R132, " ");
+  // R149: words that make a «coming» talk unsure (the location may go, no visit is noted from them)
+  const UNSURE_R149 = /متى\s*(ما\s*)?(يفض|يفرغ|[اأ]فض|نفض|يصير|يناسب(هم|ني)|بجي|نجي|[اأ]جي)|ما\s*[اأ]عرف\s*متى|م?ا?\s*[اأ]?دري\s*متى|مادري|ما\s*ندري|(بشوف|[اأ]شوف|نشوف)(هم)?\s*متى|خلال\s*(ال)?[اأ]يام|قبل\s*(لا|ما)\s*([اأ]جي|نجي|بجي)|[اأ]قرب\s*فرص|(^|[\s،,.])يمكن($|[\s،,.!؟?])|احتمال\s*(اجي|أجي|نجي|بجي|نمر|بمر)|[اأ]يام\s*الجاي|ال[اأ]سبوع\s*(الجاي|القادم|الياي)|(اذا|إذا|لو)\s*(فضيت|فضينا|قدرت|تفرغت)|على\s*حسب\s*(ال)?(دوام|وقت|ظروف)|(مب|مو|مش)\s*متأكد|مب\s*متاكد|مو\s*متاكد/;
+  // …unless he is clearly there or on the way («وصلت الحين بكلمك», «احنا بالطريق احتمال نتأخر»)
+  const SURE_NOW_R149 = /وصلت|وصلنا|(^|[\s،,.])(واصل|واصلين|واصله|واصلة)($|[\s،,.!؟?])|عند\s*(ال)?(بيت|فيلا|فل[ةه]|موقع)|بالطريق|في\s*الطريق|على\s*الطريق|(^|[\s،,.])(الحين|ال[اآ]ن|طالع|طالعين|جايين)($|[\s،,.!؟?])/;
   const LOC_WHEN_Q = "متى بتروح ؟ عشان ارسلك اللوكيشن على طول";
   const PROMISED_LOC = /(برسل|ارسل|أرسل|نرسل|بنرسل|برسلك|ارسلك)\s*(لك|ل[كج])?\s*(ال)?(موقع|لوكيشن|اللوكيشن)|برسلك\s*الموقع/;
   const COMING_NOW = /(^|[\s،,.])(وصلت|وصلنا|واصل|واصلين|واصله|واصلة|([اأ]نا|احنا|صرت|صرنا)\s*قريب(ه|ة|ين)?|قريبين|بالطريق|في\s*الطريق|ع\s*الطريق|على\s*الطريق|جاي|جايه|جاية|جايين|نروح|بنروح|رايح|رايحين|طالع|طالعين|متحرك|متحركين|بعد\s*شوي[اهة]?|الحين|ال[اآ]ن|ا?ليوم|حالي[اًا]*\s*(ف|في|ب)\s*[ء-ي]+|عند\s*(ال)?(بيت|فيلا|فل[ةه]|موقع|منطق[ةه]))($|[\s،,.؟?!])|انتظر\s*(ال)?(لوكيشن|موقع)|وين\s*(ال)?(لوكيشن|موقع)/;
@@ -1122,6 +1129,9 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     if (!texts.length || !texts.some((t) => /موقع|لوكيشن/.test(t))) texts = ["تفضل هذا الموقع", ...texts.filter((t) => !/تفضل\s*هذا\s*الموقع/.test(t))].slice(0, 2);
     out.action = c.prop.visit_method === "lockbox" ? "send_lockbox" : "send_location";
     out.viewing_date = null; out.viewing_time = null; out.handoff_reason = null; out.guard_location_now = true;
+    // R149 (sales review 1 Dec 2026: «بشوفهم متى يفضيو … و نروح نشوف؟» and «قبل لا أجي بيوم بتواصل معك، ما أعرف متى بجي» each got
+    // a visit noted at that minute, then «تحب نحدد لك موعد ثاني ؟» as if he missed it): an unsure time sends the location but notes no visit
+    if (UNSURE_R149.test(saidR130) && !SURE_NOW_R149.test(saidR130)) out.no_location_visit = true;
     if (!["open", "lockbox"].includes(String(c.prop.visit_method || ""))) out.coming_alert = true;
   }
   // R131 (Ahmed 28 Nov 2026, after five clients who named a day got «برسلك الموقع» and nothing: «ايوه اسوي، بس اهم شيء نتاكد
@@ -2128,7 +2138,7 @@ const VISIT_RULES = `تقرأ محادثة واتساب لمكتب عقاري و
 - postponed: العميل قال يبغى يأجل الموعد المسجل وما حدد موعد جديد.
 - done: العميل قال إنه زار العقار أو شافه فعلاً.
 - cancelled: العميل قال إنه ما بيجي أو ألغى موعد متفق عليه.
-- none: أي شي ثاني. طلب اللوكيشن بدون يوم = none. "بمر" أو "بشوف" بدون يوم = none. سؤال "متى يناسبك" من المكتب بدون جواب = none. مقابلة مالك أو وسيط مع المكتب، أو مالك يعرض عقاره = none. موعد قديم فات وما تكلم عنه العميل الحين = none.
+- none: أي شي ثاني. ضغط زر جاهز في الإعلان («أبي أزور … اليوم») لحاله = none لين العميل يأكد يوم بكلامه. العميل قال العقار ما يناسبه أو ميزانيته أقل = none. «بشوف متى يفضون» أو «بتواصل معك قبل لا أجي» = none. طلب اللوكيشن بدون يوم = none. "بمر" أو "بشوف" بدون يوم = none. سؤال "متى يناسبك" من المكتب بدون جواب = none. مقابلة مالك أو وسيط مع المكتب، أو مالك يعرض عقاره = none. موعد قديم فات وما تكلم عنه العميل الحين = none.
 property_id: id العقار من القائمة، بس إذا واضح من المحادثة أي عقار. إذا مو واضح خله null.
 date بصيغة YYYY-MM-DD حسب تاريخ اليوم المكتوب. time بصيغة HH:MM إذا مذكور، وإلا null (العصر=16:00، المغرب=18:00، الصبح=10:00).
 confidence من 0 إلى 1. note سطر قصير بالعربي عن اللي قاله العميل، بدون أسماء.`;
@@ -2138,7 +2148,10 @@ async function watchVisit(msg: any, dry = false) {
     .eq("conversation_id", msg.conversation_id).lte("message_timestamp", msg.message_timestamp).order("message_timestamp", { ascending: false }).limit(16);
   const rows = (hist.data || []).reverse();
   const lastIn = rows.filter((h: any) => h.direction === "inbound").slice(-3).map((h: any) => h.transcript || h.body || "").join(" ");
-  if (!VISIT_HINT.test(lastIn)) return { event: "none", skipped: "no_hint" };
+  // R149 (sales review 1 Dec 2026, 94229288: the ad button «أبي أزور فيلا الرميس اليوم» at 18:15, then «ميزانيتي 38 ألف» and
+  // no interest, was saved as a visit today 16:00): a ready-made ad button is not a day the client chose
+  const lastInTyped = rows.filter((h: any) => h.direction === "inbound").slice(-3).map((h: any) => h.transcript || h.body || "").filter((t: string) => !isAdButtonR149(t)).join(" ");
+  if (!VISIT_HINT.test(lastInTyped)) return { event: "none", skipped: lastInTyped === lastIn ? "no_hint" : "ad_button" };
   const [propsR, openR] = await Promise.all([
     db.from("properties").select("id,type,area,price,bedrooms,land_size,listing_purpose,branch_key").eq("company_id", msg.company_id).in("status", ["available", "reserved"]).eq("archived", false),
     db.from("viewings").select("id,property_id,viewing_date,viewing_time,status,created_via,notes").eq("client_id", msg.client_id).eq("archived", false).in("status", ["scheduled", "confirmed", "postponed"]),
@@ -2149,7 +2162,7 @@ async function watchVisit(msg: any, dry = false) {
     props.map((p: any) => `- id=${p.id} | ${typeAr(p.type)} ${p.listing_purpose === "rent" ? "للإيجار" : "للبيع"} | ${p.area} | ${Number(p.price || 0).toLocaleString("en-US")} | ${p.bedrooms || "?"} غرف | أرض ${p.land_size || "?"}م`).join("\n"),
     "", "مواعيد مسجلة الحين لهذا العميل:", (openR.data || []).map((v: any) => `- ${v.property_id} يوم ${v.viewing_date} الساعة ${String(v.viewing_time || "غير محددة").slice(0, 5)}`).join("\n") || "لا يوجد",
     "", "المحادثة (الأقدم أولاً):",
-    rows.map((h: any) => `[${String(h.message_timestamp).slice(0, 16)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
+    rows.map((h: any) => `[${String(h.message_timestamp).slice(0, 16)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${h.direction === "inbound" && isAdButtonR149(String(h.transcript || h.body || "")) ? `[ضغط زر جاهز في الإعلان: «${short(h.body, 80)}»، مو موعد]` : short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
   const ai = await fetch("https://api.openai.com/v1/responses", {
     method: "POST", headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: VISIT_RULES, input, text: { format: { type: "json_schema", name: "visit_event", strict: true, schema: visitSchema } } }),
@@ -2175,6 +2188,8 @@ async function watchVisit(msg: any, dry = false) {
   let w: any = null;
   if (out.event === "agreed") {
     if ((!prop && !open) || !date || date < today) return { ...out, applied: false, why: "no_property_or_date" };
+    // R149: a new visit today with no hour said is not saved at 16:00 once that hour is (nearly) gone
+    if (!open && !time && date === today && nowHM >= "15:30") return { ...out, applied: false, why: "r149_no_hour_late" };
     // R140 (Ahmed 30 Nov 2026): no night visits; the reply asked for a day time, so a night «agreed» is not saved (no follow-up
     // «كيف شفت البيت» later), unless the client already has a recorded visit (a serious buyer)
     if (time && (time >= "17:30" || time < "06:00")) {
@@ -3180,6 +3195,15 @@ Deno.serve(async (req) => {
     let burstStart = 0;
     history.forEach((h: any, i: number) => { if (h.direction === "outbound") burstStart = i + 1; });
     const burstSaid = history.slice(burstStart).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
+    // R149 (sales review 1 Dec 2026): when the only day in his messages is the ad's ready-made button («أبي أزور فيلا الرميس اليوم»,
+    // tapped, not typed), a location may go but no visit is noted at this minute (the visit is noted when he names a day himself)
+    {
+      const insR149 = history.slice(burstStart).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || ""));
+      const DAY_WORD_R149 = /اليوم|باكر|بكر[ةه]|الحين|ال[اآ]ن|عصر|الصبح|صباح|المغرب|الظهر|الليل|الساع[ةه]|السبت|ال[اأ]حد|ال[اإ]ثنين|الثلاثاء|ال[اأ]ربعاء|الخميس|الجمع[ةه]|وصلت|وصلنا|بالطريق|في\s*الطريق|طالع|جاي/;
+      // (AD_BUTTON_R149 restated here: this block is also run on its own by tests/agent-upgrade)
+      const btnR149 = (t: string) => /^(أبي|ابي|أبغى|ابغى)\s*[اأ]زور\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}\s(اليوم|باكر|بكر[ةه])[\s.!؟?]*$/.test(String(t || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim());
+      if (insR149.some(btnR149) && !insR149.filter((t: string) => !btnR149(t)).some((t: string) => DAY_WORD_R149.test(t))) { out.no_location_visit = true; out.guard_ad_button_no_visit = true; }
+    }
     // R2 / R42: before a visit the agent does not talk about the price being fixed or negotiable, and a discount question gets
     // «شوف العقار أول» + the visit question. The price itself stays; only the negotiation words are taken out.
     const NEGO_SAID = /قابل\s*للتفاوض|غير\s*قابل|يتفاوض|نتفاوض|ننزل|ينزل\s*(السعر|شوي)|نخصم|خصم|(آخر|اخر)\s*سعر|السعر\s*النهائي|(السعر\s*)?(وهو\s*|وهي\s*)?ثابت/;
