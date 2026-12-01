@@ -915,3 +915,9 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - Worse with the new text: a man who had just written «صاحب العقار صاحبي» and «ما عندي وكاله منه» is asked «العقار باسمك ولا تعرضه عن صاحبه ؟» (old text: «خله يتواصل معنا مباشرة»). The R146 line needs «لا تسأله لو قال قبل إنه مب صاحب العقار».
 - Seen on both texts (not from the brain): `landmark_no_guess` answers «الفيلا اللي في الشخاخيط خلف ببيتو ما متوفره حالياً» in 1 run of 4 instead of the R147 handoff; one handoff reason came back as «بعد دراسة السعر: …» instead of «دراسة سعر: …».
 - Not done: no sync, no publish, no brain edit. Waiting for Ahmed. Only 40 chats, not the 100+ he asks for before a publish.
+
+## 1 ديسمبر 2026 — فيديوهات العقارات في يوتيوب + فريق المنصات
+- Buffer مجاني (أحمد سجّل)، وقناة يوتيوب Omanvilla مربوطة. 7 فيديوهات للعقارات المتاحة مجدولة في يوتيوب شورتس، واحد كل يوم 9:30 الصبح من 2 ديسمبر.
+- الطريقة: Business Suite > «...» > Facebook post > Download > Download HD يعطي رابط mp4 بدون علامة انستغرام (720p). وفي Buffer: «+» > Import from URL. انتبه: Buffer يعبّي العنوان من أول سطر، فامسحه (ctrl+a) قبل كتابة العنوان.
+- كتاب التعليمات 9.9 (مختص لكل منصة) و9.10 (يوتيوب عن طريق Buffer). والأدوار في `docs/فريق-المنصات.md`.
+- مهمة مجدولة «تقرير المنصات الأسبوعي» كل أحد 8:41 الصبح، وفيها مراجعة الـ48 ساعة. ما في تشغيل يومي.
