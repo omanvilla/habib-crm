@@ -907,3 +907,11 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - Where the answer lands: a line «شافنا في: <المنصة>» in `clients.notes`. Count per platform: `select substring(notes from 'شافنا في: ([^\n]+)') src, count(*) from clients where notes like '%شافنا في:%' group by 1;`
 - Known limits (told to Ahmed): asked only at a pause with a plain property answer; never asked when a picture or link is in the chat, so those clients have no saved source unless a link or ad click names it.
 
+
+## 1 Dec 2026 (noon Muscat) — the live prompt text is still the 29 Nov sync; dry run of the new brain text
+- Found while refreshing `docs/chat-projects/`: `whatsapp_agent_prompts` (brain, brain_base, knowledge) is still at `29bcd67` (29 Nov 04:33Z). The brain lines written after it (R140, R146, R147, R150, R151, R152, R153; 8 commits to `brain.ts`) never reached the live agent: `agent-prompt-sync` was not run after v129. The code guards of those rules are live (v138 → d59daa2). The golden set runs without `brain_sha`, so it passes on the old text and does not show this.
+- Dry run, nothing sent (dryrun v192, inline, `brain_sha` d59daa2 against no `brain_sha`): golden 23 of 23 on both texts. 40 real chats (last inbound text per chat, 27 Nov to 1 Dec 07:30Z, no open handoff): same action 40 of 40, same words 22; the rest are wording.
+- Better with the new text: an owner who sent the second villa's details is asked «العقار باسمك ولا تعرضه عن صاحبه ؟» (old text: «تمام وصلت تفاصيل الفلتين»), so R146 does not work live in the owner steps today.
+- Worse with the new text: a man who had just written «صاحب العقار صاحبي» and «ما عندي وكاله منه» is asked «العقار باسمك ولا تعرضه عن صاحبه ؟» (old text: «خله يتواصل معنا مباشرة»). The R146 line needs «لا تسأله لو قال قبل إنه مب صاحب العقار».
+- Seen on both texts (not from the brain): `landmark_no_guess` answers «الفيلا اللي في الشخاخيط خلف ببيتو ما متوفره حالياً» in 1 run of 4 instead of the R147 handoff; one handoff reason came back as «بعد دراسة السعر: …» instead of «دراسة سعر: …».
+- Not done: no sync, no publish, no brain edit. Waiting for Ahmed. Only 40 chats, not the 100+ he asks for before a publish.
