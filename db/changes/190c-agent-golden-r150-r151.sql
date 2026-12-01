@@ -45,5 +45,5 @@ INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, 
 ON CONFLICT (name) DO NOTHING;
 INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
  ('broker_with_buyer_visits', 'R152', 'وسيط جاي مع مشتري يحدد وقت الزيارة: ينرسل له اللوكيشن مثل أي زبون، بدون شرط مواصفات زبونه',
-  '99c21f4a-75f0-43eb-99d9-c53834166386', 'بجي مع الزبون اليوم الساعة 4 العصر نشوف الاستراحة', ARRAY[]::text[], ARRAY['مواصفات|ميزاني'], ARRAY['send_location','book_viewing','none'], ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true)
+  '99c21f4a-75f0-43eb-99d9-c53834166386', 'بجي مع الزبون اليوم الساعة 4 العصر نشوف الاستراحة', ARRAY[]::text[], ARRAY['مواصفات|ميزاني'], ARRAY['send_location','send_lockbox','book_viewing','none'], ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true)
 ON CONFLICT (name) DO NOTHING;
