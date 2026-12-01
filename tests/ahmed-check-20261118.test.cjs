@@ -51,7 +51,9 @@ test('brain: vague call talk is asked first; a clear call request stays a silent
   const b=read('supabase/functions/whatsapp-reply-agent/brain.ts');
   assert.match(b,/كلام غامض عن اتصال بدون طلب صريح ولا موضوع .* ما يتحوّل/);
   assert.match(b,/تفضل وش استفسارك ؟/);
-  assert.match(b,/الطلب الصريح \("اتصل علي"، "ممكن رقمك"، "متى تتصلون"\) تحويل ساكت/);
+  // 1 Dec 2026 (R151, Ahmed: «ما رضى يقول عن موضوعه هذا ما يجيني»): the silent handoff is for a request whose subject is known
+  assert.match(b,/الطلب الصريح \("اتصل علي"، "ممكن رقمك"، "متى تتصلون"\) وموضوعه معروف: تحويل ساكت/);
+  assert.match(b,/بدون أي موضوع معروف: R151/);
   assert.doesNotMatch(b,/"كلمني"، "ابي اتصال"\)/,'«ابي اتصال» is a clear request, not a vague example');
 });
 test('home rule (Ahmed 18 Nov): waiting buyers and contracts are tiles that open a sheet, never open boxes',()=>{
