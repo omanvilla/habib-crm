@@ -915,3 +915,8 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - Worse with the new text: a man who had just written «صاحب العقار صاحبي» and «ما عندي وكاله منه» is asked «العقار باسمك ولا تعرضه عن صاحبه ؟» (old text: «خله يتواصل معنا مباشرة»). The R146 line needs «لا تسأله لو قال قبل إنه مب صاحب العقار».
 - Seen on both texts (not from the brain): `landmark_no_guess` answers «الفيلا اللي في الشخاخيط خلف ببيتو ما متوفره حالياً» in 1 run of 4 instead of the R147 handoff; one handoff reason came back as «بعد دراسة السعر: …» instead of «دراسة سعر: …».
 - Not done: no sync, no publish, no brain edit. Waiting for Ahmed. Only 40 chats, not the 100+ he asks for before a publish.
+
+## 2026-12-01 — Cut Claude plan usage (thread «خفّف استهلاك الباقة»)
+- Disabled (not deleted): «فحص سكربت عمان ريل اليومي» trig_01ALdvzF9CwmXKGzUuDMPkkp, «قائمة ساعة الفلوس» trig_012QLP2tEEv2uTVGFGWtSXnW, old «ملخص الصباح» trig_01EzLx1qYxaNv5RwMhAzmgUL (its prompt can't be edited by tool).
+- New «ملخص الصباح + ساعة الفلوس» trig_012ufiQpM5XAy7TYPeEVKxrN, 7:52 Muscat daily: old morning steps + Omanreal script check + money-hour (Sun–Thu) / Saturday meeting numbers, all rules copied verbatim, limit 25 lines. First run 2 Dec.
+- Rulebook 9.9: max 3 threads at once, close each thread when done, Fable only for big meetings.
