@@ -789,7 +789,16 @@ export function rentGuard(out: any, prop: any, said: string, ours: string[] = []
     const n = texts.length;
     texts = texts.filter((t) => !(t.length <= 200 && R150_OPEN_LINE.test(t)));
     if (texts.length !== n) out.guard_r150_key = "open_line_removed";
-    if (going && !texts.some((t) => t.includes(key)) && !sentBefore(key)) { texts.push(key); out.guard_r150_key = "sent"; }
+    // the model's own words about the key: with the location they give way to the office line; before any location they go
+    const KEY_TALK = /مفتاح|بيب\s*التنكر/;
+    if (going && !sentBefore(key)) {
+      texts = texts.filter((t) => !(t.length <= 200 && KEY_TALK.test(t) && !t.includes(key)));
+      if (!texts.some((t) => t.includes(key))) { texts.push(key); out.guard_r150_key = "sent"; }
+    } else if (!going && !sentBefore(key)) {
+      const m = texts.length;
+      texts = texts.filter((t) => !(t.length <= 200 && KEY_TALK.test(t)));
+      if (texts.length !== m) out.guard_r150_key = "held_until_location";
+    }
   }
   if (prop.listing_purpose === "rent" && ["tenant", "buyer"].includes(String(out.category || ""))) {
     const facts = `${prop.public_details || ""} ${prop.description || ""} ${prop.marketing || ""}`;
@@ -3698,6 +3707,9 @@ Deno.serve(async (req) => {
     // from the FINAL reply (after the R9 redirect and arabicOnly), so what the draft records is what the customer gets (10 Nov)
     const actionMsgs: any[] = [];
 
+    // R150d (post-publish check, 1 Dec): the model read «المفتاح» as a lockbox and the visit went to Ahmed as «صورة الرمز غير
+    // مرفوعة». A key left at the property has no lockbox and no code photo: it is a plain location.
+    if (out.action === "send_lockbox" && prop?.visit_method !== "lockbox" && keyLine(prop)) { out.action = "send_location"; out.guard_r150_key_lockbox = true; }
     if (out.action === "send_location" || out.action === "send_lockbox") {
       // (R74 may pick the property by area when the model gave none: then it is out.property_id)
       const mapProp = prop || props.find((p: any) => p.id === out.property_id);

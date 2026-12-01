@@ -93,6 +93,16 @@ test('R150d (review): no location going out = no key; the ad first reply loses �
   out = F.rentGuard(o({ action: 'send_location', reply_messages: ['الفيلا مفتوحة تقدر تشوفها على راحتك'] }), { ...rent, visit_method: 'open', visit_instructions: null }, 'بروح');
   assert.deepStrictEqual(out.reply_messages, ['الفيلا مفتوحة تقدر تشوفها على راحتك']);
 });
+test('R150d (post-publish check): the model's own key words give way to the office line; no key talk before the location', () => {
+  let out = F.rentGuard(o({ action: 'send_location', reply_messages: ['المفتاح في بيب التنكر عند الفيلا', 'بعد ما تخلصين المعاينة رجعي المفتاح نفس المكان'] }), keyed, 'بروح الحين ارسل الموقع');
+  assert.deepStrictEqual(out.reply_messages, [KEY]);
+  out = F.rentGuard(o({ reply_messages: ['الفيلا مفتاحها في بيب التنكر', VISIT] }), keyed, 'كيف ادخل ؟');
+  assert.deepStrictEqual(out.reply_messages, [VISIT]); assert.strictEqual(out.guard_r150_key, 'held_until_location');
+  // after the location and the key line went out, his question about the key is answered freely
+  out = F.rentGuard(o({ reply_messages: ['المفتاح في بيب التنكر جنب الباب'] }), keyed, 'وين المفتاح ما لقيته', [KEY]);
+  assert.deepStrictEqual(out.reply_messages, ['المفتاح في بيب التنكر جنب الباب']);
+  assert.match(idx, /out\.action === "send_lockbox" && prop\?\.visit_method !== "lockbox" && keyLine\(prop\)/);
+});
 test('rentGuard leaves a reply it does not touch exactly as it was', () => {
   const lines = ['١', '٢', '٣', '٤'];
   assert.deepStrictEqual(F.rentGuard(o({ reply_messages: lines }), rent, 'هلا').reply_messages, lines);
