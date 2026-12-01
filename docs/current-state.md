@@ -2,7 +2,7 @@
 
 Updated 2026-11-17. Read AGENTS.md. Latest owner instructions govern. Previous Instagram discovery, design, audit history and outstanding limits remain in [the v16 archive](current-state-v16-20261021.md).
 
-**Live pins, 1 Dec 2026 (this line supersedes older pins below; history in PROJECT_HANDOFF.md):** `whatsapp-reply-agent` v136 → `f53ff8d` (R150 rent answers and key line, R151 call with no subject; Ahmed card «انشر الحين» 10:13 AM Muscat; rollback `de70389`), `whatsapp-reply-audit` v24 and the dry-run copy v185 on the same commit. Before any agent publish: golden set (SQL190) on the dry-run copy pinned to the same commit.
+**Live pins, 1 Dec 2026 (this line supersedes older pins below; history in PROJECT_HANDOFF.md):** `whatsapp-reply-agent` v138 → `d59daa2` (R153 «شفتنا وين» source question, R150b rent negotiation line; Ahmed card «انشر الحين» 11:16 AM Muscat; rollback `fe8b167` = v137, before it `f53ff8d` = v136), `whatsapp-reply-audit` v26 and the dry-run copy v192 on the same commit. Before any agent publish: golden set (SQL190) on the dry-run copy pinned to the same commit.
 
 > **Date note.** The sections headed «12 November 2026» below (and «12 Nov» / «12 نوفمبر» in R32–R35, SQL90/91 comments, file
 > names `*_20261112*` and commit messages) were all written on **11 November 2026** (afternoon, Oman time); the date was mislabeled.

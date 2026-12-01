@@ -899,3 +899,11 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - 06:49Z: live `whatsapp-reply-agent` v137 → fe8b167 (PR #164, Ahmed's card). Rollback f53ff8d. Audit v25, dry run v188. SQL192 applied live (known videos).
 - R153 (Ahmed: «نخلي العقل يسأل كل زبون جديد شفتنا وين … في وقت مناسب»): `sourceAskGuard` in the final-send-guard block adds «شفتنا وين اذا ما عليك امر ؟» once per client, only in a reply with no other question, never in our first reply, price talk, a handoff, or when the chat shows the source (link, ad referral, media, his words). His answer (`seenOn`) is saved as «شافنا في: …» in `clients.notes`. Brain line tells the model not to ask it itself. Tests: agent-source-ask-r153. Also: Persian digits read in the 20k photo (Codex P2 on #164).
 - Honest limit: it fires only at a pause (a reply with no question), so many chats will never be asked; most clients arrive with a reel link anyway. If Ahmed wants more coverage, the next step is asking it together with the visit-time question.
+
+## 1 Dec 2026 (11:20 AM Muscat) — live v138 (R153 «شفتنا وين»)
+- 07:18Z, Ahmed's card «انشر الحين»: live `whatsapp-reply-agent` v138 → d59daa2 (PR #167 squash). Rollback fe8b167 (v137). Audit v26 and dry run v192 on the same commit.
+- Golden set on c698953 (same agent code as d59daa2): 23 of 23 (run `rc698953`). Dry-run smoke on two real chats after the merge: healthy, no question after «العفو».
+- Last fix before merge: `seenOn` saves the platform named first and skips one the client negates («في الفيسبوك، ما استخدم انستغرام» → فيسبوك).
+- Where the answer lands: a line «شافنا في: <المنصة>» in `clients.notes`. Count per platform: `select substring(notes from 'شافنا في: ([^\n]+)') src, count(*) from clients where notes like '%شافنا في:%' group by 1;`
+- Known limits (told to Ahmed): asked only at a pause with a plain property answer; never asked when a picture or link is in the chat, so those clients have no saved source unless a link or ad click names it.
+
