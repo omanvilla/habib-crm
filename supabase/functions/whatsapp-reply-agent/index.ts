@@ -224,7 +224,7 @@ export function video20kGuard(out: any, history: any[]) {
   const photoAd = (h: any) => {
     const a = h?.property_image_analysis;
     if (!(h?.direction === "inbound" && h?.message_type === "image" && a && a.is_property_listing === true && a.is_property_document !== true)) return false;
-    const t = String(a.visible_text || "").replace(/\n+/g, " ").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    const t = String(a.visible_text || "").replace(/\n+/g, " ").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
     const big = [...t.matchAll(/(^|[^0-9])(\d{2,3}\s*[,٬.]\s*\d{3}|\d{5,6})(?![0-9])/g)].map((m) => m[2].replace(/[^0-9]/g, ""));
     return /بركا/.test(t) && /(^|[^0-9])20\s*(الف|ألف)|عشرين\s*(الف|ألف)|(^|[^0-9])20\s*[,٬.]\s*000(?![0-9])/.test(t) && /فيل|فله|(^|[^ء-ي])(بيت|منزل)($|[^ء-ي])/.test(t)
       && !/(^|[^ء-ي])(شق[هة]|شقق|مقدم|دفع[هة]|قرض|عربون|اقساط|أقساط|ايجار|إيجار|للايجار|للإيجار|مزرع[هة])/.test(t) && !v20OtherPrice(t) && !big.some((n) => n !== "20000");
@@ -260,6 +260,46 @@ export function video20kGuard(out: any, history: any[]) {
     out.video20k = "told";
   } else return out;
   out.crm_note = `فيديو الـ 20 ألف (مب تابع لنا، R141)${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1000);
+  return out;
+}
+// R153 (Ahmed 1 Dec 2026: «نخلي العقل يسأل كل زبون جديد شفتنا وين عشان نعرف اي منصة تجيب زباين … بس لازم السؤال ينسأل في وقت
+// مناسب»): one question, once per client, at a pause: not in our first reply, not next to another question, not in price talk,
+// and never when the chat already shows where he came from (a link, an ad click, a picture or video he sent, his own words).
+export const R153_Q = "شفتنا وين اذا ما عليك امر ؟";
+const R153_ASKED = /شفتنا\s*وين|وين\s*شفت(نا|\s*(ال)?[اإ]علان)|من\s*وين\s*(عرفتنا|وصلت\s*لنا)/;
+const R153_LINK = /instagram\.com|instagr\.am|tiktok\.com|youtu\.?be|facebook\.com|fb\.watch|fb\.me|omanreal|opensooq|snapchat\.com/i;
+const R153_PLATFORMS = [
+  { n: "انستغرام", re: /[اإ]نست[اغق]|insta/i }, { n: "تيك توك", re: /تي?ك\s*تو?ك|tik\s*tok/i }, { n: "يوتيوب", re: /يوتيوب|you\s*tube/i },
+  { n: "فيسبوك", re: /فيس\s*بوك|الفيس|facebook/i }, { n: "سناب شات", re: /سناب|snap/i }, { n: "عمان ريل", re: /عمان\s*ريل|oman\s*real/i },
+  { n: "السوق المفتوح", re: /السوق\s*المفتوح|open\s*sooq/i }, { n: "قوقل", re: /قوقل|جوجل/ }, { n: "لوحة على العقار", re: /(ال)?لوح[ةه]|يافط[ةه]/ },
+  { n: "واتساب (ستوري أو قروب)", re: /ستوري|حال[ةه]\s*(ال)?وات|قروب|جروب/ }, { n: "من أحد يعرفنا", re: /صديق|صاحبي|ربيع[يك]|واحد\s*(قال|خبر|عطا)|زميل|نصحني|عن\s*طريق\s*(واحد|شخص|احد|أحد)/ },
+];
+export function seenOn(t: string) { const x = String(t || ""); const hit = R153_PLATFORMS.find((p) => p.re.test(x)); return hit ? hit.n : ""; }
+const R153_PRICE = /تفاوض|تخفيض|خصم|[اآ]خر\s*(سعر|كم)|نهائي|غالي|كم\s*(ال)?(سعر|[اإ]يجار)|بكم|عربون|مقدم|قرض|بنك|تمويل/;
+// history: the chat rows the agent read (oldest first). notes: the client's saved notes. Returns out, with out.seen_on (his answer,
+// to save) or out.guard_r153 = "asked" when the question was added.
+export function sourceAskGuard(out: any, history: any[], notes = "") {
+  const body = (h: any) => String(h?.transcript || h?.body || "");
+  const hist = history || [];
+  const outb = hist.filter((h: any) => h.direction === "outbound"), inb = hist.filter((h: any) => h.direction === "inbound");
+  let lo = -1; hist.forEach((h: any, i: number) => { if (h.direction === "outbound") lo = i; });
+  const burst = hist.slice(lo + 1).filter((h: any) => h.direction === "inbound").map(body).join("\n");
+  const known = /شافنا في:/.test(String(notes || ""));
+  // his answer to our question (the reply right after it), or the platform he names by himself
+  if (!known && lo >= 0 && R153_ASKED.test(body(hist[lo]))) { const p = seenOn(burst); if (p) out.seen_on = p; }
+  if (known || out.seen_on) return out;
+  const texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
+  if (!texts.length || !["none", "book_viewing", "send_location", "send_lockbox"].includes(String(out.action || ""))) return out;
+  if (!["buyer", "tenant"].includes(String(out.category || ""))) return out;
+  if (outb.length < 1 || outb.length > 12) return out;                         // not the first reply, and not an old chat
+  if (outb.some((h: any) => R153_ASKED.test(body(h)))) return out;              // once
+  if (texts.some((t) => /[؟?]/.test(t))) return out;                            // never next to another question
+  const allIn = inb.map(body).join("\n");
+  if (R153_LINK.test(allIn) || seenOn(allIn)) return out;                       // the chat already says where
+  if (hist.some((h: any) => h.direction === "inbound" && (["image", "video"].includes(String(h.message_type || "")) || h.referral || h.property_link_key))) return out;
+  if (R153_PRICE.test(burst) || texts.some((t) => /نتكلم في[هة]?|السعر|ناسبتك|ناسبك/.test(t))) return out;   // not in price talk
+  if (out.video20k || out.fact_handoff || out.guard_r151_call_topic) return out;
+  out.reply_messages = [...texts, R153_Q]; out.guard_r153 = "asked";
   return out;
 }
 // </final-send-guard>
@@ -3824,6 +3864,8 @@ Deno.serve(async (req) => {
     if (!redo) try { video20kGuard(out, history); if (out.video20k && !(out.reply_messages || []).length) actionMsgs.length = 0; } catch (e) { console.error("[reply-agent] video20k", String((e as any)?.message || e)); }
     // R15b: only a name he typed (stated now, or saved earlier and different from the WhatsApp name)
     try { mascGuard(out, out.client_name_stated || (String(client.name || "").trim() !== String(conv.customer_name || "").trim() ? client.name : "")); } catch (_) { /* optional */ }
+    // R153: «شفتنا وين» once, at a pause; his answer is kept on the client
+    if (!redo) try { sourceAskGuard(out, history, String(client.notes || "")); } catch (e) { console.error("[reply-agent] r153", String((e as any)?.message || e)); }
     // R138: an owner question keeps the chat with the agent («سألنا صاحب الفيلا ونرد عليك») and is queued for the owner
     if (!redo && out.action === "handoff" && UNKNOWN_Q.test(String(out.handoff_reason || ""))) {
       try {
@@ -3863,6 +3905,15 @@ Deno.serve(async (req) => {
         await db.from("whatsapp_reply_drafts").update({ status: "superseded", superseded_at: new Date().toISOString(), approver_note: "العميل يكمل نفس الموضوع على الرقم الثاني" }).eq("conversation_id", otherConvId).eq("status", "pending");
         await db.from("whatsapp_outreach_queue").update({ status: "skipped", reason: "other_branch" }).eq("conversation_id", otherConvId).eq("status", "pending");
       } catch (_) { /* optional */ }
+    }
+    // R153: where he saw us, said in answer to our question, stays in the client's notes (read by the source report)
+    if (!review && out.seen_on && !/شافنا في:/.test(String(client.notes || ""))) {
+      try {
+        const line = `شافنا في: ${String(out.seen_on).slice(0, 40)}`;
+        const notes2 = client.notes ? `${client.notes}\n${line}` : line;
+        await db.from("clients").update({ notes: notes2 }).eq("id", client.id);
+        client.notes = notes2;
+      } catch (e) { console.error("[reply-agent] seen on", String((e as any)?.message || e)); }
     }
     // the client said their name, or was asked once and did not: the note says the saved name is not their real one
     if (!review && (out.client_name_stated || out.name_declined)) {
