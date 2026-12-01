@@ -252,7 +252,7 @@ export function video20kGuard(out: any, history: any[]) {
     const otherAsk = msgs.some((m: string) => !isV20msg(m) && !V20_SIGN.test(m) && !V20_ACK.test(m.trim()) && m.replace(/\s+/g, "").length > 8
       && !/^\s*(ال)?(سلام|السلام|مرحبا|هلا|صباح|مساء)/.test(m));
     const kept = otherAsk ? (out.reply_messages || []).flatMap((x: any) => String(x || "").split(/\n+/)).map((l: string) => l.trim())
-      .filter((l: string) => l && !/^\s*وعليكم\s*السلام/.test(l) && !/(20|٢٠|عشرين)|تابع\s*لنا|حسابنا|تزيد\s*شوي|اسمك\s*الكريم/.test(l)) : [];
+      .filter((l: string) => l && !/^\s*وعليكم\s*السلام/.test(l) && !/^\s*تفضل[يو]?\s*$/.test(l) && !/(20|٢٠|عشرين)|تابع\s*لنا|حسابنا|تزيد\s*شوي|اسمك\s*الكريم/.test(l)) : [];
     // he sent a picture of the ad, not the reel: «الإعلان», in the words Ahmed approved (1 Dec)
     const byPhoto = photo && !msgs.some(isV20msg);
     out.reply_messages = [[...greet, byPhoto ? V20_PHOTO_LINE : V20_LINE].join("\n\n"), ...(kept.length ? [kept.join("\n")] : [])];
