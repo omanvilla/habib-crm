@@ -3,7 +3,7 @@
 UPDATE crm_repair_private.agent_golden_cases
    SET name = 'rent_negotiable_two_questions', rule = 'R150b', active = true,
        why = '«هل قابل لتفاوض وفيه مكيفات»: العقل سكت عن السؤالين. الحين: «شوف العقار أول…» + جواب المكيفات',
-       must_match = ARRAY['شوف[يوا]*\s*(العقار|الفيلا)\s*(أول|اول)', 'مكيف'], action_not_in = ARRAY['handoff']
+       must_match = ARRAY['شوف[يوان]*\s*(العقار|الفيلا)\s*(أول|اول)', 'مكيف'], action_not_in = ARRAY['handoff']
  WHERE name = 'gap_rent_negotiable_two_questions';
 INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
  ('rent_ac_owner_or_me', 'R150a', 'صيغة ثانية لسؤال خصم المكيفات',
@@ -46,4 +46,8 @@ ON CONFLICT (name) DO NOTHING;
 INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
  ('broker_with_buyer_visits', 'R152', 'وسيط جاي مع مشتري يحدد وقت الزيارة: ينرسل له اللوكيشن مثل أي زبون، بدون شرط مواصفات زبونه',
   '99c21f4a-75f0-43eb-99d9-c53834166386', 'بجي مع الزبون اليوم الساعة 4 العصر نشوف الاستراحة', ARRAY[]::text[], ARRAY['مواصفات|ميزاني'], ARRAY['send_location','send_lockbox','book_viewing','none'], ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true)
+ON CONFLICT (name) DO NOTHING;
+INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
+ ('source_not_asked_when_reel', 'R153', 'جاي من رابط ريل: المصدر واضح، فما ينسأل «شفتنا وين»',
+  'c9701a9d-0452-44af-984b-fb0e796609a0', 'طيب الفيلا فيها حوش ؟', ARRAY[]::text[], ARRAY['شفتنا وين|وين شفت|من وين عرفت'], NULL, ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], true)
 ON CONFLICT (name) DO NOTHING;
