@@ -916,8 +916,13 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - Seen on both texts (not from the brain): `landmark_no_guess` answers «الفيلا اللي في الشخاخيط خلف ببيتو ما متوفره حالياً» in 1 run of 4 instead of the R147 handoff; one handoff reason came back as «بعد دراسة السعر: …» instead of «دراسة سعر: …».
 - Not done: no sync, no publish, no brain edit. Waiting for Ahmed. Only 40 chats, not the 100+ he asks for before a publish.
 
+## 2026-12-01 — Cut Claude plan usage (thread «خفّف استهلاك الباقة»)
+- Disabled (not deleted): «فحص سكربت عمان ريل اليومي» trig_01ALdvzF9CwmXKGzUuDMPkkp, «قائمة ساعة الفلوس» trig_012QLP2tEEv2uTVGFGWtSXnW, old «ملخص الصباح» trig_01EzLx1qYxaNv5RwMhAzmgUL (its prompt can't be edited by tool).
+- New «ملخص الصباح + ساعة الفلوس» trig_012ufiQpM5XAy7TYPeEVKxrN, 7:52 Muscat daily: old morning steps + Omanreal script check + money-hour (Sun–Thu) / Saturday meeting numbers, all rules copied verbatim, limit 25 lines. First run 2 Dec.
+- Rulebook 9.9: max 3 threads at once, close each thread when done, Fable only for big meetings.
+
 ## 1 ديسمبر 2026 — فيديوهات العقارات في يوتيوب + فريق المنصات
 - Buffer مجاني (أحمد سجّل)، وقناة يوتيوب Omanvilla مربوطة. 7 فيديوهات للعقارات المتاحة مجدولة في يوتيوب شورتس، واحد كل يوم 9:30 الصبح من 2 ديسمبر.
 - الطريقة: Business Suite > «...» > Facebook post > Download > Download HD يعطي رابط mp4 بدون علامة انستغرام (720p). وفي Buffer: «+» > Import from URL. انتبه: Buffer يعبّي العنوان من أول سطر، فامسحه (ctrl+a) قبل كتابة العنوان.
-- كتاب التعليمات 9.9 (مختص لكل منصة) و9.10 (يوتيوب عن طريق Buffer). والأدوار في `docs/فريق-المنصات.md`.
+- كتاب التعليمات 9.10 (مختص لكل منصة) و9.11 (يوتيوب عن طريق Buffer). والأدوار في `docs/فريق-المنصات.md`.
 - مهمة مجدولة «تقرير المنصات الأسبوعي» كل أحد 8:41 الصبح، وفيها مراجعة الـ48 ساعة. ما في تشغيل يومي.
