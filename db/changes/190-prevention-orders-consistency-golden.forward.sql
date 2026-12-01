@@ -176,6 +176,7 @@ CREATE TABLE IF NOT EXISTS crm_repair_private.agent_golden_cases (
   action_in text[],                  -- action must be one of these
   action_not_in text[],              -- action must be none of these
   analysis_null text[] NOT NULL DEFAULT '{}',   -- these analysis keys must be null (e.g. viewing_date)
+  analysis_true text[] NOT NULL DEFAULT '{}',   -- these analysis keys must be true (e.g. no_location_visit: no visit is saved)
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -194,6 +195,7 @@ CREATE TABLE IF NOT EXISTS crm_repair_private.agent_golden_results (
   collected_at timestamptz,
   UNIQUE (run_tag, case_id)
 );
+ALTER TABLE crm_repair_private.agent_golden_cases ADD COLUMN IF NOT EXISTS analysis_true text[] NOT NULL DEFAULT '{}';
 ALTER TABLE crm_repair_private.agent_golden_cases ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crm_repair_private.agent_golden_results ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON crm_repair_private.agent_golden_cases, crm_repair_private.agent_golden_results FROM PUBLIC, anon, authenticated;
@@ -265,6 +267,11 @@ BEGIN
       FOREACH p IN ARRAY r.analysis_null LOOP
         IF jsonb_typeof(v_resp->'analysis'->p) IS DISTINCT FROM 'null' AND (v_resp->'analysis') ? p THEN
           v_fails := v_fails || ('analysis.' || p || ' = ' || left((v_resp->'analysis'->p)::text, 60));
+        END IF;
+      END LOOP;
+      FOREACH p IN ARRAY r.analysis_true LOOP
+        IF (v_resp->'analysis'->>p) IS DISTINCT FROM 'true' THEN
+          v_fails := v_fails || ('analysis.' || p || ' is not true');
         END IF;
       END LOOP;
     END IF;
