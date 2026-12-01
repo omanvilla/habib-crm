@@ -28,7 +28,8 @@ test('R149 ad buttons', () => {
 test('R149 wiring', () => {
   assert.match(idx, /if \(UNSURE_R149\.test\(saidR130\) && !SURE_NOW_R149\.test\(saidR130\)\) out\.no_location_visit = true;/);
   assert.match(idx, /filter\(\(t: string\) => !isAdButtonR149\(t\)\)/);
-  assert.match(idx, /daysR149\.every\(\(t: string\) => BTN_R149\.test\(t\)\)\) out\.no_location_visit = true;/);
+  assert.match(idx, /insR149\.some\(btnR149\)/);
+  assert.match(idx, /out\.no_location_visit = true; out\.guard_ad_button_no_visit = true;/);
   assert.match(idx, /ضغط زر جاهز في الإعلان: «/);
   assert.match(idx, /why: "r149_no_hour_late"/);
   // nowHM is declared before the R149 late check uses it

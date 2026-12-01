@@ -1162,10 +1162,6 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     out.action = "send_location"; out.handoff_reason = null; out.guard_location_on_day = true;
     // a day ahead or an unsure one: no visit is noted at today's hour (the visit extractor notes the day he gives)
     if (vague || (OTHER_DAY_R131.test(saidR131) && !out.viewing_date) || (!TODAY_R131.test(saidR131) && !out.viewing_date)) out.no_location_visit = true;
-    // R149: the ad's ready-made button («أبي أزور فيلا الرميس اليوم», tapped, not typed) sends the location but notes no visit
-    const BTN_R149 = /^(أبي|ابي|أبغى|ابغى)\s*[اأ]زور\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}\s(اليوم|باكر|بكر[ةه])[\s.!؟?]*$/;
-    const daysR149 = String(c.burstSaid || "").split(/\n+/).map((t: string) => t.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim()).filter((t: string) => VISIT_VERB.test(t) || DAY_SURE.test(t));
-    if (daysR149.length && daysR149.every((t: string) => BTN_R149.test(t))) out.no_location_visit = true;
   }
   // (dry run 30 Nov, also on the live code: «وين موقع مكتبكم؟» got the office address AND the villa's map link) a question about
   // the office's place answered with the office address sends no property location
@@ -3194,6 +3190,15 @@ Deno.serve(async (req) => {
     let burstStart = 0;
     history.forEach((h: any, i: number) => { if (h.direction === "outbound") burstStart = i + 1; });
     const burstSaid = history.slice(burstStart).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
+    // R149 (sales review 1 Dec 2026): when the only day in his messages is the ad's ready-made button («أبي أزور فيلا الرميس اليوم»,
+    // tapped, not typed), a location may go but no visit is noted at this minute (the visit is noted when he names a day himself)
+    {
+      const insR149 = history.slice(burstStart).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || ""));
+      const DAY_WORD_R149 = /اليوم|باكر|بكر[ةه]|الحين|ال[اآ]ن|عصر|الصبح|صباح|المغرب|الظهر|الليل|الساع[ةه]|السبت|ال[اأ]حد|ال[اإ]ثنين|الثلاثاء|ال[اأ]ربعاء|الخميس|الجمع[ةه]|وصلت|وصلنا|بالطريق|في\s*الطريق|طالع|جاي/;
+      // (AD_BUTTON_R149 restated here: this block is also run on its own by tests/agent-upgrade)
+      const btnR149 = (t: string) => /^(أبي|ابي|أبغى|ابغى)\s*[اأ]زور\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}\s(اليوم|باكر|بكر[ةه])[\s.!؟?]*$/.test(String(t || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim());
+      if (insR149.some(btnR149) && !insR149.filter((t: string) => !btnR149(t)).some((t: string) => DAY_WORD_R149.test(t))) { out.no_location_visit = true; out.guard_ad_button_no_visit = true; }
+    }
     // R2 / R42: before a visit the agent does not talk about the price being fixed or negotiable, and a discount question gets
     // «شوف العقار أول» + the visit question. The price itself stays; only the negotiation words are taken out.
     const NEGO_SAID = /قابل\s*للتفاوض|غير\s*قابل|يتفاوض|نتفاوض|ننزل|ينزل\s*(السعر|شوي)|نخصم|خصم|(آخر|اخر)\s*سعر|السعر\s*النهائي|(السعر\s*)?(وهو\s*|وهي\s*)?ثابت/;
