@@ -93,7 +93,7 @@ test('R150d (review): no location going out = no key; the ad first reply loses �
   out = F.rentGuard(o({ action: 'send_location', reply_messages: ['الفيلا مفتوحة تقدر تشوفها على راحتك'] }), { ...rent, visit_method: 'open', visit_instructions: null }, 'بروح');
   assert.deepStrictEqual(out.reply_messages, ['الفيلا مفتوحة تقدر تشوفها على راحتك']);
 });
-test('R150d (post-publish check): the model's own key words give way to the office line; no key talk before the location', () => {
+test('R150d (post-publish check): the model key words give way to the office line; no key talk before the location', () => {
   let out = F.rentGuard(o({ action: 'send_location', reply_messages: ['المفتاح في بيب التنكر عند الفيلا', 'بعد ما تخلصين المعاينة رجعي المفتاح نفس المكان'] }), keyed, 'بروح الحين ارسل الموقع');
   assert.deepStrictEqual(out.reply_messages, [KEY]);
   out = F.rentGuard(o({ reply_messages: ['الفيلا مفتاحها في بيب التنكر', VISIT] }), keyed, 'كيف ادخل ؟');
