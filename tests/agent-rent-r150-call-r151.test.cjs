@@ -118,6 +118,17 @@ test('R150d (review of #162): no silence, no lost fact, no office note', () => {
   // an office note on the same line stays in the office
   assert.strictEqual(F.keyLine({ visit_method: 'open', visit_instructions: 'للزبون: المفتاح في بيب التنكر عند الفيلا. للمكتب: المالك سالم 99123456' }), 'المفتاح في بيب التنكر عند الفيلا');
 });
+test('R150b (golden run 1 Dec): a negotiation question the model skipped still gets the R16 line', () => {
+  let out = F.rentGuard(o({ category: 'tenant', reply_messages: ['وعليكم السلام ورحمة الله وبركاته', 'الفيلا بدون مكيفات وبدون أثاث وتركيب المكيفات على المستأجر', 'متى يناسبك تزورين ؟'] }), rent, 'السلام عليكم الايجار قابل للتفاوض ؟ وفيها مكيفات ؟');
+  assert.deepStrictEqual(out.reply_messages.slice(-2), ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزورين ؟']);
+  // already answered, already said, or no such question: nothing is added
+  out = F.rentGuard(o({ category: 'tenant', reply_messages: ['بالنسبة للتفاوض شوفي الفيلا اول واذا ناسبتك نتكلم في السعر'] }), rent, 'قابل للتفاوض ؟');
+  assert.strictEqual(out.guard_r150_rent_line, undefined);
+  out = F.rentGuard(o({ category: 'tenant', reply_messages: ['فيها 4 غرف'] }), rent, 'قابل للتفاوض ؟', ['شوف العقار أول واذا ناسبك نتكلم في السعر']);
+  assert.strictEqual(out.guard_r150_rent_line, undefined);
+  out = F.rentGuard(o({ category: 'tenant', reply_messages: ['فيها 4 غرف'] }), rent, 'كم غرفة ؟');
+  assert.strictEqual(out.guard_r150_rent_line, undefined);
+});
 test('rentGuard leaves a reply it does not touch exactly as it was', () => {
   const lines = ['١', '٢', '٣', '٤'];
   assert.deepStrictEqual(F.rentGuard(o({ reply_messages: lines }), rent, 'هلا').reply_messages, lines);

@@ -907,6 +907,14 @@ export function rentGuard(out: any, prop: any, said: string, ours: string[] = []
         out.guard_r150_ac = true;
       }
     }
+    // b. he asked if the rent can come down and the model answered everything else (golden run 1 Dec, one in four): the R16 line
+    // is put in, so the question is never left without an answer
+    const R16_RENT = "شوف العقار أول واذا ناسبك نتكلم في السعر";
+    if (priceToo && out.action === "none" && texts.length > 0 && !texts.some((t) => /نتكلم في|السعر|تفاوض|ثابت|الايجار\s*(النهائي|ثابت)/.test(t)) && !sentBefore(R16_RENT)) {
+      let at = texts.length;
+      while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
+      texts.splice(at, 0, R16_RENT); out.guard_r150_rent_line = true;
+    }
     // c. the contract length only when he asks: a short line that says nothing else
     if (!R150_TERM_ASK.test(sayS)) {
       const kept = texts.filter((t) => !(t.length <= 60 && R150_TERM_LINE.test(t) && !/[0-9٠-٩]/.test(t)));
