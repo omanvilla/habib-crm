@@ -158,3 +158,18 @@ test('R135 the «شوف العقار أول» line comes before the questions', 
   const out = factGuard(sent(['متى يناسبك تزور ؟', 'اسمك الكريم ؟', 'شوف العقار أول واذا ناسبك نتكلم في السعر']), RUMAIS, ALL, 'كم آخر سعر');
   assert.deepStrictEqual(out.reply_messages, ['شوف العقار أول واذا ناسبك نتكلم في السعر', 'متى يناسبك تزور ؟', 'اسمك الكريم ؟']);
 });
+
+test('98187422 (1 Dec): the price line is added only when the client talked price', () => {
+  const RENT = '- id=92c3 | فيلا للإيجار | الرميس، 340 ريال شهرياً';
+  const reply = () => sent(['للإيجار فيلا في الرميس بركاء\nالإيجار: 340 ريال شهرياً', 'الإيجار قابل للتفاوض بعد المعاينة', 'تحب تشوفها ؟']);
+  let out = factGuard(reply(), RENT, RENT, 'هذا اقصد بكم الإيجار والتفاصيل');
+  assert.deepStrictEqual(out.reply_messages, ['للإيجار فيلا في الرميس بركاء\nالإيجار: 340 ريال شهرياً', 'تحب تشوفها ؟']);
+  // price talk in any other words keeps the line, and a reply is never left empty
+  for (const q of ['اخر كم', 'كم نهايته', 'يقبل 300 ؟', 'آخر شي كم', 'في مجال ؟', 'تنزلون شوي ؟', 'ينقص شوي ؟', 'اقل شي كم', 'غالي', 'بكم الإيجار']) {
+    const o = factGuard(sent(['السعر قابل للتفاوض البسيط']), RENT, RENT, q);
+    assert.deepStrictEqual(o.reply_messages, ['بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب'], q);
+  }
+  assert.ok(factGuard(reply(), RENT, RENT, 'كم نهايته').reply_messages.includes('بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب'));
+  out = factGuard(reply(), RENT, RENT, 'بكم الإيجار وفيه تفاوض ؟');
+  assert.ok(out.reply_messages.includes('بالنسبة للسعر نتكلم فيه لما نلتقي عند العقار او تزورنا في المكتب'), out.reply_messages.join('|'));
+});

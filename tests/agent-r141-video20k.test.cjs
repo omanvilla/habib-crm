@@ -100,3 +100,26 @@ test('R141 the old wording «فالاعلان مو تابع لنا» counts as t
   assert.strictEqual(g([...h, inb('هل عندكم فيلا ب 20 الف')]).video20k, 'quiet');
   assert.ok(!g([...h, inb('طيب عندكم فلل في الرميس ؟')]).video20k);
 });
+
+test('92240898 (1 Dec): a PHOTO of the 20k ad is told «مب تابع لنا» like the reel, and other pictures are left alone', () => {
+  const img = (visible_text, extra = {}) => ({ direction: 'inbound', message_type: 'image', body: '', property_image_analysis: { is_property_listing: true, is_property_document: false, visible_text, ...extra } });
+  const inb = (body) => ({ direction: 'inbound', message_type: 'text', body });
+  const us = (body) => ({ direction: 'outbound', message_type: 'text', body, message_timestamp: new Date().toISOString() });
+  const hand = (hist) => video20kGuard({ reply_messages: [], action: 'handoff', handoff_reason: 'سؤال ما عندي جوابه: مساحة الأرض والبناء', crm_note: '' }, hist);
+  let out = hand([inb('مرحبا'), us('مرحبتين تفضل'), img('الموقع: بركاء\nالسعر المعلن: ٢٠ ألف (العملة غير مذكورة)\nنوع العقار: بيت'), inb('هاذا شفته معروض ومسواي رقم'), inb('كم مساحه الارض والبناء'), inb('سلام عليكم')]);
+  assert.strictEqual(out.video20k, 'told'); assert.strictEqual(out.action, 'none'); assert.strictEqual(out.handoff_reason, null);
+  assert.deepStrictEqual(out.reply_messages, ['وعليكم السلام ورحمة الله وبركاته\n\nهذا الإعلان مب تابع لنا']);
+  // told once: his next «طيب» stays quiet
+  assert.strictEqual(hand([img('بيت في بركاء ٢٠ ألف'), us('هذا الإعلان مب تابع لنا'), inb('طيب')]).video20k, 'quiet');
+  // a picture of another price, of land, or a document is not that ad
+  // the ad with its land area and a phone number on it is still that ad; a photo alone is enough
+  assert.strictEqual(hand([us('تفضل'), img('الموقع: بركاء\nالسعر المعلن: ٢٠ ألف\nنوع العقار: بيت\nمساحة الأرض: 600 متر\n92000000')]).video20k, 'told');
+  // his budget typed after an old photo is a real request, and never «فيديو»
+  assert.strictEqual(hand([img('بيت في بركاء ٢٠ ألف'), us('نسأل ونرد عليك'), inb('ميزانيتي 20 الف شقة في بركاء')]).video20k, undefined);
+  for (const tx of ['فيلا للبيع في الرميس بركاء السعر 64,000 ريال مساحة البناء 20.000', 'مزرعة في بركاء مساحة 20,000 متر فيها بيت', 'فيلا بركاء السعر 65,000 و فيلا ثانية 20,000', 'فيلا في بركاء رسوم 20 ريال السعر 64000', 'بيت شعبي في السويق 20 ألف'])
+    assert.strictEqual(hand([us('تفضل'), img(tx), inb('كم المساحة')]).video20k, undefined, tx);
+  for (const h of [img('الموقع: بركاء\nالسعر: 64 ألف\nنوع العقار: فيلا'), img('أرض في بركاء ٢٠ ألف'), img('بيت في بركاء ٢٠ ألف', { is_property_document: true }), img('بيت في بركاء ٢٠ ألف', { is_property_listing: false })]) {
+    out = hand([us('مرحبتين تفضل'), h, inb('كم المساحة')]);
+    assert.strictEqual(out.video20k, undefined); assert.strictEqual(out.action, 'handoff');
+  }
+});
