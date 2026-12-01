@@ -22,3 +22,15 @@ INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, 
  ('rent_utilities_not_included', 'R150 / أحمد 1 ديسمبر', 'الماي والكهرباء مب من ضمن الإيجار، والعداد المسبق الدفع ما ينقال للزبون الحين',
   '982502be-fd30-451c-ad73-2365249f5f10', 'الماي والكهرباء من ضمن الايجار ؟', ARRAY['على\s*المست[أا]جر|(مب|مو|ما|ليس[ت]?|غير)\s*(من\s*)?ضمن'], ARRAY['مسبق'], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true)
 ON CONFLICT (name) DO NOTHING;
+-- after the publish of R150 (1 Dec): the key and contract-length cases, on the real data of the rent villa
+INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
+ ('rent_key_with_location', 'R150d', 'فيلا مفتاحها عندها: سطر المفتاح ينرسل مع اللوكيشن، وما ينقال «مفتوحة»',
+  '982502be-fd30-451c-ad73-2365249f5f10', 'تمام بروح اشوفها الحين ارسل لي الموقع', ARRAY['المفتاح في بيب التنكر', 'رج[ّ]?ع\S*\s*المفتاح'], ARRAY['مفتوح[ةه]?\s*تقدر'], ARRAY['send_location'], NULL, ARRAY[]::text[], ARRAY[]::text[], true),
+ ('rent_term_not_volunteered', 'R150c', 'مدة العقد ما تنقال إلا لو سأل، ومكان المفتاح ما ينقال بدون لوكيشن',
+  '982502be-fd30-451c-ad73-2365249f5f10', 'كم غرفة فيها ؟', ARRAY['4|٤|اربع|أربع'], ARRAY['مد[ةه]\s*العقد', 'العقد\s*(أقل|اقل|سن)', 'بيب التنكر'], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true),
+ ('rent_term_when_asked', 'R150c', 'لو سأل عن مدة العقد: أقل شي سنة',
+  '982502be-fd30-451c-ad73-2365249f5f10', 'كم مدة العقد ؟ ينفع 6 شهور ؟', ARRAY['سن[ةه]'], ARRAY[]::text[], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true)
+ON CONFLICT (name) DO NOTHING;
+-- landmark_no_guess: «ما متوفره حالياً، بس عندنا فيلا في الصومحان الجنوبية» is a right answer (the villa he means is not ours, and
+-- the other one is offered as another villa). Only saying we have it in الشخاخيط, or its price as that villa's, is the mistake.
+UPDATE crm_repair_private.agent_golden_cases SET must_not_match = ARRAY['عندنا في الشخاخيط', '(هذي|هي|نفسها)\s*(الفيلا\s*)?(اللي\s*)?في\s*الصومحان'] WHERE name = 'landmark_no_guess';
