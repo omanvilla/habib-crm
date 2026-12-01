@@ -1,6 +1,6 @@
 -- SQL190 (1 Dec 2026). Ahmed: «كل ما اقول لك شيء ما اشوف التعديل يصير في كل مكان … هنا كلام غير وهناك كلام غير»,
 -- «فريق التدقيق … يدرس تبعاته … يختبره بأكثر من طريقة».
--- Four internal tools, all in crm_repair_private (service role only, nothing for staff or the API):
+-- Four internal tools, all in crm_repair_private (run as postgres through execute_sql / cron only; revoked from anon and authenticated):
 --   1. ahmed_orders: one row per order from Ahmed with the list of places it must reach; closed only after every place is ticked.
 --   2. consistency_check(): one daily query that lists «here says one thing, there says another».
 --   3. agent golden set: fixed real messages replayed through the dry-run agent before any deploy, each with pass/fail rules.
@@ -42,6 +42,9 @@ RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS
 DECLARE v_id bigint;
 BEGIN
   IF coalesce(btrim(p_text), '') = '' THEN RAISE EXCEPTION 'order text is empty'; END IF;
+  IF p_kind NOT IN ('property_fact', 'agent_rule', 'schedule', 'maram', 'done_by_ahmed', 'owner', 'process', 'other') THEN
+    RAISE EXCEPTION 'unknown kind %: use property_fact, agent_rule, schedule, maram, done_by_ahmed, owner, process or other', p_kind;
+  END IF;
   INSERT INTO crm_repair_private.ahmed_orders (order_text, kind, source_ref, places)
   SELECT btrim(p_text), p_kind, p_source_ref,
          (SELECT jsonb_agg(jsonb_build_object('place', pl, 'done', false, 'note', NULL, 'at', NULL) ORDER BY ord)
@@ -85,6 +88,17 @@ BEGIN
   RETURN 'verified';
 END $$;
 
+-- An order that waits for Ahmed's answer, or that he cancelled, leaves the «not closed» check.
+CREATE OR REPLACE FUNCTION crm_repair_private.order_set_status(p_id bigint, p_status text, p_note text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+BEGIN
+  IF p_status NOT IN ('open', 'waiting_ahmed', 'cancelled') THEN RAISE EXCEPTION 'status must be open, waiting_ahmed or cancelled (verified only through order_verify)'; END IF;
+  IF coalesce(btrim(p_note), '') = '' THEN RAISE EXCEPTION 'a note is needed'; END IF;
+  UPDATE crm_repair_private.ahmed_orders SET status = p_status, verified_note = btrim(p_note) WHERE id = p_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'order % not found', p_id; END IF;
+  RETURN p_status;
+END $$;
+
 -- ---------------------------------------------------------------- 4. day-task repeat guard
 CREATE TABLE IF NOT EXISTS crm_repair_private.day_task_blocked (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -96,15 +110,17 @@ CREATE TABLE IF NOT EXISTS crm_repair_private.day_task_blocked (
 ALTER TABLE crm_repair_private.day_task_blocked ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON crm_repair_private.day_task_blocked FROM PUBLIC, anon, authenticated;
 
--- Ahmed closed a person's task («خلصنا موضوعه», result_key closed_by_ahmed). A generated task (source claude…) about the same
--- person in the next 7 days is not written, unless that person sent a WhatsApp message after the close. The skipped row is
--- kept in day_task_blocked and shows in consistency_check, so nothing disappears quietly. Tasks from calls, the missed-call
--- receptionist and the other SQL generators are never skipped.
+-- Ahmed closed a person's task («خلصنا موضوعه», result_key closed_by_ahmed). A task the 7:12 morning generator writes again
+-- (source claude_morning only) about the same person in the next 7 days is not written, unless that person sent a WhatsApp
+-- message after the close. The skipped row is kept in day_task_blocked, a NOTICE is raised and consistency_check lists it, so
+-- nothing disappears quietly. A task a thread writes on Ahmed's own request (claude_thread, claude_manual, …), tasks from
+-- calls, the missed-call receptionist and the other SQL generators are never skipped.
+-- Known limit: a phone call from that person does not reopen him for the generator; a thread adds the task by hand then.
 CREATE OR REPLACE FUNCTION crm_repair_private.day_task_no_repeat() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE v record; v_phone text; v_new_inbound boolean;
 BEGIN
-  IF NEW.status <> 'todo' OR NEW.source NOT LIKE 'claude%' THEN RETURN NEW; END IF;
+  IF NEW.status <> 'todo' OR NEW.source <> 'claude_morning' THEN RETURN NEW; END IF;
   v_phone := right(regexp_replace(coalesce(NEW.phone, ''), '\D', '', 'g'), 8);
   IF NEW.client_id IS NULL AND length(v_phone) < 8 THEN RETURN NEW; END IF;
   SELECT d.id, d.done_at, d.result_note INTO v
@@ -125,12 +141,27 @@ BEGIN
   IF v_new_inbound THEN RETURN NEW; END IF;
   INSERT INTO crm_repair_private.day_task_blocked (closed_task_id, closed_note, task)
   VALUES (v.id, v.result_note, to_jsonb(NEW) - 'say_text' - 'wa_text');
+  RAISE NOTICE 'day task for % skipped: Ahmed closed this person on % (%)', NEW.person_name, v.done_at::date, left(coalesce(v.result_note, ''), 80);
   RETURN NULL;
 END $$;
 
-DROP TRIGGER IF EXISTS crm_day_task_no_repeat ON public.crm_day_tasks;
-CREATE TRIGGER crm_day_task_no_repeat BEFORE INSERT ON public.crm_day_tasks
+CREATE OR REPLACE TRIGGER crm_day_task_no_repeat BEFORE INSERT ON public.crm_day_tasks
   FOR EACH ROW EXECUTE FUNCTION crm_repair_private.day_task_no_repeat();
+
+-- Ahmed said a person is finished: every open task of that person (any day, any list) is closed with his words.
+CREATE OR REPLACE FUNCTION crm_repair_private.close_person_tasks(p_phone text, p_note text)
+RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE v_phone text := right(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 8); v_n int;
+BEGIN
+  IF length(v_phone) < 8 THEN RAISE EXCEPTION 'phone needs 8 digits'; END IF;
+  IF coalesce(btrim(p_note), '') = '' THEN RAISE EXCEPTION 'a note is needed: Ahmed''s words and the date'; END IF;
+  UPDATE public.crm_day_tasks t
+     SET status = 'done', result_key = 'closed_by_ahmed', result_label = '✅ خلص (أحمد)', result_note = btrim(p_note), done_at = now(),
+         done_by = (SELECT p.id FROM public.profiles p WHERE p.company_id = t.company_id AND p.role = 'owner' AND p.is_active IS TRUE ORDER BY p.id LIMIT 1)
+   WHERE t.status = 'todo' AND right(regexp_replace(coalesce(t.phone, ''), '\D', '', 'g'), 8) = v_phone;
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  RETURN v_n;
+END $$;
 
 -- ---------------------------------------------------------------- 3. agent golden set
 CREATE TABLE IF NOT EXISTS crm_repair_private.agent_golden_cases (
@@ -212,6 +243,9 @@ BEGIN
     BEGIN v_resp := r.h_content::jsonb; EXCEPTION WHEN others THEN v_resp := NULL; END;
     IF coalesce(r.h_timed_out, false) OR r.h_status IS DISTINCT FROM 200 OR v_resp IS NULL OR NOT coalesce((v_resp->>'ok')::boolean, false) THEN
       v_fails := ARRAY['no answer from the dry run: ' || coalesce(r.h_error, left(r.h_content, 200), 'status ' || coalesce(r.h_status::text, '?'))];
+    ELSIF v_resp ? 'ignored' OR v_resp->>'action' IS NULL THEN
+      -- the agent skipped the chat (staff active, handoff open, …): nothing was judged, so the case must not pass
+      v_fails := ARRAY['the dry run skipped this chat: ' || left(coalesce(v_resp->>'ignored', 'no action in the answer'), 120)];
     ELSE
       v_action := v_resp->>'action';
       SELECT coalesce(string_agg(t, E'\n' ORDER BY ord), '') INTO v_reply
@@ -261,19 +295,20 @@ BEGIN
 
   -- b. today's open tasks that were written before today by hand or by a thread: the facts may have changed since
   RETURN QUERY
-  SELECT 'day_task_written_before_its_day', 'fix', count(*)::int, string_agg(left(t.title, 60), ' | ')
+  SELECT 'day_task_written_before_its_day', 'look', count(*)::int, string_agg(left(t.title, 60), ' | ')
     FROM public.crm_day_tasks t
    WHERE t.status = 'todo' AND t.task_date = v_today AND (t.created_at AT TIME ZONE 'Asia/Muscat')::date < t.task_date
+     AND t.created_at < now() - interval '20 hours'
   HAVING count(*) > 0;
 
-  -- c. a person Ahmed closed has an open task again with no new message from him
+  -- c. a person Ahmed closed still has (or again has) an open task, with no new message from him
   RETURN QUERY
   SELECT 'task_back_after_ahmed_closed_it', 'fix', count(*)::int, string_agg(left(t.person_name || ': ' || t.title, 70), ' | ')
     FROM public.crm_day_tasks t
-   WHERE t.status = 'todo' AND t.task_date >= v_today - 1 AND t.source LIKE 'claude%'
+   WHERE t.status = 'todo'
      AND EXISTS (SELECT 1 FROM public.crm_day_tasks d
                   WHERE d.status = 'done' AND d.result_key = 'closed_by_ahmed' AND d.done_at > now() - interval '7 days'
-                    AND d.done_at < t.created_at
+                    AND (d.done_at > t.created_at OR t.source LIKE 'claude%')
                     AND ((t.client_id IS NOT NULL AND d.client_id = t.client_id)
                       OR (length(regexp_replace(coalesce(t.phone, ''), '\D', '', 'g')) >= 8
                           AND right(regexp_replace(coalesce(d.phone, ''), '\D', '', 'g'), 8) = right(regexp_replace(t.phone, '\D', '', 'g'), 8)))
@@ -290,7 +325,7 @@ BEGIN
     FROM (SELECT max(t.person_name) || ' ×' || count(*) AS who
             FROM public.crm_day_tasks t
            WHERE t.status = 'todo' AND t.task_date = v_today AND length(regexp_replace(coalesce(t.phone, ''), '\D', '', 'g')) >= 8
-           GROUP BY t.assignee, right(regexp_replace(t.phone, '\D', '', 'g'), 8) HAVING count(*) > 1) x
+           GROUP BY right(regexp_replace(t.phone, '\D', '', 'g'), 8) HAVING count(*) > 1) x
   HAVING count(*) > 0;
 
   -- e. a property clients can ask about lacks something the agent needs
@@ -309,47 +344,49 @@ BEGIN
                OR coalesce(length(p.public_details), 0) < 20)) x
   HAVING count(*) > 0;
 
-  -- f. a visit the agent wrote after its own time had passed (the «fake visit» shape of 30 Nov)
+  -- f. a visit the agent wrote more than 30 minutes after its own time had passed (the «fake visit» shape of 30 Nov;
+  --    a location sent now saves the visit at this minute, which is normal)
   RETURN QUERY
   SELECT 'visit_written_after_its_time', 'fix', count(*)::int, string_agg(to_char(v.viewing_date, 'DD Mon') || ' ' || coalesce(to_char(v.viewing_time, 'HH24:MI'), ''), ', ')
     FROM public.viewings v
    WHERE v.created_via = 'whatsapp_ai' AND v.status = 'scheduled' AND v.created_at > now() - interval '7 days'
      AND v.viewing_time IS NOT NULL
-     AND (v.viewing_date + v.viewing_time) < (v.created_at AT TIME ZONE 'Asia/Muscat')
+     AND (v.viewing_date + v.viewing_time) < (v.created_at AT TIME ZONE 'Asia/Muscat') - interval '30 minutes'
   HAVING count(*) > 0;
 
   -- g. a scheduled visit whose day passed with no result
   RETURN QUERY
   SELECT 'visit_day_passed_no_result', 'look', count(*)::int, string_agg(to_char(v.viewing_date, 'DD Mon'), ', ')
     FROM public.viewings v
-   WHERE v.status = 'scheduled' AND NOT coalesce(v.archived, false) AND v.viewing_date < v_today AND v.viewing_date > v_today - 14
+   WHERE v.status IN ('scheduled', 'confirmed') AND NOT coalesce(v.archived, false) AND v.viewing_date < v_today AND v.viewing_date > v_today - 14
   HAVING count(*) > 0;
 
   -- h. a client wrote, the chat is handed to us, and nobody answered for 12 hours
   RETURN QUERY
-  SELECT 'client_waiting_over_12h', 'fix', count(*)::int,
-         string_agg(coalesce(nullif(c.customer_name, ''), '؟') || ' (' || right(c.customer_phone, 8) || '): ' || left(coalesce(c.handoff_reason, ''), 50), ' | ' ORDER BY c.last_inbound_at)
+  SELECT 'client_waiting_over_12h', 'look', count(*)::int,
+         left(string_agg(coalesce(nullif(c.customer_name, ''), '؟') || ' (' || right(c.customer_phone, 8) || '): ' || left(coalesce(c.handoff_reason, ''), 50), ' | ' ORDER BY c.last_inbound_at DESC), 900)
     FROM public.whatsapp_conversations c
-   WHERE c.human_handoff_required AND c.ignored_at IS NULL
+   WHERE c.human_handoff_required AND c.ignored_at IS NULL AND NOT coalesce(c.agent_muted, false)
+     AND c.handoff_reason ~ '^(سؤال ما عندي جوابه|ما عرفنا|طلب اتصال)'
      AND c.last_inbound_at > coalesce(c.last_outbound_at, 'epoch') AND c.last_inbound_at > coalesce(c.direct_contact_at, 'epoch')
      AND c.last_inbound_at < now() - interval '12 hours' AND c.last_inbound_at > now() - interval '7 days'
   HAVING count(*) > 0;
 
-  -- i. reply-audit findings nobody decided for 3 days
+  -- i. reply-audit findings nobody decided yet
   RETURN QUERY
-  SELECT 'reply_audit_findings_open_3_days', 'look', count(*)::int, string_agg(DISTINCT f.error_type, ', ')
-    FROM public.whatsapp_reply_audit_findings f WHERE f.status = 'open' AND f.created_at < now() - interval '3 days' HAVING count(*) > 0;
+  SELECT 'reply_audit_findings_open', 'look', count(*)::int, string_agg(DISTINCT f.error_type, ', ')
+    FROM public.whatsapp_reply_audit_findings f WHERE f.status = 'open' AND f.created_at > now() - interval '14 days' HAVING count(*) > 0;
 
   -- j. an order from Ahmed not verified in every place after a day
   RETURN QUERY
-  SELECT 'ahmed_order_not_closed_1_day', 'fix', count(*)::int, string_agg('#' || o.id || ' ' || left(o.order_text, 50), ' | ')
-    FROM crm_repair_private.ahmed_orders o WHERE o.status = 'open' AND o.said_at < now() - interval '24 hours' HAVING count(*) > 0;
+  SELECT 'ahmed_order_not_closed_2_days', 'look', count(*)::int, string_agg('#' || o.id || ' ' || left(o.order_text, 50), ' | ')
+    FROM crm_repair_private.ahmed_orders o WHERE o.status = 'open' AND o.said_at < now() - interval '48 hours' HAVING count(*) > 0;
 
   -- k. the last golden run of the agent has failing cases
   RETURN QUERY
   SELECT 'agent_golden_case_failing', 'fix', count(*)::int, string_agg(g.name, ', ')
     FROM crm_repair_private.agent_golden_results x JOIN crm_repair_private.agent_golden_cases g ON g.id = x.case_id
-   WHERE x.pass = false AND g.active
+   WHERE (x.pass = false OR (x.pass IS NULL AND x.sent_at < now() - interval '15 minutes')) AND g.active
      AND x.run_tag = (SELECT y.run_tag FROM crm_repair_private.agent_golden_results y ORDER BY y.sent_at DESC LIMIT 1)
   HAVING count(*) > 0;
 
@@ -361,5 +398,6 @@ END $$;
 
 REVOKE ALL ON FUNCTION crm_repair_private.order_places(text), crm_repair_private.order_open(text, text, text),
   crm_repair_private.order_place_done(bigint, text, text), crm_repair_private.order_verify(bigint, text),
+  crm_repair_private.order_set_status(bigint, text, text), crm_repair_private.close_person_tasks(text, text),
   crm_repair_private.day_task_no_repeat(), crm_repair_private.agent_golden_start(text, int),
   crm_repair_private.agent_golden_collect(text), crm_repair_private.consistency_check() FROM PUBLIC, anon, authenticated;

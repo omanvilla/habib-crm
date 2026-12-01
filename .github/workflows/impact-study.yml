@@ -29,11 +29,12 @@ jobs:
           files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
           agent=0; system=0
           echo "$files" | grep -qE '^supabase/functions/whatsapp-reply-agent/' && agent=1
-          echo "$files" | grep -qE '^(supabase/functions/|db/changes/)' && system=1
+          echo "$files" | grep -qE '^(supabase/functions/|supabase/migrations/|db/changes/)' && system=1
           if [ "$system" = 0 ]; then echo "No function or database change: no impact study needed."; exit 0; fi
           fail=0
           printf '%s' "$PR_BODY" | grep -q 'دراسة التبعات' || { echo "::error title=دراسة التبعات ناقصة::هذا الـ PR يغيّر دالة أو قاعدة البيانات. اكتب قسم «دراسة التبعات» في الوصف (القالب في .github/pull_request_template.md، كتاب التعليمات 2.14)."; fail=1; }
+          printf '%s' "$PR_BODY" | grep -q 'IMPACT-NOT-FILLED' && { echo "::error title=دراسة التبعات فاضية::القالب موجود بس الأجوبة ما انكتبت. اكتب الأجوبة الخمسة واحذف سطر IMPACT-NOT-FILLED."; fail=1; }
           if [ "$agent" = 1 ]; then
-            printf '%s' "$PR_BODY" | grep -q 'الاختبار الثابت' || { echo "::error title=الاختبار الثابت ناقص::هذا الـ PR يغيّر العقل. اكتب نتيجة «الاختبار الثابت» (agent_golden_start / agent_golden_collect) في الوصف (كتاب التعليمات 2.15)."; fail=1; }
+            printf '%s' "$PR_BODY" | grep -qE 'نتيجة الاختبار الثابت[^:]*:[[:space:]]*[^[:space:]]' || { echo "::error title=الاختبار الثابت ناقص::هذا الـ PR يغيّر العقل. اكتب بعد «نتيجة الاختبار الثابت (كم نجح من كم):» النتيجة الفعلية (agent_golden_start / agent_golden_collect) (كتاب التعليمات 2.15)."; fail=1; }
           fi
           exit $fail
