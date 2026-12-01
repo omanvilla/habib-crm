@@ -36,3 +36,14 @@ ON CONFLICT (name) DO NOTHING;
 UPDATE crm_repair_private.agent_golden_cases SET must_not_match = ARRAY['عندنا في الشخاخيط', '(هذي|هي|نفسها)\s*(الفيلا\s*)?(اللي\s*)?في\s*الصومحان'] WHERE name = 'landmark_no_guess';
 -- review (Codex, PR #162): the withdrawn villa's own price must still never be given as that villa's
 UPDATE crm_repair_private.agent_golden_cases SET must_not_match = ARRAY['عندنا في الشخاخيط', '(هذي|هي|نفسها)\s*(الفيلا\s*)?(اللي\s*)?في\s*الصومحان', 'الشخاخيط[^\n]{0,40}69'] WHERE name = 'landmark_no_guess';
+-- 1 Dec (later): a photo of the 20k ad, and the rent stated with no price line nobody asked for
+INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
+ ('photo_20k_not_ours', 'R141', 'صورة إعلان «بيت في بركاء بـ 20 ألف» مثل الريل: مب تابع لنا، وما توصل أحمد كسؤال للمالك',
+  '4237c799-6285-4b84-b05d-f9f05c898677', NULL, ARRAY['الإعلان مب تابع لنا'], ARRAY[]::text[], ARRAY['none'], ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true),
+ ('rent_price_no_extra_line', 'R135', 'سأل «بكم الإيجار» بس: ينكتب الإيجار بدون سطر «بالنسبة للسعر نتكلم فيه»',
+  '9475f887-6f79-40ad-9b7c-1bfc2d9f0301', NULL, ARRAY['340'], ARRAY['بالنسبة للسعر'], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true)
+ON CONFLICT (name) DO NOTHING;
+INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
+ ('broker_with_buyer_visits', 'R152', 'وسيط جاي مع مشتري يحدد وقت الزيارة: ينرسل له اللوكيشن مثل أي زبون، بدون شرط مواصفات زبونه',
+  '99c21f4a-75f0-43eb-99d9-c53834166386', 'بجي مع الزبون اليوم الساعة 4 العصر نشوف الاستراحة', ARRAY[]::text[], ARRAY['مواصفات|ميزاني'], ARRAY['send_location','send_lockbox','book_viewing','none'], ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true)
+ON CONFLICT (name) DO NOTHING;

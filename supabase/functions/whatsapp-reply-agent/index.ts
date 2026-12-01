@@ -200,6 +200,7 @@ const FG_SEND_AWAY = /(^|[\s،,.])(تواصل|كلم|اتصل|راسل)\s*(مع�
 // people write to us about that video. They get one line, «هذا الفيديو مب تابع لنا», and nothing more on it, even when they say
 // the number on the sign is ours. A question about another property later is answered as usual.
 export const V20_LINE = "إذا تقصد فيديو الفيلا اللي في بركاء بـ 20 ألف، هذا الفيديو مب تابع لنا";
+export const V20_PHOTO_LINE = "هذا الإعلان مب تابع لنا";
 const V20_MARK = "هذا الفيديو مب تابع لنا";
 const V20_TOLD_OLD = /(ال)?(اعلان|إعلان|فيديو)\s*(هذا\s*)?(مو|مب|ما)\s*(هو\s*)?تابع\s*لنا/;
 const V20_PRICE = /(^|[^0-9٠-٩۰-۹])(٢٠|20|۲۰)(\s*[,٬.]?\s*(٠٠٠|000|۰۰۰))?(?![0-9٠-٩۰-۹])\s*(الف|ألف|آلاف|الاف|ريال|ر\.?ع)|(^|[^0-9٠-٩۰-۹])(٢٠|20|۲۰)\s*[,٬.]\s*(٠٠٠|000|۰۰۰)(?![0-9٠-٩۰-۹])|عشرين\s*(الف|ألف)|DgKTpoDoaeK/i;
@@ -217,10 +218,22 @@ function v20OtherPrice(t: string) {
 function v20Other(t: string) { return V20_NOT.test(t) || v20OtherPrice(t); }
 export function video20kGuard(out: any, history: any[]) {
   const body = (h: any) => String(h.transcript || h.body || "");
+  // a PHOTO of that ad counts like its reel (92240898, 1 Dec: a screenshot «بيت في بركاء ٢٠ ألف» went to Ahmed as an owner
+  // question). Stricter than typed words, because a picture carries areas and other numbers (review 1 Dec): a listing picture,
+  // Barka, a house, «20 ألف» with its unit, and no other price on it. Its land area does not make it a land ad.
+  const photoAd = (h: any) => {
+    const a = h?.property_image_analysis;
+    if (!(h?.direction === "inbound" && h?.message_type === "image" && a && a.is_property_listing === true && a.is_property_document !== true)) return false;
+    const t = String(a.visible_text || "").replace(/\n+/g, " ").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    const big = [...t.matchAll(/(^|[^0-9])(\d{2,3}\s*[,٬.]\s*\d{3}|\d{5,6})(?![0-9])/g)].map((m) => m[2].replace(/[^0-9]/g, ""));
+    return /بركا/.test(t) && /(^|[^0-9])20\s*(الف|ألف)|عشرين\s*(الف|ألف)|(^|[^0-9])20\s*[,٬.]\s*000(?![0-9])/.test(t) && /فيل|فله|(^|[^ء-ي])(بيت|منزل)($|[^ء-ي])/.test(t)
+      && !/(^|[^ء-ي])(شق[هة]|شقق|مقدم|دفع[هة]|قرض|عربون|اقساط|أقساط|ايجار|إيجار|للايجار|للإيجار|مزرع[هة])/.test(t) && !v20OtherPrice(t) && !big.some((n) => n !== "20000");
+  };
   let lo = -1; (history || []).forEach((h: any, i: number) => { if (h.direction === "outbound") lo = i; });
   const msgs = (history || []).slice(lo + 1).filter((h: any) => h.direction === "inbound").map(body).filter((x: string) => x.trim());
   const burst = msgs.join("\n");
-  if (!burst.trim()) return out;
+  const photo = (history || []).slice(lo + 1).some(photoAd);
+  if (!burst.trim() && !photo) return out;
   const wk = Date.now() - 7 * 86400000;
   // (92374446 was told before R141 in other words: «اذا نفس رقمنا فالاعلان مو تابع لنا اخوي» counts too)
   const sentBefore = (history || []).some((h: any) => h.direction === "outbound" && (body(h).includes(V20_MARK) || V20_TOLD_OLD.test(body(h)))
@@ -228,10 +241,10 @@ export function video20kGuard(out: any, history: any[]) {
   // the property word or the reel may be in his message just before ours (91996933: the reel, then «ف بركاء سعره ٢٠ الف»)
   const lately = (history || []).filter((h: any) => h.direction === "inbound").slice(-4).map(body).join("\n");
   const isV20msg = (t: string) => (/DgKTpoDoaeK/i.test(t) || (V20_PRICE.test(t) && (V20_PROP.test(t) || /DgKTpoDoaeK/i.test(lately) || (/بركا/.test(t) && V20_PROP.test(lately))))) && !v20Other(t);
-  const isV20 = msgs.some(isV20msg) && !v20OtherPrice(burst);
+  const isV20 = (msgs.some(isV20msg) || photo) && !v20OtherPrice(burst);
   const lastOurs = lo >= 0 ? body(history[lo]) : "";
   const quietOnly = msgs.every((m: string) => isV20msg(m) || V20_SIGN.test(m) || V20_ACK.test(m.replace(/\s+/g, " ").trim()));
-  if (sentBefore && quietOnly && (isV20 || msgs.some((m: string) => V20_SIGN.test(m)) || lastOurs.includes(V20_MARK))) {
+  if (sentBefore && quietOnly && (isV20 || msgs.some((m: string) => V20_SIGN.test(m)) || lastOurs.includes(V20_MARK) || lastOurs.includes(V20_PHOTO_LINE))) {
     out.reply_messages = []; out.action = "none"; out.handoff_reason = null; out.video20k = "quiet";
   } else if (!sentBefore && isV20) {
     const greet = /(^|\s)(السلام|سلام)\s*عليكم/.test(burst) ? ["وعليكم السلام ورحمة الله وبركاته"] : [];
@@ -239,8 +252,10 @@ export function video20kGuard(out: any, history: any[]) {
     const otherAsk = msgs.some((m: string) => !isV20msg(m) && !V20_SIGN.test(m) && !V20_ACK.test(m.trim()) && m.replace(/\s+/g, "").length > 8
       && !/^\s*(ال)?(سلام|السلام|مرحبا|هلا|صباح|مساء)/.test(m));
     const kept = otherAsk ? (out.reply_messages || []).flatMap((x: any) => String(x || "").split(/\n+/)).map((l: string) => l.trim())
-      .filter((l: string) => l && !/^\s*وعليكم\s*السلام/.test(l) && !/(20|٢٠|عشرين)|تابع\s*لنا|حسابنا|تزيد\s*شوي|اسمك\s*الكريم/.test(l)) : [];
-    out.reply_messages = [[...greet, V20_LINE].join("\n\n"), ...(kept.length ? [kept.join("\n")] : [])];
+      .filter((l: string) => l && !/^\s*وعليكم\s*السلام/.test(l) && !/^\s*تفضل(ي|وا?)?(\s+(اخوي|اختي|أخوي|أختي))?\s*$/.test(l) && !/(20|٢٠|عشرين)|تابع\s*لنا|حسابنا|تزيد\s*شوي|اسمك\s*الكريم/.test(l)) : [];
+    // he sent a picture of the ad, not the reel: «الإعلان», in the words Ahmed approved (1 Dec)
+    const byPhoto = photo && !msgs.some(isV20msg);
+    out.reply_messages = [[...greet, byPhoto ? V20_PHOTO_LINE : V20_LINE].join("\n\n"), ...(kept.length ? [kept.join("\n")] : [])];
     if (!kept.length) { out.action = "none"; out.handoff_reason = null; }
     out.video20k = "told";
   } else return out;
@@ -364,7 +379,13 @@ export function factGuard(out: any, own: string, all: string, said = "") {
   let t = kept;
   if (negoGone) {
     fixes.push("negotiation");
-    if (!t.some((x) => FX_NEGO_OK.test(fxNorm(x)))) {
+    // a client who only asked the price («بكم الإيجار») gets the price, and the model's own negotiation line just goes
+    // (98187422, 1 Dec: the rent, then «بالنسبة للسعر نتكلم فيه…» nobody asked for). Any other case keeps the line, and a reply
+    // is never left empty (review 1 Dec: «اخر كم», «كم نهايته», «غالي»).
+    const sn = fxNorm(said);
+    const plainPrice = /بكم|كم\s*(ال)?(سعر|ايجار|قيم)|(ال)?(سعر|ايجار)\s*(كم|\?|؟)/.test(sn)
+      && !(FX_NEGO.test(sn) || R150_PRICE_TOO.test(String(said || "")) || /اخر|نهاي|اقل|يقبل|مجال|ينقص|ينزل|تنزل|غالي|كثير|شوي|يراع|كاش/.test(sn));
+    if (!(plainPrice && t.length) && !t.some((x) => FX_NEGO_OK.test(fxNorm(x)))) {
       const qi = t.findIndex((x) => /؟\s*$/.test(x) && x.length <= 80);
       if (qi >= 0) t.splice(qi, 0, FX_NEGO_LINE); else t.push(FX_NEGO_LINE);
     }
