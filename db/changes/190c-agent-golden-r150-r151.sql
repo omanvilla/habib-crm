@@ -3,7 +3,7 @@
 UPDATE crm_repair_private.agent_golden_cases
    SET name = 'rent_negotiable_two_questions', rule = 'R150b', active = true,
        why = '«هل قابل لتفاوض وفيه مكيفات»: العقل سكت عن السؤالين. الحين: «شوف العقار أول…» + جواب المكيفات',
-       must_match = ARRAY['شوف[يوا]*\s*(العقار|الفيلا)\s*(أول|اول)', 'مكيف'], action_not_in = ARRAY['handoff']
+       must_match = ARRAY['شوف[يوان]*\s*(العقار|الفيلا)\s*(أول|اول)', 'مكيف'], action_not_in = ARRAY['handoff']
  WHERE name = 'gap_rent_negotiable_two_questions';
 INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
  ('rent_ac_owner_or_me', 'R150a', 'صيغة ثانية لسؤال خصم المكيفات',
