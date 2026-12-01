@@ -937,4 +937,4 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - Advisors: same as 27 Nov (security-definer view by design, leaked-password = Pro only). RLS fixture: pass (staff: owner line 0, own temp client 1, studies/notes/saved answers/money 0; office workers 0).
 - Screens: all 16 pages load for owner and muscat in the preview, no console errors. «حجز: تعذر تحميله» (deals) and Instagram «تعذر تحميل البيانات» are preview-fixture gaps only (live `deals.reservation_confirmed_at` exists; sync is blocked in the fixture).
 - Maram 1 Dec: 35 tasks done, 28 «ما رد» (all 11 hunter sellers between 14:18 and 14:36). SQL193 works (1 hunt lead → broker). Ahmed: 5 todo.
-- Buffer: 7 YouTube Shorts queued 2–8 Dec at 9:30 (rest house, Sawmahan 69, Al Hail 130k, 2 Rumais villas, Qurum flats, Yousef's rent villa). Meta: «Comment to message - رد التعليقات: واتساب» ON, Auto reply ON, FAQ off.
+- Buffer: 7 YouTube Shorts queued 2–8 Dec at 9:30 (rest house, Sawmahan 69, Al Hail 130k, 2 Rumais villas, MSQ flats (rent), Yousef's rent villa). Meta: «Comment to message - رد التعليقات: واتساب» ON, Auto reply ON, FAQ off.
