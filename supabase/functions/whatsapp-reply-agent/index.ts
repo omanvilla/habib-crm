@@ -171,6 +171,14 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     seen.add(n); kept.push(x);
   }
   t = kept;
+  // R154 (Ahmed 1 Dec 2026: «الحل إذا انحذف الرد كله يحولها لكم … نعم أوكي، سوي كذا»): 1 Dec a Meta-ad client asked «وكيف الدفع»,
+  //    the model repeated the details it had sent 2 minutes before, this rule removed all of it, and she got nothing and no one
+  //    was told. A reply emptied by the repeat rule, with no media action going out, becomes a handoff.
+  if (!t.length && fixes.includes("sent_15min") && ["none", "", "undefined"].includes(String(out.action || "none"))) {
+    out.action = "handoff";
+    out.handoff_reason = `ما انرد: الرد طلع نفس الكلام اللي انرسل قبل شوي فانحذف. ${(String(said || "").trim() ? `آخر كلامه: «${String(said).trim().slice(-160)}»` : String(out.intent || "").slice(0, 160))}`.trim();
+    fixes.push("empty_after_repeat");
+  }
   // 3. a location promise with no location going out
   if (!["send_location", "send_lockbox", "send_owner_number"].includes(String(out.action || "")) && t.some((x) => x.length <= 200 && FG_LOC_PROMISE.test(x))) {
     t = t.flatMap((x) => {
