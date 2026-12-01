@@ -279,7 +279,16 @@ const R153_PLATFORMS = [
   { n: "لوحة على العقار", re: /(ال)?لوح[ةه]|يافط[ةه]/ }, { n: "واتساب (قروب أو حالة)", re: /حال[ةه]\s*(ال)?وات|قروب|جروب/ },
   { n: "من أحد يعرفنا", re: /صديق|صاحبي|ربيعي|(واحد|[اأ]خوي|ولد\s*عمي)\s*(قال|خبر|عطا|رسل|ارسل)|زميل|نصحني|عن\s*طريق\s*(واحد|شخص|احد|أحد)/ },
 ];
-export function seenOn(t: string) { const x = String(t || ""); const hit = R153_PLATFORMS.find((p) => p.re.test(x)); return hit ? hit.n : ""; }
+// the platform he names first, and never one he says he does not use («في الفيسبوك، ما استخدم انستغرام» is Facebook)
+export function seenOn(t: string) {
+  const x = String(t || ""); let best = "", at = Infinity;
+  for (const p of R153_PLATFORMS) {
+    const m = x.match(p.re); if (!m || m.index === undefined) continue;
+    if (/(^|\s)(ما|مب|مو|مش|لا|بدون)\s+(\S+\s*){0,2}$/.test(x.slice(Math.max(0, m.index - 30), m.index))) continue;
+    if (m.index < at) { at = m.index; best = p.n; }
+  }
+  return best;
+}
 // talk the question must stay out of (his words), and replies it must never follow (ours)
 const R153_HIS_NO = /تفاوض|تخفيض|خصم|[اآ]خر\s*(سعر|كم)|نهائي|غالي|كم\s*(ال)?(سعر|[اإ]يجار)|بكم|عربون|مقدم|قرض|بنك|تمويل|حول[ت]?|مبلغ|عقد|ملكي|نصاب|كذاب|شكوى|ما\s*رديتوا|ما\s*تردون/;
 const R153_OUR_NO = /نتكلم في[هة]?|السعر|ناسبتك|ناسبك|انباع|انحجز|محجوز|ما\s*(عاد\s*)?متوفر|ما\s*عندنا|مب\s*تابع|مو\s*تابع|ما\s*تابع|نعتذر|السموح[ةه]|العفو|الله\s*(يسهل|يوفق|يكتب|يعطيك)|مع\s*السلام[ةه]|في\s*[اأ]مان|وصل|العقد|الملكي[ةه]|ارسل\s*لنا|تشرفنا\s*$|لوكيشن|الموقع/;

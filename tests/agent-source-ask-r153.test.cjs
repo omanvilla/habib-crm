@@ -61,3 +61,10 @@ test('R153 keeps his short answer, and never takes a platform from other talk', 
   const out = sourceAskGuard(o(), [...asked, inb('ما اذكر والله')]);
   assert.strictEqual(out.seen_on, undefined); assert.strictEqual(out.guard_r153, undefined);
 });
+test('R153 saves the platform he names, not one he says he does not use', () => {
+  assert.strictEqual(seenOn('شفت إعلانكم في الفيسبوك، ما أستخدم انستغرام'), 'فيسبوك');
+  assert.strictEqual(seenOn('ما عندي حساب انستغرام، شفته في تيك توك'), 'تيك توك');
+  assert.strictEqual(seenOn('من اليوتيوب وبعدها الانستغرام'), 'يوتيوب');
+  assert.strictEqual(seenOn('ما شاء الله شفت الفيلا في انستغرام'), 'انستغرام');
+  assert.strictEqual(seenOn('ما استخدم الفيس'), '');
+});
