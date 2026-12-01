@@ -641,12 +641,46 @@ export function recentPropOf(analyses: any[], props: any[]) {
   }
   return null;
 }
+// R148 (Ahmed 30 Nov 2026, زكية 97327875 asked «امتى يركب صاحب بيت مكيفات» on the Hai Asim rent villa and the owner was asked
+// though the listing says «بدون مكيفات»: «بدون تكييف وبدون أثاث … تركيب المكيفات تكون على المستأجر»). On a rent listing that
+// says so, an AC or furniture question is answered from the listing and no owner is asked.
+export const R148_TOPIC = /مكيف|تكييف|كندشن|كنديشن|(أ|ا)ثاث|مفروش|يفرش|تأثيث|تاثيث|يأثث|ياثث/;
+// a line that promises installing or furnishing never stays next to the fixed answer, figure or not (Codex review, 30 Nov)
+export const R148_PROMISE = /(ي|ب|بي|ن|بن|ت|بت)?(ركب|يركب|ركّب|يفرش|نفرش|أثث|اثث|يأثث|ياثث)/;
+export function r148NoAcAnswer(out: any, prop: any, noun: string, oursRecent: string[]) {
+  if (!prop || prop.listing_purpose !== "rent") return false;
+  const topic = ownerQuestionTopic(out.handoff_reason);
+  if (!R148_TOPIC.test(topic)) return false;
+  const facts = `${prop.public_details || ""} ${prop.description || ""} ${prop.marketing || ""}`;
+  // («بدون مكيف مركزي» with split units is not «بدون مكيفات»: review 30 Nov)
+  const noAc = /(بدون|بلا|ما\s*فيها|مافيها)\s*(ال)?(مكيفات|مكيف|تكييف)(?!\s*(ال)?مركزي)/.test(facts);
+  const unfurn = /غير\s*مفروش|بدون\s*(ال)?(أ|ا)ثاث|بدون\s*فرش/.test(facts);
+  const askAc = /مكيف|تكييف|كندشن|كنديشن/.test(topic);
+  let line = "";
+  if (askAc && noAc) line = `${noun} بدون مكيفات${unfurn ? " وبدون أثاث" : ""}، وصاحب البيت ما بيركب مكيفات. تركيب المكيفات يكون على المستأجر`;
+  else if (!askAc && unfurn) line = `${noun} غير مفروش${["الفيلا", "الشقة", "الاستراحة", "المزرعة"].includes(noun) ? "ة" : ""}${noAc ? " وبدون مكيفات" : ""}، والأثاث يكون على المستأجر`;
+  if (!line) return false;
+  let texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
+  // a model line about ACs or furniture goes (the answer replaces it), unless it carries a figure (rent, rooms) worth keeping
+  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم/.test(t) && !(/مكيف|تكييف|(أ|ا)ثاث|مفروش/.test(t) && (!/[0-9٠-٩]/.test(t) || R148_PROMISE.test(t))));
+  let at = texts.length;
+  while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
+  texts.splice(at, 0, line);
+  const ours = (oursRecent || []).map((x) => String(x || ""));
+  const visitAsked = ours.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t)) || texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t));
+  if (!visitAsked && out.category !== "active_deal") texts.splice(at + 1, 0, "متى يناسبك تزور ؟");
+  // (review 30 Nov: slice(0, 3) could cut the answer itself when the model left 3 lines) the earlier lines are joined instead
+  out.reply_messages = texts.length > 3 ? [texts.slice(0, -2).join("\n\n"), ...texts.slice(-2)] : texts;
+  out.action = "none"; out.handoff_reason = null; out.guard_r148_no_ac = true;
+  return true;
+}
 // after the last guards: the chat is kept, «سألنا صاحب …» goes out, and out.owner_question tells SQL180 what to ask.
 // oursRecent = our outbound bodies of the last 48 hours in this chat.
 export function ownerQuestionReply(out: any, prop: any, oursRecent: string[], said = "") {
   const silent = () => { if (out.action === "handoff" && /^\s*سؤال ما عندي جوابه\s*:/.test(String(out.handoff_reason || ""))) out.reply_messages = []; return out; };
   if (!ownerQuestionEligible(out, prop, said)) return silent();
   const noun = r138Noun(prop.type) || "العقار";
+  if (r148NoAcAnswer(out, prop, noun, oursRecent)) return out;
   const line = `بخصوص سؤالك سألنا صاحب ${noun} ونرد عليك أول ما يوصلنا الجواب`;
   const ours = (oursRecent || []).map((x) => String(x || ""));
   // told him so in the last 48 hours and he asks again (or waits on the answer): Ahmed takes it, as before
@@ -700,6 +734,17 @@ export function adFirstReply(out: any, texts: string[], prop: any, history: any[
   return out3;
 }
 // </fact-guard>
+// R44 again (30 Nov 2026, زكية 97327875 «فين مكان حي عاصم ولا رمسي»): the model tells «حي عاصم» and «الرميس» apart, and after the
+// replacement the sent lines read «الرميس هو الرميس» and «الرميس هو نفسه الرميس في بركاء» (dry runs of the same chat: «… الرميس ببركاء
+// مو الرميس», «الرميس في الرميس بركاء», «الرميس غير عن الرميس والاثنين في بركاء»). The naming is never explained, so a short line
+// that named «حي عاصم» and now names «الرميس» twice just says where it is. «… او الرميس» lines are left to ownerDecisions (R44 above).
+export function r44Line(t: string) {
+  if (!/حي\s*(ال)?عاصم/.test(t)) return t;
+  const r = t.replace(/حي\s*(ال)?عاصم/g, "الرميس");
+  // (Codex review: «في حي عاصم عندنا فيلا في الرميس بـ 59 الف» kept its offer: a line with a figure is never collapsed)
+  if (r.length <= 100 && !/[0-9٠-٩]/.test(r) && (r.match(/(?<![ء-ي])(ال)?رميس(?![ء-ي])/g) || []).length >= 2 && !/(?<![ء-ي])(او|أو|ولا|و)\s*(في\s*|ب)?الرميس(?![ء-ي])/.test(r)) return "في الرميس في بركاء";
+  return r;
+}
 function ownerDecisions(out: any, lines: string[], c: any) {
   let texts = [...lines];
   const body = (h: any) => String(h.transcript || h.body || "");
@@ -3112,7 +3157,7 @@ Deno.serve(async (req) => {
     // R44: the two questions Ahmed banned on 12 Nov, and the old area name is never explained to the customer
     const BANNED_R44 = /البيت\s*لك\s*ولا\s*تعرضه|تشتري(ها|ه)\s*ولا\s*تعرض(ها|ه)/;
     if (texts.some((t) => BANNED_R44.test(t))) { texts = texts.filter((t) => !BANNED_R44.test(t)); out.guard_r44 = true; }
-    if (texts.some((t) => /حي\s*(ال)?عاصم/.test(t))) { texts = texts.map((t) => t.replace(/حي\s*(ال)?عاصم/g, "الرميس")); out.guard_r44 = true; }
+    if (texts.some((t) => /حي\s*(ال)?عاصم/.test(t))) { texts = texts.map(r44Line); out.guard_r44 = true; }
     // R9 / R22: no project and no developer unit is named on the Barka number, whatever category the model chose (until now this
     // was only flagged as project_named). The line is taken out; a reply left empty goes to Ahmed instead of silence.
     if (conv.route_key === "barka" && out.category !== "investor" && texts.length) {
