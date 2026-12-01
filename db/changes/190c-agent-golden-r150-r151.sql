@@ -18,3 +18,7 @@ ON CONFLICT (name) DO NOTHING;
 -- landmark_no_guess: the model may also answer «ما متوفره حالياً» with no property linked (Ahmed confirmed it is not ours);
 -- what must never happen is the wrong link, so the action is no longer fixed.
 UPDATE crm_repair_private.agent_golden_cases SET action_in = NULL WHERE name = 'landmark_no_guess';
+INSERT INTO crm_repair_private.agent_golden_cases (name, rule, why, message_id, probe_text, must_match, must_not_match, action_in, action_not_in, analysis_null, analysis_true, active) VALUES
+ ('rent_utilities_not_included', 'R150 / أحمد 1 ديسمبر', 'الماي والكهرباء مب من ضمن الإيجار، والعداد المسبق الدفع ما ينقال للزبون الحين',
+  '982502be-fd30-451c-ad73-2365249f5f10', 'الماي والكهرباء من ضمن الايجار ؟', ARRAY['على\s*المست[أا]جر|(مب|مو|ما|ليس[ت]?|غير)\s*(من\s*)?ضمن'], ARRAY['مسبق'], NULL, ARRAY['handoff'], ARRAY[]::text[], ARRAY[]::text[], true)
+ON CONFLICT (name) DO NOTHING;
