@@ -100,3 +100,20 @@ test('R141 the old wording «فالاعلان مو تابع لنا» counts as t
   assert.strictEqual(g([...h, inb('هل عندكم فيلا ب 20 الف')]).video20k, 'quiet');
   assert.ok(!g([...h, inb('طيب عندكم فلل في الرميس ؟')]).video20k);
 });
+
+test('92240898 (1 Dec): a PHOTO of the 20k ad is told «مب تابع لنا» like the reel, and other pictures are left alone', () => {
+  const img = (visible_text, extra = {}) => ({ direction: 'inbound', message_type: 'image', body: '', property_image_analysis: { is_property_listing: true, is_property_document: false, visible_text, ...extra } });
+  const inb = (body) => ({ direction: 'inbound', message_type: 'text', body });
+  const us = (body) => ({ direction: 'outbound', message_type: 'text', body, message_timestamp: new Date().toISOString() });
+  const hand = (hist) => video20kGuard({ reply_messages: [], action: 'handoff', handoff_reason: 'سؤال ما عندي جوابه: مساحة الأرض والبناء', crm_note: '' }, hist);
+  let out = hand([inb('مرحبا'), us('مرحبتين تفضل'), img('الموقع: بركاء\nالسعر المعلن: ٢٠ ألف (العملة غير مذكورة)\nنوع العقار: بيت'), inb('هاذا شفته معروض ومسواي رقم'), inb('كم مساحه الارض والبناء'), inb('سلام عليكم')]);
+  assert.strictEqual(out.video20k, 'told'); assert.strictEqual(out.action, 'none'); assert.strictEqual(out.handoff_reason, null);
+  assert.deepStrictEqual(out.reply_messages, ['وعليكم السلام ورحمة الله وبركاته\n\nهذا الإعلان مب تابع لنا']);
+  // told once: his next «طيب» stays quiet
+  assert.strictEqual(hand([img('بيت في بركاء ٢٠ ألف'), us('هذا الإعلان مب تابع لنا'), inb('طيب')]).video20k, 'quiet');
+  // a picture of another price, of land, or a document is not that ad
+  for (const h of [img('الموقع: بركاء\nالسعر: 64 ألف\nنوع العقار: فيلا'), img('أرض في بركاء ٢٠ ألف'), img('بيت في بركاء ٢٠ ألف', { is_property_document: true }), img('بيت في بركاء ٢٠ ألف', { is_property_listing: false })]) {
+    out = hand([us('مرحبتين تفضل'), h, inb('كم المساحة')]);
+    assert.strictEqual(out.video20k, undefined); assert.strictEqual(out.action, 'handoff');
+  }
+});
