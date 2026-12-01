@@ -736,6 +736,86 @@ export function adFirstReply(out: any, texts: string[], prop: any, history: any[
   out.guard_ad_first_reply = true;
   return out3;
 }
+// R150 (Ahmed 1 Dec 2026, answers on the Hai Asim rent villa): four things a rent chat got wrong or left silent.
+//  a. «لو ركبت المكيفات بنفسي تنخصم من الايجار ؟» was read as price talk and got «شوف العقار أول»: on a rent listing «بدون مكيفات»
+//     the answer is «تركيب المكيفات على المستأجر وما تنخصم تكلفتها من الإيجار».
+//  b. «هل قابل للتفاوض وفيه مكيفات» left the whole message unanswered (ام نوف waited a day): the AC answer goes out even when the
+//     other half of the message is handled by another rule (the negotiation half is R16's «شوف العقار أول…», rentNegoReason below).
+//  c. the contract length («أقل شي سنة») is said only to a client who asks about it.
+//  d. a listing whose key is left at the property (visit_method open + visit_instructions naming «المفتاح»): the client goes alone,
+//     is told where the key is with the location, and to put it back; never «مفتوحة تقدر تشوفها».
+// It runs last. said = the client's newest messages.
+export const R150_AC = /مكيف|تكييف|كندشن|كنديشن/;
+export const R150_DEDUCT = /(ت|ي|ن)?ن?خصم|يتخصم|تتخصم|ينحسب|تنحسب|تحتسب|يحتسب|تنقص\s*من|ينقص\s*من|من\s*(ال)?(ا|إ)يجار|على\s*حساب\s*(ال)?(مالك|مؤجر|صاحب)/;
+export const R150_TERM_ASK = /مد[ةه]|عقد|سنة|سنه|سنوي|سنتين|شهر|شهور|[اأ]شهر|يومي|[اأ]سبوع/;
+export const R150_TERM_LINE = /مد[ةه]\s*(ال)?(عقد|[اإ]يجار)|(ال)?عقد\s*(سنوي|سنة|سنه|لمد)|[اأ]قل\s*شي\s*سن[ةه]/;
+export const R150_SEE_FIRST = /شوف[يوا]{0,2}\s*(العقار|البيت|الفيلا|الشقة|المكان)\s*(أول|اول)/;
+export function keyAtProperty(prop: any) { return !!prop && prop.visit_method === "open" && /مفتاح/.test(String(prop.visit_instructions || "")); }
+export function rentNegoReason(out: any, prop: any) {
+  const why = String(out.handoff_reason || "");
+  if (!prop || prop.listing_purpose !== "rent" || out.action !== "handoff" || !/^\s*سؤال ما عندي جوابه\s*:/.test(why)) return false;
+  if (!/تفاوض|ينزل|تنزل|نزول|ينقص|(آ|ا)خر\s*سعر|[اأ]قل\s*سعر|مجال\s*في\s*(ال)?(سعر|[اإ]يجار)/.test(why)) return false;
+  out.handoff_reason = `تفاوض: ${why.replace(/^\s*سؤال ما عندي جوابه\s*:\s*/, "")}`.slice(0, 300); out.guard_r150_rent_nego = true;
+  return true;
+}
+export function rentGuard(out: any, prop: any, said: string) {
+  if (!prop) return out;
+  let texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
+  const sayS = String(said || "");
+  // d. the key left at the property
+  if (keyAtProperty(prop)) {
+    const key = String(prop.visit_instructions).trim();
+    const hadOpen = texts.some((t) => t.length <= 200 && /مفتوح/.test(t));
+    texts = texts.filter((t) => !(t.length <= 200 && /مفتوح/.test(t)));
+    if ((hadOpen || out.action === "send_location") && !texts.some((t) => /مفتاح/.test(t))) { texts.push(key); out.guard_r150_key = true; }
+  }
+  if (prop.listing_purpose === "rent") {
+    const facts = `${prop.public_details || ""} ${prop.description || ""} ${prop.marketing || ""}`;
+    const noAc = /(بدون|بلا|ما\s*فيها|مافيها)\s*(ال)?(مكيفات|مكيف|تكييف)(?!\s*(ال)?مركزي)/.test(facts);
+    const acAsked = R150_AC.test(sayS), deductAsked = acAsked && R150_DEDUCT.test(sayS);
+    const quiet = out.action === "none" || (out.action === "handoff" && /^\s*(سؤال ما عندي جوابه|تفاوض)\s*:/.test(String(out.handoff_reason || "")));
+    if (noAc && acAsked && quiet) {
+      const noun = r138Noun(prop.type) || "العقار";
+      const line = deductAsked ? "تركيب المكيفات يكون على المستأجر وما تنخصم تكلفتها من الإيجار" : `${noun} بدون مكيفات وتركيب المكيفات يكون على المستأجر`;
+      const answered = texts.some((t) => deductAsked ? /ما\s*(ت|ي)?ن?خصم|بدون\s*خصم/.test(t) : /بدون\s*(ال)?(مكيف|تكييف)|على\s*المست[أا]جر/.test(t));
+      if (!answered) {
+        // the deduction question alone was taken for price talk: that line goes, the answer takes its place
+        const priceToo = /تفاوض|ينزل|تنزل|(آ|ا)خر\s*سعر|[اأ]قل\s*سعر|كم\s*(آ|ا)خر/.test(sayS);
+        if (deductAsked && !priceToo) texts = texts.filter((t) => !R150_SEE_FIRST.test(t));
+        texts = texts.filter((t) => !(t.length <= 200 && R150_AC.test(t) && (!/[0-9٠-٩]/.test(t) || R148_PROMISE.test(t))));
+        let at = texts.length;
+        while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
+        texts.splice(at, 0, line);
+        if (deductAsked && !priceToo && out.action === "handoff") { out.action = "none"; out.handoff_reason = null; }
+        out.guard_r150_ac = true;
+      }
+    }
+    // c. the contract length only when he asks
+    if (!R150_TERM_ASK.test(sayS)) {
+      const kept = texts.filter((t) => !(t.length <= 160 && R150_TERM_LINE.test(t)));
+      if (kept.length !== texts.length) { texts = kept; out.guard_r150_term = true; }
+    }
+  }
+  out.reply_messages = texts.length > 3 ? [texts.slice(0, -2).join("\n\n"), ...texts.slice(-2)] : texts;
+  return out;
+}
+// R151 (Ahmed 1 Dec 2026: «يريد اتصال وما يريد يقول وش موضوعه ما ينفع، لازم على الاقل نعرف وش موضوعه مبدئيا وبعدين نتصل فيه.
+// ما رضى يقول عن موضوعه هذا ما يجيني»). A call request in a chat where no subject is known (no property, no word about what he
+// wants) does not reach Ahmed: he is asked the subject, once more in other words, and after that the chat stays quiet with a note.
+// (It narrows decision 9 / R12, which sent «طلب اتصال: ما قال الموضوع» to Ahmed.) inboundAll = his messages in this chat,
+// ours = our recent messages.
+export const R151_TOPIC = /فيلا|فلل|بيت|بيوت|منزل|شق[ةه]|شقق|[اأ]رض|[اأ]راضي|عقار|[اإ]يجار|للايجار|[اأ]جار|بيع|شرا|[اأ]شتري|سعر|بكم|بنك|تمويل|قرض|مزرع|[اإ]ستراح|محل|مبنى|بناي|عمول|تثمين|لوكيشن|موقع|زيار|[اأ]زور|معاين|[اإ]علان|عرض|مخطط|ملكي|كروكي|استثمار|حجز|عربون|مستأجر|مالك|وسيط|instagram|omanreal|http/i;
+export const R151_ASKED = /وش\s*(الموضوع|استفسارك)|موضوعك\s*باختصار/;
+export function callTopicGuard(out: any, hasProp: boolean, inboundAll: string, ours: string[]) {
+  if (out.action !== "handoff" || !/^\s*طلب اتصال/.test(String(out.handoff_reason || ""))) return out;
+  if (hasProp || out.property_id || R151_TOPIC.test(String(inboundAll || ""))) return out;
+  const asked = (ours || []).filter((t) => R151_ASKED.test(String(t || ""))).length;
+  out.guard_r151_call_topic = asked + 1;
+  out.action = "none"; out.handoff_reason = null;
+  out.reply_messages = asked === 0 ? ["تفضل وش الموضوع ؟"] : asked === 1 ? ["نقدر نخدمك هنا في الواتساب اكتب لنا موضوعك باختصار"] : [];
+  if (asked >= 2) out.crm_note = `طلب اتصال وما رضى يقول الموضوع (R151): ما يتحول لأحمد${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1500);
+  return out;
+}
 // </fact-guard>
 // R44 again (30 Nov 2026, زكية 97327875 «فين مكان حي عاصم ولا رمسي»): the model tells «حي عاصم» and «الرميس» apart, and after the
 // replacement the sent lines read «الرميس هو الرميس» and «الرميس هو نفسه الرميس في بركاء» (dry runs of the same chat: «… الرميس ببركاء
@@ -3123,6 +3203,8 @@ Deno.serve(async (req) => {
       if (AFTER_VISIT_Q.test(lastBody) && !NOT_A_VISIT_Q.test(lastBody) && !NOT_SEEN.test(answer)) return "رد على سؤال بعد الزيارة";
       return null;
     };
+    // R150b: «هل الإيجار قابل للتفاوض» is price talk (R16 below), not a question for the owner
+    rentNegoReason(out, prop);
     if (out.action === "handoff" && NEGOTIATION_HANDOFF.test(String(out.handoff_reason || ""))) {
       const visitedThis = out.property_id ? visitedIds.has(out.property_id) : visitedIds.size > 0;
       const saidVisited = history.some((h: any) => h.direction === "inbound" && SAID_VISITED.test(String(h.transcript || h.body || "")));
@@ -3363,6 +3445,13 @@ Deno.serve(async (req) => {
     if (out.action === "handoff" && !texts.length && !HARD_HANDOFF.test(String(out.handoff_reason || "")) && !/^\s*طلب اتصال/.test(String(out.handoff_reason || ""))) out.soft_handoff_no_reply = true;
     // Ahmed 14 Nov: «حصلت» / «اشتريت» after our «لين الحين تبحث ؟» means the search is over. No reply and no «مبروك»; the
     // client's active requests are closed further down and Ahmed gets a note in the CRM. «ما حصلت» is not that.
+    // R151: a call request with no subject known in the chat is asked the subject first and does not reach Ahmed
+    {
+      const o151: any = { action: out.action, handoff_reason: out.handoff_reason, property_id: out.property_id, crm_note: out.crm_note };
+      callTopicGuard(o151, !!prop, history.filter((h: any) => h.direction === "inbound").map((h: any) => `${String(h.transcript || h.body || "")} ${h.referral ? "اعلان" : ""} ${["image", "video", "document", "location"].includes(String(h.message_type || "")) ? "عقار" : ""}`).join(" "),
+        history.filter((h: any) => h.direction === "outbound").slice(-12).map((h: any) => String(h.body || "")));
+      if (o151.guard_r151_call_topic && !ignored) { texts = o151.reply_messages; out.action = "none"; out.handoff_reason = null; out.crm_note = o151.crm_note; out.guard_r151_call_topic = o151.guard_r151_call_topic; out.guard_call_request = false; }
+    }
     let lastOutBody = "";
     for (const h of history) if (h.direction === "outbound") lastOutBody = String(h.body || "");
     const FOUND_RE = /(^|\s)(حصل|حصلت|حصلنا|لقيت|لقينا|اشتريت|اشترينا|شريت|شرينا|وقفت\s*البحث)(\s|$|[.!،,])/;
@@ -3680,6 +3769,11 @@ Deno.serve(async (req) => {
         if (out.guard_owner_question) actionMsgs.length = 0;
       } catch (e) { out.reply_messages = []; console.error("[reply-agent] owner question", String((e as any)?.message || e)); }
     }
+    // R150: rent answers (AC cost, contract length only when asked) and the key left at the property
+    if (!redo) try {
+      let bs150 = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound") bs150 = i + 1; });
+      rentGuard(out, prop, history.slice(bs150).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" "));
+    } catch (e) { console.error("[reply-agent] rent guard", String((e as any)?.message || e)); }
     const autoSend = !review && rt.reply_agent_mode === "approval" && !!rule && out.reply_messages.length > 0 && !staleNone
       && ["none", "handoff"].includes(out.action) && (ruleAuto || (rt.auto_send_categories || []).includes(out.category));
     // R134: what the agent was shown about the property it answered on (saved answers and distances included), so the reply
