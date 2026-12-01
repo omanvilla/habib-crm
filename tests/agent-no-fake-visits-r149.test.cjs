@@ -17,7 +17,9 @@ test('R149 sure-now words keep the visit (review cases)', () => {
   for (const s of ['وصلت الحين بكلمك', 'انا عند البيت بتواصل معك اذا ما لقيته', 'طالع الحين بخبرك لما اوصل', 'في الطريق، برجع لك لما اوصل',
     'وصلنا متى اقدر ادخل؟', 'جاي الحين قبل ما اوصل برسلك', 'الحين جايين يمكن نتأخر شوي', 'احنا بالطريق احتمال نتأخر']) assert.ok(!(U.test(s) && !N.test(s)), s);
   for (const s of ['بشوفهم متى يفضيو بضبط لازم تكون متواجد ف موقع ولا ترسل نوقع و نروح نشوف؟',
-    'وإن شاء الله قبل لا أجي بيوم ولا حاجة بتواصل معك، لأني ما أعرف متى الصراحة بجي، لكن إن شاء الله خلال أيام ما جاي']) assert.ok(U.test(s) && !N.test(s), s);
+    'وإن شاء الله قبل لا أجي بيوم ولا حاجة بتواصل معك، لأني ما أعرف متى الصراحة بجي، لكن إن شاء الله خلال أيام ما جاي',
+    'الحين ما اقدر، بشوف متى افضى', 'ما ادري متى، الحين مشغول', 'مب متأكد متى جايين']) assert.ok(U.test(s) && !N.test(s), s);
+  assert.ok(!U.test('انا ادري متى بجي'));
 });
 test('R149 ad buttons', () => {
   const B = re('AD_BUTTON_R149');
@@ -26,7 +28,7 @@ test('R149 ad buttons', () => {
   for (const s of ['أبي أزور فيلا الرميس اليوم الساعة 5', 'ابي ازورها اليوم العصر', 'بجي اليوم', 'أريد بيت صغير طابق واحد بحدود 38,000']) assert.ok(!B.test(s), s);
 });
 test('R149 wiring', () => {
-  assert.match(idx, /if \(UNSURE_R149\.test\(saidR130\) && !SURE_NOW_R149\.test\(saidR130\)\) out\.no_location_visit = true;/);
+  assert.match(idx, /if \(UNSURE_R149\.test\(saidR149\) && !SURE_NOW_R149\.test\(saidR149\)\) out\.no_location_visit = true;/);
   assert.match(idx, /filter\(\(t: string\) => !isAdButtonR149\(t\)\)/);
   assert.match(idx, /insR149\.some\(btnR149\)/);
   assert.match(idx, /out\.no_location_visit = true; out\.guard_ad_button_no_visit = true;/);
