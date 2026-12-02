@@ -4,6 +4,8 @@
 -- 3. «ان شاءالله بنزورها» / «تونا في البلد» got «تمام خذ راحتك» and no follow-up: new step A2, one nudge 16 to 22 hours later (inside
 --    the 24 hours, no template); step B now also covers a «later» and silence after our visit question, from 2 days (was 3), with
 --    template lead_visit_week_ar_v1 (approved 2 Dec).
+-- Review fixes: whole-word «later» list, A2 skips «بتواصل» / «الأسبوع الجاي» / «مسافر» and anything we sent in the last 3 hours,
+-- uuid-safe property id, only postponed visits stop blocking, past visitors not asked by step B.
 -- Rollback: re-run the function in 20261130150000_followup_feminine.sql (db/changes/196-lead-followup-later.rollback.sql).
 SET LOCAL lock_timeout = '10s';
 
@@ -17,7 +19,11 @@ DECLARE
   r record; v_out jsonb := '[]'::jsonb; v_secret text; v_hour int := extract(hour FROM now() AT TIME ZONE 'Asia/Muscat');
   v_noun text; v_open text; v_when text; v_msgs jsonb; v_ad_sent boolean; v_label text; v_qid uuid; v_ids jsonb := '[]'::jsonb;
   v_service boolean; v_tpl_ok boolean; v_fem boolean; v_soft boolean;
-  c_soft constant text := '(بنزور|بزور|انزور|نزورها|بنمر|بمر|بنجي|بجي|نجيك|ما\s*سمح|مب\s*فاضي|مو\s*فاضي|مشغول|مسافر|تونا|في\s*البلد|ال[اأ]سبوع\s*(الجاي|القادم|الياي)|بعدين|قريب\s*ان\s*شاء\s*الله|ان\s*شاء\s*الله\s*قريب)';
+  -- whole words only (review: «بمر» inside «بمركز», «مشغول» in «الخط مشغول»)
+  c_soft constant text := '\m(بنزور|بنزورها|بزور|بزورها|انزور|نزورها|بنمر|بمر|بنجي|بجي|نجيك|سمح|فاضي|مسافر|تونا|البلد|الجاي|القادم|الياي|بعدين)\M';
+  -- «later» answers that ask for a day well ahead: no «today or tomorrow» nudge (A2), only step B
+  c_far constant text := '(مسافر|ال[اأ]سبوع\s*(الجاي|القادم|الياي)|الشهر\s*(الجاي|القادم)|بعد\s*(اسبوع|أسبوع|العيد|الراتب))';
+  c_will_call constant text := '(بتواصل|بخبرك|ببلغك|برجع\s*لك|ارجع\s*لك|لما\s*(افضى|أفضى|اكون|أكون|ارجع|أرجع)|من\s*يكون\s*وقت|اذا\s*رجعت|إذا\s*رجعت)';
 BEGIN
   IF v_hour < 9 OR v_hour >= 21 THEN RETURN jsonb_build_object('skipped', 'hours', 'hour', v_hour); END IF;
   SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'crm_reply_agent';
@@ -29,7 +35,7 @@ BEGIN
                ORDER BY d.created_at DESC LIMIT 1) AS a,
              -- SQL196: the last property the chat was about (a later «64 ولا 72 ؟» draft has none: 92499699, 30 Nov)
              (SELECT nullif(d.analysis->>'property_id', '') FROM public.whatsapp_reply_drafts d
-               WHERE d.conversation_id = c.id AND nullif(d.analysis->>'property_id', '') IS NOT NULL
+               WHERE d.conversation_id = c.id AND d.analysis->>'property_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                  AND NOT coalesce((d.analysis->>'dry_run')::boolean, false) AND d.created_at > now() - interval '7 days'
                ORDER BY d.created_at DESC LIMIT 1) AS last_pid
         FROM public.whatsapp_conversations c
@@ -42,13 +48,13 @@ BEGIN
            (SELECT coalesce(m.transcript, m.body, '') FROM public.whatsapp_messages m WHERE m.conversation_id = c.id AND m.direction = 'inbound'
              ORDER BY m.message_timestamp DESC LIMIT 1) AS last_in
       FROM c
-      JOIN public.properties p ON p.id = coalesce(nullif(c.a->>'property_id', ''), c.last_pid)::uuid AND p.status = 'available' AND NOT coalesce(p.archived, false)
+      JOIN public.properties p ON p.id = coalesce(CASE WHEN c.a->>'property_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN c.a->>'property_id' END, c.last_pid)::uuid AND p.status = 'available' AND NOT coalesce(p.archived, false)
       JOIN public.clients cl ON cl.id = c.client_id AND NOT coalesce(cl.followup_suppressed, false)
      WHERE c.a->>'category' = 'buyer'
        AND public.crm_chat_hold(c.id) IS NULL
        AND NOT EXISTS (SELECT 1 FROM public.properties x WHERE x.owner_client_id = c.client_id)
        AND NOT EXISTS (SELECT 1 FROM public.viewings v WHERE v.client_id = c.client_id AND NOT coalesce(v.archived, false)
-                        AND v.status IN ('scheduled', 'confirmed', 'done')   -- SQL196: a postponed / cancelled one does not
+                        AND v.status IS DISTINCT FROM 'postponed'   -- SQL196: a postponed one does not block (79475900)
                         AND (v.viewing_date >= (now() AT TIME ZONE 'Asia/Muscat')::date - 1 OR v.created_at > now() - interval '7 days'))
        AND NOT EXISTS (SELECT 1 FROM public.whatsapp_outreach_queue w WHERE w.conversation_id = c.id
                         AND w.status IN ('approved', 'sent', 'pending') AND w.created_at > now() - interval '48 hours')
@@ -106,8 +112,10 @@ BEGIN
 
     -- A2 (SQL196, sales review 2 Dec 2026: «ان شاءالله بنزورها» / «تونا في البلد» got «تمام خذ راحتك» and nothing after): a «later»
     -- answer with no day gets one nudge the next morning or afternoon, 16 to 22 hours on, still inside the 24 hours
-    IF v_soft AND r.last_outbound_at > r.last_inbound_at AND r.last_inbound_at BETWEEN now() - interval '22 hours' AND now() - interval '16 hours'
-       AND r.last_ours !~ '[؟?]' AND r.last_ours !~ 'سألنا\s*صاحب'
+    IF v_soft AND r.last_in !~ c_far AND r.last_in !~ c_will_call
+       AND r.last_outbound_at > r.last_inbound_at AND r.last_outbound_at < now() - interval '3 hours'
+       AND r.last_inbound_at BETWEEN now() - interval '22 hours' AND now() - interval '16 hours'
+       AND r.last_ours <> '' AND r.last_ours !~ '[؟?]' AND r.last_ours !~ 'سألنا\s*صاحب'
        AND NOT EXISTS (SELECT 1 FROM public.whatsapp_automation_events e WHERE e.conversation_id = r.id AND e.action_type = 'lead_followup'
                         AND e.created_at > now() - interval '7 days') THEN
       v_msgs := jsonb_build_array(concat_ws(E'\n', 'السلام عليكم، بخصوص ' || v_label, v_open,
@@ -128,10 +136,13 @@ BEGIN
 
     -- B. «I will come back to you» or a «later», or silent after our visit question: 2 to 5 days later, once in 14 days
     -- (SQL196: was 3 to 5 days and only «بتواصل»; 92499699 went quiet after «أي وحدة تحب تزور اليوم ؟» and got nothing)
-    IF (r.last_in ~ '(بتواصل|بخبرك|ببلغك|برجع\s*لك|ارجع\s*لك|لما\s*(افضى|أفضى|اكون|أكون|ارجع|أرجع)|من\s*يكون\s*وقت|اذا\s*رجعت|إذا\s*رجعت)' OR v_soft
+    IF (r.last_in ~ c_will_call OR v_soft
         OR (r.last_outbound_at > r.last_inbound_at AND r.last_ours ~ '(تزور|تزورين|تزورون|تمر|يناسبك)[^\n]{0,40}[؟?]'))
        AND r.last_inbound_at BETWEEN now() - interval '5 days' AND now() - interval '2 days'
        AND r.last_ours !~ 'سألنا\s*صاحب'
+       -- a past visitor (any property, 30 days) is not asked to book a first visit
+       AND NOT EXISTS (SELECT 1 FROM public.viewings v WHERE v.client_id = r.client_id AND NOT coalesce(v.archived, false) AND v.status = 'done'
+                        AND v.viewing_date > (now() AT TIME ZONE 'Asia/Muscat')::date - 30)
        AND NOT EXISTS (SELECT 1 FROM public.whatsapp_automation_events e WHERE e.conversation_id = r.id AND e.action_type = 'lead_followup'
                         AND e.reason = 'step_b' AND e.created_at > now() - interval '14 days')
        -- nothing of ours in the last 2 days (SQL196: was 3, with the window starting at 2 days)
