@@ -731,43 +731,44 @@ export function r147Guard(out: any, recentInbound: string, props: any[], gone: a
 // (1) a line we sent among our last 3 messages is never sent again word for word; (2) «which property ?» is asked once, and
 // (3) with no property known, a «when do you visit ?» answers no «send the location / I am here now»: in those cases, when no
 // property is known, the question goes to Ahmed (R147 / rulebook 3.25, never a guess; R41: nothing is sent to the client).
-export const R156_WHICH = /(أ|ا)ي\s*(فيلا|فلل|فل[ةه]|عقار|بيت|شق[ةه]|استراح[ةه]|وحد[ةه]|وحده)\s*(تقصد|تقصدين|تقصدون|بالضبط)/;
-export const R156_HERE = /(^|[\s،,.])(الحين|ال[اآ]ن|حالي[اًا]*|وصلت|وصلنا|بالطريق|هني|هنا|قريب|قريبين)($|[\s،,.؟?!])|في\s*الطريق|(في|ف|ب)\s*(هذا|ذا|هذاك)\s*الصوب|عند\s*(ال)?(فل|بيت|موقع)/;
-export const R156_LOC = /موقع|لوكيشن|لوكشن|لوكاشن|location|الخريط|المكان\s*بالضبط/i;
-export const R156_VISITQ = /(متى|اي\s*وقت|أي\s*وقت|اي\s*يوم|أي\s*يوم)\s*(يناسبك|يناسبكم|تقدر|ناوي|بتروح)?\s*(ت|ن)?(زور|زورين|زورون|مر|روح|شوفها|شوفه)/;
+export const R156_WHICH = /(أ|ا)ي\s*(فيلا|فلل|فل[ةه]|عقار|بيت|شق[ةه]|استراح[ةه]|وحد[ةه]|وحده|[اإ]علان)\s*(تقصد|تقصدين|تقصدون|بالضبط)?\s*[؟?]|(أ|ا)ي\s*(فيلا|فلل|فل[ةه]|عقار|بيت|شق[ةه]|استراح[ةه]|وحد[ةه]|وحده|[اإ]علان)\s*(تقصد|تقصدين|تقصدون|بالضبط)|رابط\s*(ال)?([اإ]علان|فيديو)\s*(او|أو|ولا)\s*صور[ةه]/;
+// «here now» words; the bare «هنا / قريب / حاليا» are too common on their own (review 2 Dec)
+export const R156_HERE = /(^|[\s،,.])(الحين|ال[اآ]ن|وصلت|وصلنا|بالطريق)($|[\s،,.؟?!])|في\s*الطريق|(في|ف|ب)\s*(هذا|ذا|هذاك)\s*الصوب|عند\s*(ال)?(فل|بيت|موقع)|(انا|أنا|احنا|إحنا)\s*(هنا|هني|قريب)/;
+export const R156_LOC = /لوكيشن|لوكشن|لوكاشن|location|الخريط|المكان\s*بالضبط|موقع\s*(ال)?(فل|بيت|عقار|شق|استراح)|(ممكن|ارسل|أرسل|عط(ن|ني|ي)|ابي|أبي|ابغى|وين)\s*(ال)?موقع/i;
+export const R156_VISITQ = /(متى|اي\s*وقت|أي\s*وقت|اي\s*يوم|أي\s*يوم)\s*(يناسبك|يناسبكم|تقدر|ناوي)?\s*(ب)?(ت|ن)?(زور|زورين|زورون|مر|روح|شوفها|شوفه)/;
 export function r156Norm(t: unknown): string {
-  return String(t || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/[\s؟?!.،,🌷]+/g, " ").trim();
+  return String(t || "").replace(/[‎‏‪-‮⁦-⁩]/g, "").replace(/[\s؟?!.،,🌷]+/g, " ").trim();
 }
+// said = the client's messages since our last reply; lastOuts = our last outbound bodies (oldest first)
 export function r156Guard(out: any, said: string, lastOuts: any[], hasProp: any) {
   if (out.action === "handoff" || !(out.reply_messages || []).length) return out;
-  const recent = new Set((lastOuts || []).slice(-3).map(r156Norm).filter(Boolean));
+  // a reply is sent as one body joined by blank lines, so each past line counts on its own
+  const recent = new Set((lastOuts || []).slice(-3).flatMap((t: any) => String(t || "").split(/\n+/)).map(r156Norm).filter(Boolean));
   const askedWhich = (lastOuts || []).slice(-8).some((t: any) => R156_WHICH.test(String(t || "")));
   const msgs = (out.reply_messages || []).map(String);
-  const kept = msgs.filter((t: any) => !(String(t).length <= 200 && recent.has(r156Norm(t))));
+  const isRepeat = (t: any) => String(t).length <= 200 && recent.has(r156Norm(t));
+  const kept = msgs.filter((t: any) => !isRepeat(t));
   const here = R156_HERE.test(String(said || ""));
-  const wantsLoc = R156_LOC.test(String(said || ""));
-  const whichAgain = askedWhich && kept.some((t: any) => R156_WHICH.test(t));
-  const blindVisitQ = !hasProp && (here || wantsLoc) && kept.some((t: any) => String(t).length <= 200 && R156_VISITQ.test(t));
-  // nothing new left to say and no property known: Ahmed answers
-  const allRepeat = !kept.length && !hasProp;
-  if (!whichAgain && !blindVisitQ && !allRepeat) {
-    if (kept.length && kept.length < msgs.length) { out.reply_messages = kept; out.guard_r156_repeat = true; }
+  const wantsLoc = R156_LOC.test(String(said || "")) && !/مكتب/.test(String(said || ""));
+  // the blind cases (property unknown): he wants the location / is there, and we already asked which one, or we would ask
+  // «which property ?» again, or the only thing left to say is a visit question
+  const blind = !hasProp && (((here || wantsLoc) && (askedWhich || msgs.some((t: any) => String(t).length <= 200 && R156_VISITQ.test(t))))
+    || (askedWhich && !kept.length));
+  const whichAgain = !hasProp && askedWhich && msgs.some((t: any) => R156_WHICH.test(t));
+  if (!blind && !whichAgain) {
+    if (hasProp) { const rest = kept.filter((t: any) => !R156_WHICH.test(t) || !askedWhich); if (rest.length && rest.length < msgs.length) { out.reply_messages = rest; out.guard_r156_repeat = true; } }
+    else if (kept.length && kept.length < msgs.length) { out.reply_messages = kept; out.guard_r156_repeat = true; }
     return out;
   }
-  if (hasProp) {
-    const rest = kept.filter((t: any) => !R156_WHICH.test(t));
-    if (rest.length) { out.reply_messages = rest; out.guard_r156_repeat = true; }
-    return out;
-  }
-  // R41: a «سؤال ما عندي جوابه» handoff sends nothing; Ahmed answers (at once on WhatsApp when the client is there now)
-  out.reply_messages = []; out.action = "handoff"; out.guard_r156 = true;
+  // R41: a «سؤال ما عندي جوابه» handoff sends nothing; Ahmed answers (at once on WhatsApp when the client is there now).
+  // guard_needs_ahmed keeps the owner-question path (R138) from turning it into a question to some owner.
+  out.reply_messages = []; out.action = "handoff"; out.guard_r156 = true; out.guard_needs_ahmed = true;
   if (here) out.r156_here_alert = true;
   out.handoff_reason = `سؤال ما عندي جوابه: أي عقار يقصد بالضبط؟ قال «${String(said || "").replace(/\s+/g, " ").slice(-140)}»`
     + `${askedWhich ? "، وانسأل قبل أي عقار وما وضح" : ""}${here ? "، ويقول إنه في المنطقة الحين" : wantsLoc ? "، ويطلب اللوكيشن" : ""}. `
     + "أرسل له اللوكيشن أو أكّد العقار، واضغط «احفظ» عشان العقل يعرفها المرة الجاية (R156)";
   return out;
 }
-
 export function recentPropOf(analyses: any[], props: any[]) {
   for (const a of analyses || []) {
     const id = a && typeof a === "object" ? String(a.property_id || "") : "";
@@ -3841,8 +3842,11 @@ Deno.serve(async (req) => {
     // R156: no word-for-word repeat, «which property ?» once, and no blind «when do you visit ?» to «send the location / I am here»
     if (!redo && !ignored) try {
       let fromIdx = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound" && h.actor_type === "human") fromIdx = i + 1; });
-      r156Guard(out, history.slice(fromIdx).filter((h: any) => h.direction === "inbound").slice(-3).map((h: any) => String(h.transcript || h.body || "")).join(" "),
-        history.filter((h: any) => h.direction === "outbound").slice(-8).map((h: any) => String(h.body || "")), !!(out.property_id && props.some((p: any) => p.id === out.property_id)));
+      let lastOut = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound") lastOut = i + 1; });
+      const known = !!(out.property_id && props.some((p: any) => p.id === out.property_id))
+        || history.slice(-12).some((h: any) => h.matched_property_id && props.some((p: any) => p.id === h.matched_property_id));
+      r156Guard(out, history.slice(Math.max(fromIdx, lastOut)).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" "),
+        history.filter((h: any) => h.direction === "outbound").slice(-8).map((h: any) => String(h.body || "")), known);
     } catch (_) { /* optional */ }
     // decision 42: the skipped sold notice opens the first reply, once (not over silence, an ignored chat or a line that already says it)
     if (soldLine && out.reply_messages.length && !ignored) {

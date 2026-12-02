@@ -38,7 +38,23 @@ test('a handoff or an empty reply is untouched',()=>{
   const h={action:'handoff',handoff_reason:'تفاوض: x',reply_messages:['متى يناسبك تزور ؟']};
   assert.strictEqual(r156Guard(h,'الحين',['متى يناسبك تزور ؟'],false).action,'handoff'); assert.deepStrictEqual(h.reply_messages,['متى يناسبك تزور ؟']);
 });
+test('review 2 Dec: «شكرا» twice with no property and nothing asked: the repeat goes, the chat is not silenced',()=>{
+  const o=r156Guard({action:'none',reply_messages:['العفو']},'شكرا',['العفو'],false);
+  assert.strictEqual(o.action,'none'); assert.deepStrictEqual(o.reply_messages,['العفو']);
+});
+test('review 2 Dec: a line inside a multi-line past message counts as sent',()=>{
+  const o=r156Guard({action:'none',reply_messages:['عندنا فلل','اسمك الكريم ؟']},'وش عندكم',['أهلا\n\nاسمك الكريم ؟'],false);
+  assert.deepStrictEqual(o.reply_messages,['عندنا فلل']);
+});
+test('review 2 Dec: «وين موقع مكتبكم» is not a villa location ask',()=>{
+  const o=r156Guard({action:'none',reply_messages:['مكتبنا في بركاء']},'وين موقع مكتبكم',['أي فلل تقصد ؟'],false);
+  assert.strictEqual(o.action,'none');
+});
+test('review 2 Dec: «here» with the property asked about once and a different reply (e.g. a promise): still Ahmed',()=>{
+  const o=r156Guard({action:'none',reply_messages:['برسلك الموقع']},'انا قريب الحين',['أي فلل تقصد ؟'],false);
+  assert.strictEqual(o.action,'handoff'); assert.ok(o.guard_needs_ahmed); assert.ok(o.r156_here_alert);
+});
 test('the guard is wired before the send and alerts Ahmed on WhatsApp',()=>{
-  assert.ok(idx.includes('r156Guard(out, history.slice(fromIdx)'));
+  assert.ok(idx.includes('r156Guard(out, history.slice(Math.max(fromIdx, lastOut))'));
   assert.ok(/r156_here_alert && out\.action === "handoff" && !review/.test(idx));
 });
