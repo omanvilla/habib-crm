@@ -55,6 +55,7 @@ export const RELEASES: { at: string; rules: string[] }[] = [
   { at: "2026-11-25T07:56:30Z", rules: ["R120", "R121", "R122", "R123", "R124", "R125"] }, // v111 3cb9019 (reply audit 23-25 Nov)
   { at: "2026-11-23T02:39:15Z", rules: ["R118", "R38"] },
   { at: "2026-11-29T06:00:00Z", rules: ["R134"] }, // fact guard + distances (29 Nov); the exact deploy time is in PROJECT_HANDOFF // v110 438bcfb (unsupported attachment asked again; «عارض… كم مطلوب» buyer) + SQL154 «انباعت وحدة منها»
+  { at: "2026-12-03T04:50:00Z", rules: ["R158", "R9", "R48", "R56", "R66"] }, // R158 unified Barka number (PR #184); the exact deploy time is in PROJECT_HANDOFF
 ];
 const releasedAfter = (rule: string, at: string) => RELEASES.some((r) => r.rules.includes(rule) && new Date(at).getTime() < new Date(r.at).getTime());
 const MODEL_TYPES = Object.keys(TYPES).filter((k) => !["send_failed", "unanswered"].includes(k));

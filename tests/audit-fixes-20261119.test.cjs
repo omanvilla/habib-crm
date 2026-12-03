@@ -1,3 +1,4 @@
+require('./_r158-two-branch.cjs');
 'use strict';
 // 19 Nov 2026, from the first reply audit (Ahmed: «موافق، سجّلها»): R116 and R117.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');

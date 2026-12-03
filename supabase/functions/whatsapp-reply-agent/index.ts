@@ -40,6 +40,24 @@ function meetingConfirmed(rows: any[]) {
 const STRANGER_OPENER =/سيدي\s*الرئيس|هل\s*هذا\s*[اأ]نت(\s*حق[اًا]*)?\s*[؟?]|هل\s*سبق\s*لك\s*[اأ]ن\s*زرت|is\s*this\s*(really\s*)?you\s*[?؟]/i;
 // R66 (Ahmed 14 Nov 2026, changes R22): a Barka property is offered on the Muscat number only to a client who said he looks
 // in المعبيلة or near Barka (the word بركاء, or the area of a listed Barka property, in his own messages)
+// R158 (Ahmed 3 Dec 2026, rulebook 1.19: «رقم موحد كامل … عشان ما نتلخبط»): Barka 92344273 is the office's only number. A Barka
+// chat serves every branch (Muscat listings, investors, projects, meetings) with no «رقم مسقط» line; the Muscat number answers once
+// with the unified number (MUSCAT_UNIFIED_LINES) and stays silent. UNIFIED_ON = false brings the two-branch rules back as they were.
+const UNIFIED_ON = true;
+const UNIFIED_ROUTE = "barka";
+const UNIFIED_NUMBER = "92344273";
+const MUSCAT_NUMBER_RE = /71770030|رقم\s*(فرع\s*)?مسقط|فرع\s*مسقط|هذا\s*الرقم\s*خاص\s*(ل|ب)عقارات\s*بركاء/;
+// (review 3 Dec: the number in Arabic digits or with spaces counts too)
+const muscatLine = (l: string) => MUSCAT_NUMBER_RE.test(l.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/(?<=\d)[\s-]+(?=\d)/g, ""));
+const MUSCAT_UNIFIED_LINES = [`رقم المكتب الموحد صار ${UNIFIED_NUMBER}`, "هذا الرقم بيتوقف قريب، راسلنا على الرقم الموحد واتساب وبنكمل معك هناك في كل عقاراتنا في مسقط وبركاء"];
+// (dry run 3 Dec, 1c028e76 «I need one room for al khoud»: a client who writes only in Latin letters gets it in English too)
+const MUSCAT_UNIFIED_EN = `Our office now has one number: +968 ${UNIFIED_NUMBER}. Please message us there on WhatsApp and we will continue with you`;
+const MUSCAT_UNIFIED_SAID = /رقم\s*المكتب\s*الموحد/;
+// a property of this branch (or of no branch) is served on this chat's number; on the unified number every branch is served
+const servesBranch = (route: unknown, branch: unknown) => !route || !["muscat", "barka"].includes(String(branch)) || branch === route
+  || (UNIFIED_ON && route === UNIFIED_ROUTE);
+// investors, projects and investment requests: the Muscat number, and since R158 the unified number
+const investorRoute = (route: unknown) => route === "muscat" || (UNIFIED_ON && route === UNIFIED_ROUTE);
 const R66_BARKA_OFFER = /(تقبل|تقبلين|يناسبك|تناسبك)\s*(في\s*)?بركاء/;
 const R66_DETAILS_ASK = /تحب(ين)?\s*[اأ]رسل(ك|ج)?\s*(لك\s*)?تفاصيل/;
 const R66_GENERIC = ["بركاء", "مسقط", "ولايه", "منطقه", "شماليه", "جنوبيه", "شرقيه", "غربيه"];
@@ -104,7 +122,7 @@ function soldNoticeYes(out: any, c: any): string[] | null {
   let lastOut = ""; for (const h of c.history) if (h.direction === "outbound") lastOut = String(h.transcript || h.body || "");
   if (!/خيارات\s*ثاني/.test(lastOut)) return null;
   const homes = ((c.available || []) as any[]).filter((p: any) => ["villa", "twin_villa", "house"].includes(String(p.type)) && p.listing_purpose !== "rent"
-    && (!c.route || !["muscat", "barka"].includes(String(p.branch_key)) || p.branch_key === c.route) && Number(p.price) > 0)
+    && servesBranch(c.route, p.branch_key) && Number(p.price) > 0)
     .sort((a: any, b: any) => Number(a.price) - Number(b.price));
   const h0 = homes.find((p: any) => !c.budget || Number(p.price) >= Number(c.budget) * 0.85) || homes[homes.length - 1];
   if (!h0) return null;
@@ -1217,7 +1235,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     const gone = named(c.gone)[0];
     if (gone && !named(c.available).length) {
       const group = (t: unknown) => (/villa|house|twin/i.test(String(t || "")) ? "home" : String(t || ""));
-      const alt = (c.available || []).filter((p: any) => p.branch_key === c.route && (p.listing_purpose || "sale") === (gone.listing_purpose || "sale") && group(p.type) === group(gone.type)
+      const alt = (c.available || []).filter((p: any) => servesBranch(c.route, p.branch_key) && (p.listing_purpose || "sale") === (gone.listing_purpose || "sale") && group(p.type) === group(gone.type)
         && Math.abs(Number(p.price || 0) - Number(gone.price || 0)) <= 10000).sort((a: any, b: any) => Math.abs(Number(a.price) - Number(gone.price)) - Math.abs(Number(b.price) - Number(gone.price)))[0];
       const label = (p: any) => `${c.typeLabel ? c.typeLabel(p.type) : "عقار"} ${String(p.area || "").trim()}`;
       texts = [`${label(gone)} اللي سألت عنها ما متوفره حالياً`,
@@ -1243,7 +1261,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
       // «الصومحان» names «الصومحان الجنوبية» and «الرميس» names «بركاء الرميس» when the client gives no north / south of his own
       const base = (a: unknown) => areaKey(a).replace(/^(ولايه\s+)?(بركاء|مسقط)\s+/, "").replace(/\s+(جنوبيه|شماليه|جنوب|شمال)$/, "");
       const names = (a: unknown) => said.includes(areaKey(a)) || (base(a).length > 2 && said.includes(base(a)) && !/جنوب|شمال/.test(said));
-      const here = (c.available || []).filter((p: any) => p.branch_key === c.route && areaKey(p.area).length > 2 && names(p.area))
+      const here = (c.available || []).filter((p: any) => servesBranch(c.route, p.branch_key) && areaKey(p.area).length > 2 && names(p.area))
         // (units of one owner, same area, type and price are one offer; the fullest ad of them is sent)
         // (dry run on the branch: one unit's longest caption is the «تم البيع Sold out … نبارك للشاري» post of its sold sibling;
         // an ad that says sold is never the one sent, and goes last)
@@ -1571,7 +1589,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     const n = Number((west.match(/([0-9]{2,3})\s*(ال|أل|ا)?ف/) || [])[1] || 0);
     const said = areaKey(c.burstSaid);
     const adSent = inbound.slice(-6).some((h: any) => /instagram\.com|facebook\.com|fb\.watch/.test(body(h)) || ["image", "video"].includes(String(h.message_type || "")));
-    const named = n && !adSent ? (c.available || []).find((p: any) => p.branch_key === c.route && Math.round(Number(p.price || 0) / 1000) === n
+    const named = n && !adSent ? (c.available || []).find((p: any) => servesBranch(c.route, p.branch_key) && Math.round(Number(p.price || 0) / 1000) === n
       && areaKey(p.area).split(" ").some((w: string) => w.length > 2 && said.includes(w))) : null;
     if (named && texts.some((t) => t.length <= 250 && SOLD_ASKED.test(t))) {
       texts = texts.map((t) => (t.length <= 250 && SOLD_ASKED.test(t) ? t.split("\n").filter((l) => !SOLD_ASKED.test(l)).join("\n").trim() : t)).filter(Boolean)
@@ -1878,6 +1896,8 @@ function transferArea(raw: unknown, branch: string) {
 }
 function branchTransferLines(out: any, here: unknown, prop: any, branchOf: (k: any) => { name: string; number: string } | null) {
   if (!["muscat", "barka"].includes(String(here))) return null;
+  // R158: the unified number moves nobody to another number (the R158 guard after step F takes out a Muscat line the model wrote)
+  if (UNIFIED_ON && here === UNIFIED_ROUTE) return null;
   // R9 (reply audit 22 Nov, علي من الأحواز f0b8d16b): the investor line already sends him to Muscat; the model's branch_transfer
   // added «عقارات سلطنة عمان يتابعها رقم فرع مسقط …» under it. The investor line stays alone (decision 77).
   if ((out.reply_messages || []).some((t) => /الاستثمار والمشاريع\s*تتابعها\s*معنا\s*على\s*رقم\s*مسقط/.test(String(t)))) return null;
@@ -1905,7 +1925,9 @@ function branchTransferLines(out: any, here: unknown, prop: any, branchOf: (k: a
   if (hit.length) lines = lines.filter((t) => !/^\s*اسمك\s*الكريم\s*[؟?]?\s*$/.test(String(t))).map((t) => String(t).replace(/\n\s*اسمك\s*الكريم\s*[؟?]?\s*$/, ""));
   return hit.length ? { lines, ...hit[hit.length - 1] } : null;
 }
-const OUT_OF_AREA_LINES = ["نعتذر منك احنا حالياً نشتغل في مسقط وبركاء فقط", "اذا عندك عقار في مسقط ارسله على رقم مسقط 71770030 واذا في بركاء على رقم بركاء 92344273"];
+// R158: one number for both, the owner sends his Muscat or Barka property in this same chat
+const OUT_OF_AREA_LINES = UNIFIED_ON ? ["نعتذر منك احنا حالياً نشتغل في مسقط وبركاء فقط", "اذا عندك عقار في مسقط او بركاء ارسل تفاصيله هنا"]
+  : ["نعتذر منك احنا حالياً نشتغل في مسقط وبركاء فقط", "اذا عندك عقار في مسقط ارسله على رقم مسقط 71770030 واذا في بركاء على رقم بركاء 92344273"];
 const OUT_OF_AREA_SAID = /نشتغل\s*في\s*مسقط\s*وبركاء\s*فقط/;
 const areaNorm = (s: unknown) => String(s ?? "").replace(/[ً-ٰٟـ]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[^ء-ي\s]/g, " ").replace(/\s+/g, " ").trim();
 const IN_AREA = /(^| )(ال)?(بركاء|بركا|بركه|مسقط|سيب|بوشر|مطرح|عامرات|قريات|حيل|خوض|معبيله|موالح|خوير|غبره|عذيبه|قرم|انصب|سيفه|يتي|روي|وطيه)( |$)|مدينه السلطان/;
@@ -2497,7 +2519,7 @@ async function watchVisit(msg: any, dry = false) {
       // R48: no new visit is booked from a chat on the other branch's number (the customer is sent to that number instead)
       if (["muscat", "barka"].includes(String(prop.branch_key))) {
         const cv = await db.from("whatsapp_conversations").select("route_key").eq("id", msg.conversation_id).maybeSingle();
-        if (["muscat", "barka"].includes(String(cv.data?.route_key)) && cv.data!.route_key !== prop.branch_key) return { ...out, applied: false, why: "other_branch" };
+        if (["muscat", "barka"].includes(String(cv.data?.route_key)) && !servesBranch(cv.data!.route_key, prop.branch_key)) return { ...out, applied: false, why: "other_branch" };
       }
       w = await db.from("viewings").insert({ company_id: msg.company_id, client_id: msg.client_id, property_id: prop.id, viewing_date: date, viewing_time: time || "16:00", duration_minutes: 30, status: "scheduled", notes: short(`${out.note || ""}${time ? "" : " (الساعة ما تحددت)"}`, 1000), ...provenance });
     }
@@ -2735,6 +2757,51 @@ Deno.serve(async (req) => {
         const lp = await db.from("properties").select("id").in("owner_id", mine).in("status", ["available", "reserved"]).eq("archived", false).limit(1);
         if ((lp.data || []).length) return fail("property_owner");
       }
+    }
+
+    // R158 (Ahmed 3 Dec 2026, rulebook 1.19): the Muscat number is silent for three months (calls forward to Barka) and then
+    // cancelled. A client who writes to it gets the unified number once (again after 30 days if he comes back) and nothing else:
+    // no model run. The gates above still hold (a muted chat, a chat the office or Ahmed took, an owner of a listed property).
+    if (UNIFIED_ON && conv.route_key === "muscat") {
+      const said = await db.from("whatsapp_messages").select("body,message_timestamp").eq("conversation_id", conv.id).eq("direction", "outbound")
+        .neq("delivery_status", "failed").ilike("body", "%رقم المكتب الموحد%").order("message_timestamp", { ascending: false }).limit(1);
+      if (said.error) return fail("unified_check_failed");
+      const lastAt = (said.data || []).length ? new Date(said.data![0].message_timestamp).getTime() : 0;
+      if (lastAt && Date.now() - lastAt < 30 * 24 * 3600 * 1000) return fail("muscat_unified_already_sent");
+      // (review 3 Dec: in approval mode a card already waiting with the same notice is not made again)
+      if (!dry) {
+        const waiting = await db.from("whatsapp_reply_drafts").select("id").eq("conversation_id", conv.id).in("status", ["pending", "approved", "sending"])
+          .eq("analysis->>muscat_unified", "true").neq("id", draftId || "00000000-0000-0000-0000-000000000000").limit(1);
+        if ((waiting.data || []).length) return fail("muscat_unified_waiting");
+      }
+      const burst = await db.from("whatsapp_messages").select("body,transcript").eq("conversation_id", conv.id).eq("direction", "inbound")
+        .lte("message_timestamp", msg.message_timestamp).order("message_timestamp", { ascending: false }).limit(3);
+      const greeted = (burst.data || []).some((h: any) => /السلام\s*عليكم|سلام\s*عليكم/.test(String(h.transcript || h.body || "")));
+      const saidU = (burst.data || []).map((h: any) => String(h.transcript || h.body || "")).join(" ");
+      const latinOnly = /[A-Za-z]{3}/.test(saidU) && !/[ء-ي]/.test(saidU);
+      const lines = [...(greeted ? ["وعليكم السلام"] : []), ...MUSCAT_UNIFIED_LINES, ...(latinOnly ? [MUSCAT_UNIFIED_EN] : [])];
+      const analysisU = { ...(dry ? { dry_run: true } : {}), muscat_unified: true, rule: "R158", reply_messages: lines, action: "none", category: "unified_number" };
+      if (inline) return json({ ok: true, inline: true, forced_dry: forcedDry, reply_messages: lines, action: "none", handoff_reason: null, category: "unified_number", send_preview: [lines.join("\n")], analysis: analysisU });
+      if (redo) return fail("muscat_unified_no_review");
+      if (dry || rt.reply_agent_mode === "approval") {
+        await db.from("whatsapp_reply_drafts").update({ analysis: analysisU, reply_messages: lines, status: "pending", error: null }).eq("id", draftId);
+        return json({ ok: true, status: "awaiting_approval", muscat_unified: true });
+      }
+      const tokensU = await routeTokens(msg.company_id, conv.route_key);
+      const phoneIdU = digits(conv.meta_phone_number_id);
+      const bodyU = lines.join("\n");
+      let wamid: string | null = null;
+      try { wamid = await metaSend(tokensU, phoneIdU, to, { type: "text", text: { preview_url: false, body: bodyU } }); }
+      catch (e) { console.error("[reply-agent] r158 send", String((e as any)?.message || e)); }
+      const nowU = new Date().toISOString();
+      if (wamid) {
+        await db.from("whatsapp_messages").insert({ company_id: msg.company_id, conversation_id: conv.id, client_id: client.id, whatsapp_message_id: wamid,
+          direction: "outbound", message_type: "text", sender_wa_id: phoneIdU, recipient_wa_id: to, body: bodyU, message_timestamp: nowU, delivery_status: "sent",
+          actor_type: "automated", channel_source: "crm_reply_agent", raw_payload: { source: "reply_agent_r158_unified", draft_id: draftId } });
+        await db.from("whatsapp_conversations").update({ last_message_at: nowU, last_outbound_at: nowU, updated_at: nowU }).eq("id", conv.id);
+      }
+      await db.from("whatsapp_reply_drafts").update({ analysis: analysisU, reply_messages: lines, status: wamid ? "sent" : "failed", error: wamid ? null : "send_failed", sent_at: wamid ? nowU : null }).eq("id", draftId);
+      return json({ ok: !!wamid, muscat_unified: true, sent: !!wamid });
     }
 
     const [histR, propsR, rulesR, priorR] = await Promise.all([
@@ -3083,10 +3150,10 @@ Deno.serve(async (req) => {
         .eq("client_id", client.id).order("updated_at", { ascending: false }).limit(30);
       if (reqR.error) throw new Error(reqR.error.message);
       const allReqs = (reqR.data || []) as any[];
-      for (const r of allReqs) if (invReq(r) && conv.route_key !== "muscat") hiddenReqIds.add(r.id);
+      for (const r of allReqs) if (invReq(r) && !investorRoute(conv.route_key)) hiddenReqIds.add(r.id);
       reqsRead = true;
       const reqs = allReqs.filter((r: any) => r.status === "active" && !hiddenReqIds.has(r.id)
-        && (invReq(r) || !r.route_key || r.route_key === "general" || r.route_key === conv.route_key)).slice(0, 2);
+        && (invReq(r) || !r.route_key || r.route_key === "general" || r.route_key === conv.route_key || (UNIFIED_ON && conv.route_key === UNIFIED_ROUTE))).slice(0, 2);
       for (const r of reqs) {
         const areas = (r.preferred_areas || []).length ? r.preferred_areas : (r.preferred_area ? [r.preferred_area] : []);
         const types = ((r.property_types || []).length ? r.property_types : (r.property_type ? [r.property_type] : [])).map((t: any) => typeAr(t));
@@ -3107,7 +3174,7 @@ Deno.serve(async (req) => {
       if (dr.error) throw new Error(dr.error.message);
       // off the Muscat number a deal on a request we could not read stays out (it may be an investment one)
       const openDeals = ((dr.data || []) as any[]).filter((d: any) => !d.merged_into_deal_id && !hiddenReqIds.has(d.request_id)
-        && (conv.route_key === "muscat" || ((reqsRead || !d.request_id) && d.properties?.branch_key !== "investment")));
+        && (investorRoute(conv.route_key) || ((reqsRead || !d.request_id) && d.properties?.branch_key !== "investment")));
       profile.push(openDeals.length
         ? `- صفقاته المفتوحة: ${openDeals.map((d: any) => `${neutralLabel(d.properties)} (المرحلة: ${DEAL_STAGE_AR[d.stage] || d.stage}) property_id=${d.property_id || ""}`).join(" / ")}`
         : "- صفقاته المفتوحة: ما في");
@@ -3128,7 +3195,7 @@ Deno.serve(async (req) => {
           && history.some((h: any) => h.direction === "inbound" && /[ء-ي]/.test(String(h.body || ""))))) ? ["العميلة امرأة (اسمها «أم ...»): خاطبها بالمؤنث في كل الكلام (تقدرين، تشوفينه، يناسبك، متى يناسبك تزورين ؟)، R15"] : []),
       `هل سألناه عن اسمه قبل: ${nameAskedBefore ? "نعم، لا تسأل مرة ثانية أبداً" : "لا"}`,
       ...(behaviorText ? [behaviorText, "(استخدم سلوك العميل لتفهم جديته وتختار أسلوب الرد: لا تعامل المتجوّل مثل الساخن، ولا ترد على الكل بنفس الأسلوب)"] : []),
-      `الرقم اللي كلمنا عليه: ${conv.route_key === "barka" ? "رقم بركاء" : "رقم مسقط"}`,
+      `الرقم اللي كلمنا عليه: ${conv.route_key === "barka" ? (UNIFIED_ON ? "رقم بركاء، وهو الرقم الموحد للمكتب: يخدم عقارات بركاء ومسقط والمستثمرين والمشاريع كلها هنا (R158)" : "رقم بركاء") : "رقم مسقط"}`,
       `هل سألنا عن الميزانية قبل في هذه المحادثة: ${budgetAskedBefore ? "نعم، لا تسأل مرة ثانية أبداً" : "لا"}`,
       "",
       "ملف العميل:",
@@ -3273,7 +3340,7 @@ Deno.serve(async (req) => {
     // decisions 10 and 11 (Ahmed 18 Nov 2026: «حاجز في الكود»): in a Sultan Haitham City chat (Al Ahli Sabour: Wadi Zaha, the
     // Iconic Tower) where a price or budget under 57,000 was mentioned and the office has not said since that the available
     // units start from 57,000, the meeting is not booked, even when the client agreed (this beats R45). He is told and asked.
-    if (conv.route_key === "muscat" && (out.action === "book_meeting" || (out.action === "handoff" && /^\s*(اجتماع|طلب اجتماع|طلب موعد)\s*:/.test(String(out.handoff_reason || ""))))) {
+    if (investorRoute(conv.route_key) && (conv.route_key === "muscat" || out.category === "investor" || out.meeting?.place === "developer") && (out.action === "book_meeting" || (out.action === "handoff" && /^\s*(اجتماع|طلب اجتماع|طلب موعد)\s*:/.test(String(out.handoff_reason || ""))))) {
       const HAITHAM = /هيثم|وادي\s*زها|زها\s*ريزيدنس|[اآأ]?ل?[اآأ]يكونيك|icon(ic)?\s*tower|صبور/i;
       const said = (h: any) => String(h.transcript || h.body || "");
       const wn = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
@@ -3475,7 +3542,7 @@ Deno.serve(async (req) => {
     if (texts.some((t) => /حي\s*(ال)?عاصم/.test(t))) { texts = texts.map(r44Line); out.guard_r44 = true; }
     // R9 / R22: no project and no developer unit is named on the Barka number, whatever category the model chose (until now this
     // was only flagged as project_named). The line is taken out; a reply left empty goes to Ahmed instead of silence.
-    if (conv.route_key === "barka" && out.category !== "investor" && texts.length) {
+    if (!UNIFIED_ON && conv.route_key === "barka" && out.category !== "investor" && texts.length) {
       // not the office ad (long text from the CRM) and not a distance line: Barka ads say «قريب من مدينة السلطان هيثم», which is a
       // place there, not an offer of the project
       const named: boolean[] = [];
@@ -3556,7 +3623,7 @@ Deno.serve(async (req) => {
     }
     // R18: on the Muscat number a line about a project carries only the figures Ahmed wrote (57 الف, the offer's date, the
     // residency figures). Any other figure about a project is replaced by the fixed line.
-    if (conv.route_key === "muscat" && texts.length) {
+    if (investorRoute(conv.route_key) && texts.length) {
       const ALLOWED_NUM = new Set(["57", "57000", "30", "2026", "50", "50000", "200", "200000", "2", "10", "0", "71770030", "92344273"]);
       const western = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
       const fixedLine = "الاسعار تختلف حسب الوحدة والمساحة والمرحلة";
@@ -4162,7 +4229,7 @@ Deno.serve(async (req) => {
     // 8 Nov (Ahmed): investors and owners of Muscat-area properties who write to the Barka number are sent to the Muscat number (R9), nothing is held
     const MUSCAT_AREAS = /(الحيل|الخوض|السيب|بوشر|العامرات|مطرح|قريات|المعبيلة|الموالح|مسقط|الأنصب|الانصب|مدينة السلطان)/;
     const muscatOwner = out.category === "seller" && MUSCAT_AREAS.test(`${(out as any).owner_offer?.area || ""} ${(out as any).owner_offer?.wilayat || ""}`);
-    const redirectToMuscat = conv.route_key === "barka" && !out.video20k && (out.category === "investor" || muscatOwner);
+    const redirectToMuscat = !UNIFIED_ON && conv.route_key === "barka" && !out.video20k && (out.category === "investor" || muscatOwner);
     if (redirectToMuscat) {
       const salam = (out.reply_messages || []).find((r: string) => /^وعليكم السلام/.test(String(r).trim()));
       const line = out.category === "investor" ? "الاستثمار والمشاريع تتابعها معنا على رقم مسقط 71770030 واتساب" : "عقارك تتابعه معنا على رقم مسقط 71770030 واتساب";
@@ -4198,7 +4265,7 @@ Deno.serve(async (req) => {
     // «اذا تقبل» offer of R22 and a strong handoff (R23) stay as they are.
     const branchOf = (k: any) => k === "barka" ? { name: "بركاء", number: "92344273" } : k === "muscat" ? { name: "مسقط", number: "71770030" } : null;
     const propBranch = branchOf(prop?.branch_key);
-    if (!redirectToMuscat && propBranch && branchOf(conv.route_key) && prop.branch_key !== conv.route_key && !out.guard_barka_offer) {
+    if (!redirectToMuscat && propBranch && branchOf(conv.route_key) && !servesBranch(conv.route_key, prop.branch_key) && !out.guard_barka_offer) {
       const bLine = `هذا العقار تتابعه معنا على رقم ${propBranch.name} ${propBranch.number} واتساب`;
       const bOut = history.filter((h: any) => h.direction === "outbound" && String(h.body || "").includes(propBranch.number));
       const bSent = bOut.length > 0;
@@ -4248,6 +4315,15 @@ Deno.serve(async (req) => {
       if (!review) {
         const bt = await db.rpc("crm_branch_transfer_queue", { p_conversation: conv.id, p_to_route: stepF.to, p_area: stepF.area });
         analysis.branch_transfer_queue = bt.error ? short(bt.error.message, 200) : bt.data;
+      }
+    }
+    // R158 (Ahmed 3 Dec 2026): the unified number never sends the client to the Muscat number. A line naming it (the old R9 / R48 /
+    // step F wording the model may still write) is taken out; a reply left empty goes to Ahmed instead of silence.
+    if (UNIFIED_ON && conv.route_key === UNIFIED_ROUTE && (out.reply_messages || []).some((t: string) => muscatLine(String(t)))) {
+      out.reply_messages = out.reply_messages.map((t: string) => String(t).split("\n").filter((l) => !muscatLine(l)).join("\n").trim()).filter(Boolean);
+      analysis.guard_r158_muscat_line = true;
+      if (!out.reply_messages.filter((t: string) => !/^\s*وعليكم\s*السلام/.test(t)).length && out.action === "none") {
+        out.reply_messages = []; out.action = "handoff"; out.handoff_reason = "العقل كان بيحوّل العميل لرقم مسقط، والرقم الموحد بركاء (R158): راجع المحادثة";
       }
     }
     // decision 30 (Ahmed 18 Nov 2026): humanize() strips commas from the model's lines, but lines the code adds after it (fixed

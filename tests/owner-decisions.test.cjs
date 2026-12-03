@@ -1,3 +1,4 @@
+require('./_r158-two-branch.cjs');
 'use strict';
 // R74 to R79: Ahmed's six decisions of 15 Nov 2026 after the dry run on 124 chats, held by code (ownerDecisions in the reply agent).
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');

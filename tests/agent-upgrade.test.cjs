@@ -1,3 +1,4 @@
+require('./_r158-two-branch.cjs');
 'use strict';
 // Reply agent upgrade (Ahmed 10 Nov 2026, contract C): what is sent is what the draft records, R16 inside the R2 guard,
 // owner_with_ahmed after a hand-back, the client profile and agent memory, seriousness and meetings, one done visit,
@@ -303,7 +304,7 @@ test('R54: the whole reply goes as one text message (every bubble counts against
 });
 test('R48: the visit watcher books no new visit from the other branch number, and book_viewing counts as serving',()=>{
  assert.match(agent,/select\("id,type,area,price,bedrooms,land_size,listing_purpose,branch_key"\)/);
- assert.match(agent,/cv\.data!\.route_key !== prop\.branch_key\) return \{ \.\.\.out, applied: false, why: "other_branch" \}/);
+ assert.match(agent,/!servesBranch\(cv\.data!\.route_key, prop\.branch_key\)\) return \{ \.\.\.out, applied: false, why: "other_branch" \}/);
  assert.match(agent,/\["send_location", "send_lockbox", "send_owner_number", "book_viewing"\]\.includes\(out\.action\)/);
 });
 
@@ -658,7 +659,9 @@ test('R56: a property outside Muscat and Barka is declined with the fixed lines,
  assert(agent.includes('const why = OUT_OF_AREA_SAID.test(reply) ? "خارج مسقط وبركاء" : '));
  assert(agent.indexOf('    // ---- R56 (Ahmed 14 Nov 2026)')<agent.indexOf('    out.reply_messages = texts.slice(0, 3);'),'before the reply is cut to three lines');
  // the brain says the same two sentences, and no alternative from Musanaah any more
- assert(brain.includes('- مناطق الشغل (R56، أحمد 14 نوفمبر)'));for(const l of L)assert(brain.includes('"'+l+'"'),l);
+ assert(brain.includes('- مناطق الشغل (R56، أحمد 14 نوفمبر)'));// R158 (3 Dec): the brain writes the unified-number lines (the code's UNIFIED_ON branch)
+ for(const l of ['نعتذر منك احنا حالياً نشتغل في مسقط وبركاء فقط','اذا عندك عقار في مسقط او بركاء ارسل تفاصيله هنا'])assert(brain.includes('"'+l+'"'),l);
+ assert(agent.includes('const OUT_OF_AREA_LINES = UNIFIED_ON ? ["نعتذر منك احنا حالياً نشتغل في مسقط وبركاء فقط", "اذا عندك عقار في مسقط او بركاء ارسل تفاصيله هنا"]'));
  assert(brain.includes('بدون دراسة سعر أبداً'));assert(!brain.includes('بركاء مع بركاء والمصنعة'));
 });
 
@@ -703,5 +706,6 @@ test('R66: on the Muscat number Barka is offered only to a client who looks near
  r=run(['ابي بيت في الحيل'],{out:{action:'handoff'}});assert.deepEqual(r.texts,offer);
  r=run(['ابي بيت في الحيل'],{texts:['عندنا بيت في الحيل الجنوبية بـ 130 الف','تحب ارسلك تفاصيله ؟']});assert.deepEqual(r.texts,['عندنا بيت في الحيل الجنوبية بـ 130 الف','تحب ارسلك تفاصيله ؟']);
  assert.equal(near('ابي بيت في فلج الشام',props.map((p)=>p.area)),false);assert.equal(near('شقة في المعبيلة الجنوبية',[]),true);assert.equal(near('بركات الله عليك',[]),false);
- assert(brain.includes('(R66) على رقم مسقط بركاء تنعرض بس لمن قال إنه يبحث في المعبيلة أو قريب من بركاء'));
+ // R158 (3 Dec): the Muscat number no longer reaches the model, so the brain has no R66 line; the code guard stays for UNIFIED_ON = false
+ assert(!brain.includes('(R66) على رقم مسقط'));assert(agent.includes('if (UNIFIED_ON && conv.route_key === "muscat") {'));
 });

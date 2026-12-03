@@ -1,3 +1,4 @@
+require('./_r158-two-branch.cjs');
 'use strict';
 // 16 Nov 2026: audit of the replies and follow-ups really sent between 11 and 15 Nov (Ahmed: «اريدك تبحث في المحادثات وتكتشف
 // الاخطاء بدون ما انا اروح وابحث»). What today's code still got wrong, held by code:
@@ -46,7 +47,7 @@ test('R66: Barka is not offered on the Muscat number in other words either',()=>
  assert.deepEqual(r.texts,['اول ما يتوفر بتواصل معك']);
  r=decide(['اقرب شي عندنا فيلا في الصومحان بـ 69 الف','متى يناسبك تزور ؟'],chat,{},c);assert.deepEqual(r.texts,['في اي منطقة تبحث ؟']);
  // the branch line of R48 is not added after it
- assert(agent.includes('prop.branch_key !== conv.route_key && !out.guard_barka_offer) {'));
+ assert(agent.includes('!servesBranch(conv.route_key, prop.branch_key) && !out.guard_barka_offer) {'));
  // left alone: he looks near Barka, he sent the property himself, the Barka number, a Muscat property, a handoff
  const keep=['الاقرب عندنا فيلا في الصومحان الجنوبية بـ69 الف'];
  r=decide(keep,[IN('ابحث عن فيلا في المعبيلة بحدود 65')],{},c);assert.deepEqual(r.texts,keep);

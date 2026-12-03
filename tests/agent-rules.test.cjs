@@ -120,7 +120,8 @@ test('R19: the agent invites an interested lead itself and books the meeting wit
  assert(rules.includes('| R19 |'));
  // R19 covers an interested investor or project buyer on the Muscat number; anyone else asking to come by gets a reply and a
  // handoff with the time (R23), never a booking or a confirmation Ahmed did not give
- assert(brain.includes('على رقم مسقط بس: مستثمر أو مشتري مهتم بمشروع'));
+ // R158 (3 Dec 2026): the unified Barka number serves investors too
+ assert(brain.includes('- مستثمر أو مشتري مهتم بمشروع (seriousness strong أو possible)'));assert(!brain.includes('على رقم مسقط بس: مستثمر'));
  // R45 (14 Nov): anyone asking for a meeting or an office visit gets no reply, a silent «اجتماع:» handoff, alert and task
  assert(brain.includes('طلب اجتماع (R45، أحمد 14 نوفمبر'));
  assert(!brain.includes('handoff_reason يبدأ بـ "طلب موعد:"'),'R45 replaced «طلب موعد:» by the silent «اجتماع:»');
@@ -155,9 +156,10 @@ test('R22: consultant loop, nearest alternative across branches, seriousness eve
  assert(agent.includes('seriousness_reason'),'the reply schema carries the seriousness the brain sets');
  assert(rules.includes('| R22 |'));
  // a project alternative (developer units, the zero down payment offer) is for the Muscat number only (R9, investment isolation)
- assert(brain.includes('رقم بركاء (R9): ما في بديل مشروع أبداً'));
- assert(brain.includes('وحدات المطور تنعرض على رقم مسقط بس'));
- assert(knowledge.includes('للرد على رقم مسقط بس'));
+ // R158 (3 Dec 2026) cancels that on the unified Barka number: projects are offered there and nobody is sent to Muscat
+ assert(brain.includes('- الرقم الموحد (R158'));assert(!brain.includes('رقم بركاء (R9): ما في بديل مشروع أبداً'));
+ assert(brain.includes('وحدات المطور تنعرض كخيار مشروع "عند المطور"'));
+ assert(knowledge.includes('على الرقم الموحد (بركاء 92344273، R158)'));assert(!knowledge.includes('للرد على رقم مسقط بس'));
 });
 test('R23: only negotiation, serious buyer, price study, call request and running deals stay silent',()=>{
  assert(brain.includes('reply_messages=[] مع action=handoff بس في هالحالات'));
