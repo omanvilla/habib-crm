@@ -710,6 +710,19 @@ export function areaCore(a: unknown): string {
   const w = String(a || "").trim().split(/\s+/)[0] || "";
   return w.length >= 4 ? w : "";
 }
+// R157 (3 Dec 2026, Khaled 99559051 2 Dec 9:48 PM: «منطقة الرميس بشكل عام ما تعجبني … تزيد الميزانية شوية مو مشكلة», the agent
+// offered a house in الحيل and his «7 غرف فوق الحاجة … 4 أقصى شي» was cut by R147 as «which property ?» and left unanswered all night):
+// an area mentioned with a «no» around it (does not like / does not want / far / not suitable) is a rejection, not the property he means.
+export const R157_NO = /ما\s*(تعجب|عجب|يعجب|ابي|أبي|ابغى|ابغي|نبي|يناسب|تناسب|ناسب|ينفع|تنفع|حب|احب|أحب)|(مب|مو|مش|ماني|مانيب)\s*(حاب|حابب|مرتاح|عاجب|مناسب|مهتم)|لا\s*(للاسف|للأسف)|بعيد[ةه]?|غير\s*(منطق|مكان)|مب\s*حلو|مو\s*حلو|ما\s*حلو/;
+export function r157Rejected(said: string, area: string) {
+  const s = String(said || ""); let i = s.indexOf(area);
+  while (i >= 0) {
+    const win = s.slice(Math.max(0, i - 35), i + area.length + 35);
+    if (!R157_NO.test(win)) return false;   // one plain mention is enough to count the area
+    i = s.indexOf(area, i + area.length);
+  }
+  return true;
+}
 export function r147Guard(out: any, recentInbound: string, props: any[], gone: any[]) {
   if (!out.property_id || out.action === "handoff" || !(out.reply_messages || []).length) return out;
   const prop = (props || []).find((p: any) => p.id === out.property_id);
@@ -717,7 +730,8 @@ export function r147Guard(out: any, recentInbound: string, props: any[], gone: a
   const said = String(recentInbound || "");
   const mine = areaCore(prop.area);
   if (!mine || said.includes(mine)) return out;
-  const others = [...new Set([...(props || []), ...(gone || [])].map((p: any) => areaCore(p.area)).filter((a) => a && a !== mine && said.includes(a)))];
+  // R157: an area he turns down («منطقة الرميس ما تعجبني») is not the one he means; only areas he names without a «no» next to them count
+  const others = [...new Set([...(props || []), ...(gone || [])].map((p: any) => areaCore(p.area)).filter((a) => a && a !== mine && said.includes(a) && !r157Rejected(said, a)))];
   if (!others.length) return out;
   out.reply_messages = []; out.action = "handoff"; out.guard_r147 = true;
   out.handoff_reason = `سؤال ما عندي جوابه: أي عقار يقصد بالضبط؟ قال «${said.replace(/\s+/g, " ").slice(-140)}» (ذكر ${others.join("، ")})، `

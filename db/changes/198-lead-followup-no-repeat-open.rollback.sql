@@ -1,0 +1,1 @@
+-- SQL198 rollback: re-run the function body of supabase/migrations/20261202090000_lead_followup_later.sql (SQL196).

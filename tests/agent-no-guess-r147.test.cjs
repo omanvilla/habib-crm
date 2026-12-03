@@ -22,3 +22,20 @@ test('only his words since the office last wrote by hand; prompt rule written',(
   assert(idx.includes('if (h.direction === "outbound" && h.actor_type === "human") fromIdx = i + 1;'));
   assert(brain.includes('(R147، أحمد 30 نوفمبر، أبو آلين) لا تخمّن العقار أبداً'));
 });
+// R157 (3 Dec 2026, Khaled 99559051): an area he turns down is not the property he means
+test('R157: «منطقة الرميس ما تعجبني» then a house in another area: no R147 handoff',()=>{
+  const p2=[...props,{id:'hail',area:'الحيل الجنوبية'},{id:'rm',area:'الرميس'}];
+  const said='والله لا للاسف منطقة الرميس بشكل عام ما تعجبني منطقة مرتبه و نظامية اكثر تزيد الميزانية شوية مو مشكلة ما ينفع هذا ايضا....٧ غرف فوق الحاجة....4 أقصى شي';
+  const o=r147Guard({property_id:'hail',action:'none',reply_messages:['تمام 4 غرف بالكثير']},said,p2,gone);
+  assert.equal(o.action,'none'); assert.deepStrictEqual(o.reply_messages,['تمام 4 غرف بالكثير']);
+});
+test('R157: a plain mention still counts (99277461 «الرميس 64 ابو سلطان» vs الصومحان)',()=>{
+  const p2=[...props,{id:'rm',area:'الرميس'}];
+  const o=r147Guard({property_id:'r',action:'none',reply_messages:['الفيلا متوفرة']},'ممكن اللوكيشن؟ الرميس 64 ابو سلطان اللي على اليسار آخر بكم؟',p2,gone);
+  assert.equal(o.action,'handoff');
+});
+test('R157: one rejected and one plain mention of the same area: still counts',()=>{
+  const p2=[...props,{id:'rm',area:'الرميس'}];
+  const o=r147Guard({property_id:'r',action:'none',reply_messages:['x']},'الرميس بعيدة شوي بس عادي. ابي اشوف الفيلا اللي في الرميس اللي في الاعلان',p2,gone);
+  assert.equal(o.action,'handoff');
+});
