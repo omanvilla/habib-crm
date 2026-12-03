@@ -1,3 +1,4 @@
+require('./_r158-two-branch.cjs');
 'use strict';
 // Step F (decision 77, Ahmed 18 Nov 2026): a client (buyer or owner) who wrote to the wrong branch number about the other
 // branch's area is moved by us: one line here («… وبنرسلك منه»), and the right number messages him (SQL140, whatsapp-outreach).
@@ -54,8 +55,9 @@ test('the transfer is queued only outside a dry run, nothing of the other branch
 });
 
 test('the brain moves the client with the new line and never «بيتواصل معك»',()=>{
-  assert(brain.includes('- الخطوة F (أحمد 18 نوفمبر):'));
-  assert(brain.includes('"عقارات [المنطقة] يتابعها رقم فرع [الفرع] [الرقم] وبنرسلك منه"'));
+  // R158 (3 Dec 2026): step F is cancelled in the brain (one number); the code keeps it for UNIFIED_ON = false
+  assert(brain.includes('- الخطوة F (أحمد 18 نوفمبر) انلغت بالرقم الموحد (R158)'));
+  assert(!brain.includes('يتابعها رقم فرع [الفرع] [الرقم] وبنرسلك منه'));
   assert(!/تتابعه معنا على رقم (مسقط|بركاء) (71770030|92344273) واتساب/.test(brain),'the old «تواصل أنت» line is gone from the brain');
-  assert(brain.includes('- branch_transfer: شوف "الخطوة F"'));
+  assert(brain.includes('- branch_transfer: null دايماً (R158'));
 });

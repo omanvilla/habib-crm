@@ -1,3 +1,4 @@
+require('./_r158-two-branch.cjs');
 'use strict';
 // 18 Nov 2026: plan section 1 of docs/مراجعة-القرارات-20261118.md (Ahmed's answers, the numbers are the review's questions).
 // Code guards in whatsapp-reply-agent/index.ts and the brain lines they back.
