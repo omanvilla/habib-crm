@@ -13,6 +13,13 @@
 
 ---
 
+## 3 Dec 2026 — TikTok in Buffer + rule 9.13 (Snap → team posts everywhere)
+- TikTok channel connected in Buffer (id 6b1124bf8541f09ecb2c8a5d, name omanvilla). Posting schedule: every day 8:30 PM Dubai (defaults cleared).
+- 7 old videos duplicated from YouTube posts (More actions › Duplicate Post › add TikTok, remove YouTube; Schedule Post button needs a real coordinate click, and a 2nd Escape in the composer opens «Discard changes?»). Queue: Dec 3–9 8:30 PM, all captions 92344273. TikTok had no posts since 4 Aug, so no duplicates.
+- Buffer free cap is 10 scheduled per channel (YouTube 5 left, TikTok 7 used).
+- Meta comment automation already lists only 92344273 (checked).
+- Rulebook: 9.8 note, 9.11 TikTok, new 9.13 (Ahmed posts Snap himself, sends video to project, team posts to the rest; weekly report = stats + training, no daily cost).
+
 ## 3 Dec 2026 — Team decisions (Ahmed «اعتمد الكل» 8:13 AM) + unified number (8:16 AM)
 - **Morning report merged:** new 4:11 routine trig_014h2jQAKe7uB5doMsAYrWS7 (old trig_01WvK7BY37A8TkF4h3wpZeQJ and 4:52 «تقرير العقارات الصباحي» trig_01B4CxR7au2LyA8UbtxUfFK6 disabled, not deleted). Rulebook 9.12.
 - **No fixed call target for Maram:** removed from «البوصلة» trig_01EgdQGrTNNn7NQT6P8s5HEA and the nightly planner trig_017Hn62Jwiwx7gWY9Ck232yp. Rulebook 6.10.
