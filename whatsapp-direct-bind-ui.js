@@ -16,7 +16,9 @@
     var name=label(routeKey);
     toast('جاري فتح تفويض Meta لرقم '+name+'...','info');
     try{
-      FB.login(async function(response){
+      // FB.login refuses an async callback («Expression is of type asyncfunction, not function»):
+      // keep the callback a plain function and run the async work inside it.
+      FB.login(function(response){(async function(){
         try{
           var auth=response&&response.authResponse;
           if(!auth||!auth.accessToken)throw new Error('لم يرجع Meta صلاحية الوصول');
@@ -32,36 +34,15 @@
           if(m.indexOf('ROUTE_PHONE_NOT_FOUND_IN_BUSINESS_ASSETS')>=0)toast('رقم '+name+' غير ظاهر بعد ضمن أصول واتساب في Meta. لا تعيد المحاولة الآن.','error');
           else toast('تعذر ربط '+name+': '+m,'error');
         }
-      },{scope:'business_management,whatsapp_business_management,whatsapp_business_messaging',return_scopes:true,auth_type:'rerequest'});
+      })();},{scope:'business_management,whatsapp_business_management,whatsapp_business_messaging',return_scopes:true,auth_type:'rerequest'});
     }catch(e){toast('تعذر فتح Meta: '+String(e&&e.message||e),'error');}
     return true;
   }
 
-  function nearestRouteForButton(btn){
-    var keys=['muscat','barka','investment','owner'];
-    var best=null,bestScore=1e9;
-    keys.forEach(function(k){
-      var input=document.getElementById('routePhone_'+k);if(!input)return;
-      var bAnc=[],n=btn;while(n&&bAnc.length<14){bAnc.push(n);n=n.parentElement;}
-      n=input;var d=0;while(n&&d<14){var bi=bAnc.indexOf(n);if(bi>=0){var score=bi+d;if(score<bestScore){bestScore=score;best=k;}break;}n=n.parentElement;d++;}
-    });
-    return best;
-  }
-
-  function bindCaptureClick(){
-    if(clickBound)return;
-    document.addEventListener('click',function(ev){
-      var btn=ev.target&&ev.target.closest?ev.target.closest('button'):null;
-      if(!btn)return;
-      var txt=String(btn.textContent||'').replace(/\s+/g,' ').trim();
-      if(txt.indexOf('Meta')<0)return;
-      var routeKey=nearestRouteForButton(btn);
-      if(routeKey!=='barka')return;
-      ev.preventDefault();ev.stopPropagation();if(ev.stopImmediatePropagation)ev.stopImmediatePropagation();
-      directBind('barka');
-    },true);
-    clickBound=true;
-  }
+  // 3 Dec 2026: the capture handler that turned the Barka «ربط / تحديث عبر Meta» button into a token
+  // direct bind is gone. Barka and Muscat are WhatsApp Business app (coexistence) numbers: only the
+  // embedded signup can re-link them. Direct bind stays available as window.HabibDirectMetaBind.
+  function bindCaptureClick(){clickBound=true;}
 
   function wrapLegacy(){
     if(wrapped)return;
@@ -69,7 +50,6 @@
     if(typeof oldLaunch!=='function')return;
     window.launchWhatsAppEmbeddedSignup=function(routeKey){
       if(routeKey==='investment')return sharedInvestmentReception();
-      if(routeKey==='muscat'||routeKey==='barka')return directBind(routeKey);
       return oldLaunch.apply(this,arguments);
     };
     wrapped=true;
