@@ -133,7 +133,9 @@
     ['التقارير',['office','reports','expenses','activityLog']],
     ['الإدارة',['team','backup','settings','ai']]
   ];
-  const RETIRED_NAV=['calendar','deposits','expenses','activityLog','backup'];
+  // 3 Dec 2026 (Ahmed: «قسم المحاسبة ضروري … نعرف المصاريف»): expenses back in the menu for the owner (navigate() still
+  // blocks anyone without canViewFinancials()).
+  const RETIRED_NAV=['calendar','deposits','activityLog','backup'];
   const navKey=link=>((link.getAttribute('onclick')||'').match(/navigate\('([^']+)'/)||[])[1]||'';
   function groupNav(){
     const area=document.querySelector('#sidebar .nav-area');if(!area)return;
