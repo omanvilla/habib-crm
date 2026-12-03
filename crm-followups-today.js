@@ -10,7 +10,7 @@
   const byId=id=>document.getElementById(id);
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   const toast=(m,t)=>{if(typeof showToast==='function')showToast(m,t);};
-  const LABEL={barka:'بركاء',muscat:'مسقط',investor:'مستثمر · رقم مسقط'};
+  const LABEL={barka:'بركاء',muscat:'مسقط',investor:'مستثمر · الرقم الموحد'};
   let data={items:[],auto_on:false},branch='all',seq=0,open=false;const openInstr=new Set(),drafts=new Map();
   const isOwner=()=>typeof currentProfile!=='undefined'&&currentProfile&&currentProfile.role==='owner';
   const ERR={followup_not_pending:'هذي المتابعة ما عادت في القائمة: انرسلت أو تغيرت',followup_not_found:'المتابعة ما عادت موجودة',owner_only:'ما عندك صلاحية الأوامر',
