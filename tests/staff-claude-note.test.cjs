@@ -67,7 +67,7 @@ test('pressing it finds the chat among the chats the account may see, and no car
 test('the look and the versions',()=>{
   assert(css.includes('.crm-wa-note{')&&/\.crm-wa-note\{[^}]*--crm-wa-svg:url\(/.test(css),'its own line icon, never an empty square');
   assert(index.includes('crm-claude-note.js?v=20261114-note1'),'crm-claude-note.js');
-  assert(index.includes('crm-followups-today.js?v=20261118-d36'),'crm-followups-today.js moved on with the 18 Nov decisions');
+  assert(index.includes('crm-followups-today.js?v=20261203-inv1'),'crm-followups-today.js moved on with the 18 Nov decisions');
   assert(index.includes('crm-wa-buttons.js?v=20261119-text1')&&index.includes('crm-wa-buttons.css?v=20261114-note2'),'crm-wa-buttons (19 Nov: the phone link can carry the message)');
   // seen in the signed-in browser on 14 Nov: a sixth action made the visits table's fixed actions column cover the status
   // column on a medium screen, so there the table keeps its five actions
