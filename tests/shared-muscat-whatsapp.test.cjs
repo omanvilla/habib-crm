@@ -27,7 +27,7 @@ async function syntheticCredential(routeKey, token = 'TEST-route-token') {
 function fixture(name, { role = 'owner', branch = 'muscat', privateClient = false, privateRequest = false,
   privateConversation = false, existingConversation = true, rpcFailure = false, collision = false,
   staleAssignment = false, active = true, oldWindow = false, classifyAtPersistence = false,
-  classifyDuringExtraction = false } = {}) {
+  classifyDuringExtraction = false, investmentTransport = 'muscat' } = {}) {
   const calls = [], writes = [], fetches = [], aiContexts = [], attributions = [], pending = [];
   const profile = { id: role === 'owner' ? OWNER : AGENT, company_id: COMPANY, role, is_active: active, phone: null };
   const physicalId = branch === 'barka' ? BARKA_PHONE_ID : PHONE_ID;
@@ -36,7 +36,7 @@ function fixture(name, { role = 'owner', branch = 'muscat', privateClient = fals
     company_lead_routes: [
       { company_id: COMPANY, route_key: 'muscat', assigned_to: OWNER, is_active: true, meta_phone_number_id: PHONE_ID, whatsapp_number: '+96800000001', owner_only_inbox: false },
       { company_id: COMPANY, route_key: 'barka', assigned_to: AGENT, is_active: true, meta_phone_number_id: BARKA_PHONE_ID, whatsapp_number: '+96800000002', owner_only_inbox: false },
-      { company_id: COMPANY, route_key: 'investment', assigned_to: OWNER, is_active: true, transport_route_key: 'muscat', meta_phone_number_id: null, whatsapp_number: null, owner_only_inbox: true },
+      { company_id: COMPANY, route_key: 'investment', assigned_to: OWNER, is_active: true, transport_route_key: investmentTransport, meta_phone_number_id: null, whatsapp_number: null, owner_only_inbox: true },
     ],
     clients: [{ id: 'TEST-client', company_id: COMPANY, lead_route: privateClient ? 'investment' : branch, phone: PHONE, phone_normalized: '96800000000', assigned_to: profile.id, name: 'TEST-client-name', last_contact_at: '2026-01-01T00:00:00Z' }],
     client_requests: [{ id: 'TEST-request', company_id: COMPANY, client_id: 'TEST-client', route_key: privateRequest ? 'investment' : branch,
@@ -88,9 +88,11 @@ function fixture(name, { role = 'owner', branch = 'muscat', privateClient = fals
           if (rpcFailure) return { data: null, error: { message: 'TEST route unavailable' } };
           const previous = rows.whatsapp_conversations.find(row => row.id === args.p_existing_conversation_id);
           const canonical = privateRow(rows.clients[0]) || privateRow(previous)
-            || (args.p_physical_route_key === 'muscat' && rows.client_requests.some(privateRow));
-          return { data: { route_key: canonical ? 'investment' : args.p_physical_route_key, transport_route_key: args.p_physical_route_key,
-            assigned_to: canonical ? OWNER : rows.company_lead_routes.find(row => row.route_key === args.p_physical_route_key).assigned_to, owner_only_inbox: canonical }, error: null };
+            || (args.p_physical_route_key === investmentTransport && rows.client_requests.some(privateRow));
+          // SQL202: once investors ride Barka a Muscat chat never turns private (the unified notice must reach it)
+          const canonicalHere = canonical && !(investmentTransport === 'barka' && args.p_physical_route_key === 'muscat');
+          return { data: { route_key: canonicalHere ? 'investment' : args.p_physical_route_key, transport_route_key: args.p_physical_route_key,
+            assigned_to: canonicalHere ? OWNER : rows.company_lead_routes.find(row => row.route_key === args.p_physical_route_key).assigned_to, owner_only_inbox: canonicalHere }, error: null };
         }
         if (fn === 'upsert_whatsapp_client_identity') return { data: { client_id: rows.clients[0].id, assigned_to: args.p_assigned_to, created: false }, error: null };
         if (fn === 'apply_whatsapp_request_batch_guarded') return { data: { applied_count: 0, already_processed: false, needs_human_review: false }, error: null };
@@ -276,6 +278,19 @@ test('an ordinary Barka thread is not reassigned from an unrelated private reque
   assert.equal(f.aiContexts[0].requests.length, 0); assert.equal(f.fetches.length, 0);
 });
 
+test('SQL202: on the unified Barka line an explicit investment request makes the thread owner-private', async () => {
+  const f = fixture('whatsapp-webhook', { branch: 'barka', privateRequest: true, investmentTransport: 'barka' });
+  await f.ctx.processInboundMessage(envelope(BARKA_PHONE_ID), inbound);
+  assert.equal(f.rows.whatsapp_conversations[0].route_key, 'investment');
+  assert.equal(f.rows.whatsapp_conversations[0].assigned_to, OWNER);
+});
+
+test('SQL202: a Muscat chat of an investor stays a Muscat chat (the unified notice must reach it)', async () => {
+  const f = fixture('whatsapp-webhook', { branch: 'muscat', privateRequest: true, investmentTransport: 'barka' });
+  await f.ctx.processInboundMessage(envelope(PHONE_ID), inbound);
+  assert.equal(f.rows.whatsapp_conversations[0].route_key, 'muscat');
+});
+
 test('unavailable business routing stops before any conversation, client or message write', async () => {
   const f = fixture('whatsapp-webhook', { rpcFailure: true });
   await assert.rejects(f.ctx.processInboundMessage(envelope(PHONE_ID), inbound), /business route/);
@@ -362,11 +377,29 @@ test('stale assignment cannot authorize a direct send denied by current conversa
   assert(!f.calls.some(call => call.table === 'whatsapp_route_credentials' || call.rpc));
 });
 
-test('investment waits for a real Muscat inbound instead of sending from a Barka thread', async () => {
+test('before SQL202 an investment request on the Muscat transport is not sent from a Barka thread', async () => {
   const f = fixture('whatsapp-send', { privateRequest: true, branch: 'barka' });
   const result = await f.invoke({ ...send, conversation_id: 'TEST-conversation' });
   assert.equal(result.status, 409); assert.equal(result.body.error, 'route_handoff_required');
-  assert.match(result.body.message, /رقم مسقط/);
+  assert.match(result.body.message, /92344273/);
+  assert.equal(f.fetches.length, 0); assert.equal(f.writes.length, 0);
+});
+
+// SQL202 (3 Dec 2026): investors ride the unified Barka line.
+test('SQL202: an investment request is sent from the Barka line and kept owner-private', async () => {
+  const f = fixture('whatsapp-send', { privateRequest: true, branch: 'barka', investmentTransport: 'barka' });
+  f.rows.whatsapp_route_credentials.push(await syntheticCredential('barka'));
+  const result = await f.invoke(send); await Promise.all(f.pending);
+  assert.equal(result.status, 200, JSON.stringify(result.body)); assert.equal(result.body.sent, true);
+  assert.equal(result.body.route_key, 'investment'); assert.equal(result.body.transport_route_key, 'barka');
+  assert.equal(result.body.sender_phone_number_id, BARKA_PHONE_ID);
+  assert.equal(f.rows.whatsapp_conversations[0].route_key, 'investment');
+});
+test('SQL202: an investment request never goes out from a Muscat thread once investors are on Barka', async () => {
+  const f = fixture('whatsapp-send', { privateRequest: true, branch: 'muscat', investmentTransport: 'barka' });
+  const result = await f.invoke({ ...send, conversation_id: 'TEST-conversation' });
+  assert.equal(result.status, 409); assert.equal(result.body.error, 'route_handoff_required');
+  assert.match(result.body.message, /92344273/);
   assert.equal(f.fetches.length, 0); assert.equal(f.writes.length, 0);
 });
 
@@ -411,5 +444,5 @@ test('legacy investor connection actions show shared Muscat reception without in
   await ctx.HabibDirectMetaBind('investment');
   ctx.launchWhatsAppEmbeddedSignup('investment');
   assert.equal(metaCalls, 0); assert.equal(legacyCalls, 0);
-  assert.equal(toasts.length, 2); assert(toasts.every(text => text.includes('رقم مسقط')));
+  assert.equal(toasts.length, 2); assert(toasts.every(text => text.includes('الرقم الموحد')));
 });

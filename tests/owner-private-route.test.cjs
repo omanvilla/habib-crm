@@ -122,7 +122,7 @@ for (const name of ['whatsapp-embedded-signup', 'whatsapp-direct-bind']) {
   test(`${name}: investment is still refused for its own number`, async () => {
     const f = runtime(name, { userId: OWNER });
     const r = await f.invoke({ route_key: 'investment', code: 'TEST-only', user_access_token: 'TEST-only' });
-    assert.equal(r.status, 409); assert.equal(r.body.error, 'investment_uses_muscat'); assert.equal(r.body.transport_route_key, 'muscat');
+    assert.equal(r.status, 409); assert.equal(r.body.error, 'investment_uses_unified_line'); assert.equal(r.body.transport_route_key, 'barka');
     assert(f.calls.every(c => c.table === 'profiles')); assert.equal(f.writes.length, 0); assert.equal(f.fetches.length, 0);
   });
   test(`${name}: manager cannot link the owner route`, async () => {

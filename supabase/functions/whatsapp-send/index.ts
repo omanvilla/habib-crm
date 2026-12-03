@@ -78,7 +78,8 @@ Deno.serve(async(req)=>{
     const {data:logicalRoute,error:routeErr}=await admin.from("company_lead_routes").select("route_key,transport_route_key,meta_phone_number_id,whatsapp_number,owner_only_inbox,assigned_to,is_active").eq("company_id",profile.company_id).eq("route_key",desiredRouteKey).eq("is_active",true).maybeSingle();
     if(routeErr)return json({ok:false,error:`desired_route_lookup_failed: ${routeErr.message}`},500);
     desiredTransportRouteKey=String(logicalRoute?.transport_route_key||desiredRouteKey);
-    if(desiredRouteKey==="investment"&&desiredTransportRouteKey!=="muscat")return json({ok:false,error:"investment_transport_not_configured",message:"تعذر التحقق من إعداد استقبال المستثمرين عبر مسقط."},409);
+    // SQL202 (3 Dec 2026): investors ride the unified Barka line; "muscat" is accepted only until SQL202 is applied.
+    if(desiredRouteKey==="investment"&&!["barka","muscat"].includes(desiredTransportRouteKey))return json({ok:false,error:"investment_transport_not_configured",message:"تعذر التحقق من إعداد استقبال المستثمرين على الرقم الموحد."},409);
     let physicalRoute=logicalRoute;
     if(desiredTransportRouteKey!==desiredRouteKey){
       const physical=await admin.from("company_lead_routes").select("route_key,meta_phone_number_id,whatsapp_number,is_active").eq("company_id",profile.company_id).eq("route_key",desiredTransportRouteKey).eq("is_active",true).maybeSingle();
@@ -96,7 +97,7 @@ Deno.serve(async(req)=>{
       if(r.data && String(r.data.route_key||"")===desiredRouteKey && desiredPhoneNumberId && cleanDigits(r.data.meta_phone_number_id)===desiredPhoneNumberId)conversation=r.data;
     }
     if(!conversation){
-      return json({ok:false,error:"route_handoff_required",desired_route:desiredRouteKey,transport_route_key:desiredTransportRouteKey,message:desiredRouteKey==='investment'?"لم تصل محادثة لهذا المستثمر على رقم مسقط بعد. انتظر رسالته على رقم مسقط؛ لم تُرسل أي رسالة من النظام.":`هذا الطلب تابع لمسار ${desiredRouteKey==='barka'?'بركاء':'مسقط'}، لكن لا توجد محادثة واردة مفتوحة على رقم هذا المسار. تابع العميل من WhatsApp Business الخاص بالمسار الصحيح يدوياً، أو انتظر حتى يرسل على ذلك الرقم.`},409);
+      return json({ok:false,error:"route_handoff_required",desired_route:desiredRouteKey,transport_route_key:desiredTransportRouteKey,message:desiredRouteKey==='investment'?"لم تصل محادثة لهذا المستثمر على الرقم الموحد (بركاء 92344273) بعد. انتظر رسالته على هذا الرقم؛ لم تُرسل أي رسالة من النظام.":`هذا الطلب تابع لمسار ${desiredRouteKey==='barka'?'بركاء':'مسقط'}، لكن لا توجد محادثة واردة مفتوحة على رقم هذا المسار. تابع العميل من WhatsApp Business الخاص بالمسار الصحيح يدوياً، أو انتظر حتى يرسل على ذلك الرقم.`},409);
     }
   } else if(requestedConversationId){
     const r=await admin.from("whatsapp_conversations").select(convSelect).eq("id",requestedConversationId).eq("company_id",profile.company_id).eq("client_id",clientId).maybeSingle();if(r.error)return json({ok:false,error:`conversation_lookup_failed: ${r.error.message}`},500);conversation=r.data;
@@ -113,6 +114,8 @@ Deno.serve(async(req)=>{
   const {data:routeData,error:routeError}=await admin.rpc("resolve_whatsapp_route",{p_company_id:profile.company_id,p_meta_phone_number_id:senderPhoneNumberId});if(routeError)return json({ok:false,error:`sender_route_lookup_failed: ${routeError.message}`},500);
   const routeRow=Array.isArray(routeData)?routeData[0]:routeData;if(!routeRow?.whatsapp_number)return json({ok:false,error:"sender_not_configured",message:"رقم واتساب الخاص بهذه المحادثة غير مربوط بمسار نشط."},409);
   const transportRouteKey=String(routeRow?.route_key||"").trim();
+  // 3 Dec 2026 (rulebook 1.19): the old Muscat line is silent; only the owner may still finish his own Muscat chats.
+  if(transportRouteKey==="muscat"&&profile.role!=="owner")return json({ok:false,error:"muscat_line_silent",message:"رقم مسقط القديم ساكت (الرقم الموحد 92344273). كمّل مع العميل من محادثته على رقم بركاء؛ لم تُرسل الرسالة."},409);
   if(desiredTransportRouteKey&&transportRouteKey!==desiredTransportRouteKey)return json({ok:false,error:"route_handoff_required",desired_route:desiredRouteKey,transport_route_key:desiredTransportRouteKey,message:"هذه المحادثة على رقم مختلف عن رقم استقبال الطلب. لم تُرسل الرسالة."},409);
   const business=await admin.rpc("crm_resolve_whatsapp_business_route",{p_company_id:profile.company_id,p_physical_route_key:transportRouteKey,p_customer_phone:client.phone,p_existing_conversation_id:conversation.id});
   const businessRoute=Array.isArray(business.data)?business.data[0]:business.data;
