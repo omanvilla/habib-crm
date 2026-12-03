@@ -2524,6 +2524,12 @@ async function watchVisit(msg: any, dry = false) {
       w = await db.from("viewings").insert({ company_id: msg.company_id, client_id: msg.client_id, property_id: prop.id, viewing_date: date, viewing_time: time || "16:00", duration_minutes: 30, status: "scheduled", notes: short(`${out.note || ""}${time ? "" : " (الساعة ما تحددت)"}`, 1000), ...provenance });
     }
   } else if (out.event === "done") {
+    // R159 (sales review 3 Dec 2026, محسن 79475900: «أنا عند الفيلا» on 2 Dec was about the big villa, but with no clear property
+    // the one open visit, 30 Nov for the small villa and postponed after «ما سمح وقتي», was marked done; the real visit was saved
+    // apart 5 minutes later): «I saw it» with no clear property only closes an open visit of today or yesterday that is not postponed
+    const fallbackOnly = !!open && open === only && !(out.property_id && open.property_id === out.property_id);
+    const yesterday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat" }).format(new Date(Date.now() - 86400000));
+    if (open && fallbackOnly && (open.status === "postponed" || String(open.viewing_date || "") < yesterday)) return { ...out, applied: false, why: "r159_stale_visit" };
     if (open) w = await db.from("viewings").update({ status: "done" }).eq("id", open.id);
     else if (prop) {
       // one real visit, one done viewing (Ahmed 10 Nov): "زرته" said again a few minutes later inserted 3 done viewings and a second deal card (7 Nov)
