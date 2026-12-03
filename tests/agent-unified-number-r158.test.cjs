@@ -26,7 +26,9 @@ test('Muscat: the unified number goes once, before any model run, after the usua
   assert.match(b,/30 \* 24 \* 3600 \* 1000\) return fail\("muscat_unified_already_sent"\)/);
   assert.match(b,/if \(inline\) return json\(/);assert.match(b,/if \(dry \|\| rt\.reply_agent_mode === "approval"\)/);
   assert(b.indexOf('if (inline)')<b.indexOf('metaSend('),'a dry run never sends');
-  assert.deepEqual(MUSCAT_UNIFIED_LINES,['رقم المكتب الموحد صار 92344273','راسلنا عليه واتساب وبنكمل معك هناك في كل عقاراتنا في مسقط وبركاء']);
+  assert.deepEqual(MUSCAT_UNIFIED_LINES,['رقم المكتب الموحد صار 92344273','هذا الرقم بيتوقف قريب، راسلنا على الرقم الموحد واتساب وبنكمل معك هناك في كل عقاراتنا في مسقط وبركاء']);
+  assert(b.includes('...(dry ? { dry_run: true } : {})'),'a dry-run card can never be sent (whatsapp-reply-send refuses dry_run)');
+  assert(b.includes('return fail("muscat_unified_waiting")'),'no second card while one waits');
   assert(MUSCAT_UNIFIED_SAID.test(MUSCAT_UNIFIED_LINES[0]));
   assert.match(MUSCAT_UNIFIED_EN,/\+968 92344273/);assert(b.includes('...(latinOnly ? [MUSCAT_UNIFIED_EN] : [])'),'an English-only client gets the English line too');
   assert(b.includes('ilike("body", "%رقم المكتب الموحد%")'));
@@ -44,21 +46,23 @@ test('Barka: no R9 redirect, no R48 branch line, no step F, no project ban',()=>
 });
 test('Barka: a line the model still writes about the Muscat number is taken out; nothing left goes to Ahmed',()=>{
   const src=pick('    // R158 (Ahmed 3 Dec 2026): the unified number never sends','    // decision 30 (Ahmed 18 Nov 2026)').replace('    // decision 30 (Ahmed 18 Nov 2026)','').replace(/\((\w+): string\)/g,'($1)');
-  const run=(msgs,action='none')=>new Function('out','conv','analysis',src+'\nreturn {out,analysis};')({reply_messages:msgs,action},{route_key:'barka'},{});
+  const muscatLine=new Function('MUSCAT_NUMBER_RE',pick('const muscatLine = ',';\n').replace('(l: string)','(l)')+'return muscatLine;')(MUSCAT_NUMBER_RE);
+  assert(muscatLine('كلمنا على ٧١٧٧٠٠٣٠'));assert(muscatLine('الرقم 71 770 030'));assert(!muscatLine('المكتب في الموالح'));
+  const run=(msgs,action='none')=>new Function('out','conv','analysis','muscatLine',src+'\nreturn {out,analysis};')({reply_messages:msgs,action},{route_key:'barka'},{},muscatLine);
   let r=run(['عندنا فيلا في الخوض بـ 120 الف','عقارات الخوض يتابعها رقم فرع مسقط 71770030 وبنرسلك منه']);
   assert.deepEqual(r.out.reply_messages,['عندنا فيلا في الخوض بـ 120 الف']);assert.equal(r.out.action,'none');assert.equal(r.analysis.guard_r158_muscat_line,true);
   r=run(['وعليكم السلام','الاستثمار والمشاريع تتابعها معنا على رقم مسقط 71770030 واتساب\nهذا الرقم خاص لعقارات بركاء']);
   assert.deepEqual(r.out.reply_messages,[]);assert.equal(r.out.action,'handoff');assert.match(r.out.handoff_reason,/R158/);
   r=run(['تفضل هذا اللوكيشن']);assert.deepEqual(r.out.reply_messages,['تفضل هذا اللوكيشن']);assert.equal(r.analysis.guard_r158_muscat_line,undefined);
   // on the Muscat route the guard does nothing (it never gets there anyway)
-  const m=new Function('out','conv','analysis',src+'\nreturn {out,analysis};')({reply_messages:['رقم مسقط 71770030'],action:'none'},{route_key:'muscat'},{});
+  const m=new Function('out','conv','analysis','muscatLine',src+'\nreturn {out,analysis};')({reply_messages:['رقم مسقط 71770030'],action:'none'},{route_key:'muscat'},{},muscatLine);
   assert.deepEqual(m.out.reply_messages,['رقم مسقط 71770030']);
 });
 test('Barka: the profile shows Muscat and investment requests and deals; the R56 owner line has no second number',()=>{
   assert(agent.includes('for (const r of allReqs) if (invReq(r) && !investorRoute(conv.route_key)) hiddenReqIds.add(r.id);'));
   assert(agent.includes('r.route_key === conv.route_key || (UNIFIED_ON && conv.route_key === UNIFIED_ROUTE))).slice(0, 2);'));
   assert(agent.includes('&& (investorRoute(conv.route_key) || ((reqsRead'));
-  assert(agent.includes('if (investorRoute(conv.route_key) && (out.action === "book_meeting"'),'the 57,000 Sultan Haitham meeting guard now runs on Barka');
+  assert(agent.includes('if (investorRoute(conv.route_key) && (conv.route_key === "muscat" || out.category === "investor" || out.meeting?.place === "developer") && (out.action === "book_meeting"'),'the 57,000 Sultan Haitham meeting guard now runs on Barka');
   assert(agent.includes('if (investorRoute(conv.route_key) && texts.length) {\n      const ALLOWED_NUM'),'R18 project figures guard now runs on Barka');
   assert(agent.includes('!servesBranch(cv.data!.route_key, prop.branch_key)) return { ...out, applied: false, why: "other_branch" }'),'a Muscat visit is booked from the Barka chat');
 });

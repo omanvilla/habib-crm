@@ -7,5 +7,5 @@ const idx = fs.readFileSync(__dirname + '/../supabase/functions/whatsapp-reply-a
 const from = idx.indexOf('const UNIFIED_ON = true;'), to = idx.indexOf('const R66_BARKA_OFFER');
 if (from < 0 || to < 0) throw new Error('R158 helpers not found in index.ts');
 const src = idx.slice(from, to).replace('const UNIFIED_ON = true;', 'const UNIFIED_ON = globalThis.__R158_ON === true;')
-  .replace(/: unknown/g, '');
-Object.assign(globalThis, new Function(src + ';return {UNIFIED_ON,UNIFIED_ROUTE,UNIFIED_NUMBER,MUSCAT_NUMBER_RE,MUSCAT_UNIFIED_LINES,MUSCAT_UNIFIED_EN,MUSCAT_UNIFIED_SAID,servesBranch,investorRoute};')());
+  .replace(/: unknown/g, '').replace(/\(l: string\)/g, '(l)');
+Object.assign(globalThis, new Function(src + ';return {UNIFIED_ON,UNIFIED_ROUTE,UNIFIED_NUMBER,MUSCAT_NUMBER_RE,MUSCAT_UNIFIED_LINES,MUSCAT_UNIFIED_EN,MUSCAT_UNIFIED_SAID,muscatLine,servesBranch,investorRoute};')());
