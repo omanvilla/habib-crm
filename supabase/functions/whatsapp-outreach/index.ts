@@ -391,6 +391,8 @@ async function sendRows(ids?: string[]) {
   let sent = 0;
   for (const r of rowsR.data || []) {
     if (late && r.kind !== "owner_key" && r.kind !== "owner_question") continue; // SQL180: owner questions also 7 to 22
+    // R158 part 2 (SQL201, Ahmed 3 Dec 2026): nothing leaves the Muscat number; a waiting row there was not moved to Barka on purpose
+    if (r.route_key === "muscat") continue;
     try {
       // step F: the chat on the right number (made when there is none); null = the agent's line on the wrong number has not
       // gone out yet, so it waits (SQL140 skips it after 24 hours)
