@@ -279,9 +279,10 @@ test('routes UI offers Meta linking for the owner line, read-only number, no pub
   assert.match(html, /\(ownerLine\?'':'<div class="share-link-input"/);
   assert.match(html, /owner:'🔒 واتساب المالك'/);
   const ui = fs.readFileSync(path.join(ROOT, 'whatsapp-direct-bind-ui.js'), 'utf8');
-  assert.match(ui, /var keys=\['muscat','barka','investment','owner'\];/);
+  // 3 Dec 2026: no capture handler hijacks a Meta button any more.
+  assert(!/addEventListener\('click'/.test(ui));
 });
-test('the owner Meta button goes to coexistence signup, never to Barka direct bind', () => {
+test('owner, Barka and Muscat Meta buttons go to coexistence signup, never to token direct bind', () => {
   const calls = [];
   const inputs = {};
   function el(parent, id) { const e = { parentElement: parent, id, textContent: '', closest() { return this; } }; if (id) inputs[id] = e; return e; }
@@ -297,11 +298,9 @@ test('the owner Meta button goes to coexistence signup, never to Barka direct bi
   };
   ctx.window.document = ctx.document;
   vm.createContext(ctx); vm.runInContext('var window=this.window;' + fs.readFileSync(path.join(ROOT, 'whatsapp-direct-bind-ui.js'), 'utf8'), ctx);
-  let prevented = false;
-  captured({ target: { closest: () => ownerButton }, preventDefault() { prevented = true; }, stopPropagation() {} });
-  assert.equal(prevented, false);
-  ctx.window.launchWhatsAppEmbeddedSignup('owner');
-  assert.deepEqual(calls, [['embedded', 'owner']]);
+  assert.equal(captured, null, 'no click capture handler');
+  for (const k of ['owner', 'barka', 'muscat']) ctx.window.launchWhatsAppEmbeddedSignup(k);
+  assert.deepEqual(calls, [['embedded', 'owner'], ['embedded', 'barka'], ['embedded', 'muscat']]);
 });
 
 // ---------- Coexistence: history import and sync requests ----------
@@ -400,4 +399,14 @@ test('staff never see imported owner history in the inbox; the owner does', asyn
   const owner = runtime('whatsapp-inbox', { userId: OWNER, rows });
   const r = await owner.invoke({ action: 'messages', conversation_id: conv.id });
   assert.equal(r.status, 200); assert.equal(r.body.messages.length, 3);
+});
+
+test('Barka/Muscat re-link: coexistence config, no async FB.login callback, webhook health check after #3441128', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'app-base-v15.html'), 'utf8');
+  assert.match(html, /config_id:\['owner','muscat','barka'\]\.includes\(routeKey\)\?'1790225632111798'/);
+  assert.match(html, /async function checkWhatsAppRouteHealth\(routeKey,since,triesLeft\)/);
+  assert.match(html, /t>=since-60000/); assert.match(html, /ctx\.clone\(\)\.json\(\)\}catch\(_\)\{\}if\(!d\|\|d\.ok!==false\)throw r\.error/);
+  assert.match(html, /&&!waEmbeddedCancelled\)/);
+  const ui = fs.readFileSync(path.join(ROOT, 'whatsapp-direct-bind-ui.js'), 'utf8');
+  assert(!/FB\.login\(async/.test(ui));
 });

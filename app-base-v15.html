@@ -4234,6 +4234,7 @@ let waEmbeddedCode=null;
 let waEmbeddedSessionInfo=null;
 let waEmbeddedFinalizeTimer=null;
 let waEmbeddedFinalizing=false;
+let waEmbeddedStartedAt=0,waEmbeddedCancelled=false,waEmbeddedFinished=false;
 
 window.addEventListener('message',function(event){
   const origin=String(event.origin||'');
@@ -4243,12 +4244,13 @@ window.addEventListener('message',function(event){
   if(!data||data.type!=='WA_EMBEDDED_SIGNUP')return;
   const evt=String(data.event||'');
   if(evt==='FINISH'||evt==='FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'){
-    waEmbeddedSessionInfo=data.data||{};
+    waEmbeddedSessionInfo=data.data||{};waEmbeddedFinished=true;
     if(waEmbeddedCode)scheduleEmbeddedSignupFinalize(150);
   }else if(evt==='ERROR'){
     const msg=data?.data?.error_message||data?.data?.message||'خطأ غير معروف من Meta';
     showToast('⚠️ Meta: '+msg,'error');
   }else if(evt==='CANCEL'){
+    waEmbeddedCancelled=true;
     showToast('تم إلغاء ربط واتساب قبل اكتماله','info');
   }
 });
@@ -4268,17 +4270,24 @@ async function launchWhatsAppEmbeddedSignup(routeKey){
   if(!routePhone){showToast('⚠️ اكتب رقم واتساب للمسار واحفظه أولاً','error');return}
   if(typeof FB==='undefined'||!FB.login){showToast('⏳ Meta SDK لم يكتمل تحميله بعد. حدّث الصفحة وحاول مرة أخرى.','error');return}
   waEmbeddedRouteKey=routeKey;waEmbeddedCode=null;waEmbeddedSessionInfo=null;waEmbeddedFinalizing=false;
+  waEmbeddedStartedAt=Date.now();waEmbeddedCancelled=false;waEmbeddedFinished=false;
   showToast('🔗 ستفتح نافذة Meta لربط '+routePhone,'info');
   FB.login(function(response){
     const code=response?.authResponse?.code;
+    // 3 Dec 2026: re-linking a Business app (coexistence) number can finish inside Meta without handing the CRM a code
+    // (or fail later with #3441128). The link itself is what matters: check that messages arrive again.
+    if(!code&&(routeKey==='barka'||routeKey==='muscat')&&!waEmbeddedCancelled){
+      showWhatsAppRouteHealth(routeKey,'نتأكد الحين إن رسائل '+(routeKey==='barka'?'بركاء':'مسقط')+' توصل النظام. أرسل رسالة تجربة للرقم من جوال ثاني.','info');
+      setTimeout(()=>checkWhatsAppRouteHealth(routeKey,waEmbeddedStartedAt,2),20000);return}
     if(!code){showToast('تم إلغاء الربط أو لم يكتمل تسجيل الدخول إلى Meta','error');return}
     waEmbeddedCode=code;
     // Give the WA_EMBEDDED_SIGNUP session event a moment to arrive. If it does not,
     // the server can normally derive the single WABA from the exchanged business token.
     scheduleEmbeddedSignupFinalize(1800);
   },{
-    // Owner line: the coexistence configuration that reaches the WhatsApp Business app step.
-    config_id:routeKey==='owner'?'1790225632111798':META_WA_CONFIG_ID,
+    // 3 Dec 2026: Barka, Muscat and the owner line are all WhatsApp Business app (coexistence) numbers. This is the
+    // configuration that re-linked Barka on 3 Dec (enter the number, Meta finds the existing Business app profile).
+    config_id:['owner','muscat','barka'].includes(routeKey)?'1790225632111798':META_WA_CONFIG_ID,
     auth_type:'rerequest',
     response_type:'code',
     override_default_response_type:true,
@@ -4292,9 +4301,10 @@ async function completeWhatsAppEmbeddedSignup(){
   showToast('⏳ جاري تثبيت ربط الرقم داخل CRM...','info');
   try{
     const r=await supa.functions.invoke('whatsapp-embedded-signup',{body:{code:waEmbeddedCode,route_key:waEmbeddedRouteKey,session_info:waEmbeddedSessionInfo||{}}});
-    if(r.error)throw r.error;
-    const d=r.data||{};
-    if(!d.ok)throw new Error(d.message||d.error||'فشل إكمال الربط');
+    let d=r.data||{};
+    // a non-2xx answer keeps the real reason in the body, not in r.error.message
+    if(r.error){try{const ctx=r.error.context;if(ctx&&typeof ctx.clone==='function')d=await ctx.clone().json()}catch(_){}if(!d||d.ok!==false)throw r.error}
+    if(!d.ok)throw new Error((d.message||d.error||'فشل إكمال الربط')+(d.error&&d.message?' ('+d.error+')':''));
     const number=d.display_phone_number||'رقم واتساب';
     if(d.system_token_access){
       showToast('✅ تم ربط '+number+' بالـCRM وMeta بنجاح','success');
@@ -4306,8 +4316,36 @@ async function completeWhatsAppEmbeddedSignup(){
     await loadLeadRouting();
   }catch(e){
     console.error('[embedded signup]',e);
-    showToast('⚠️ تعذّر إكمال ربط Meta: '+(e?.message||e),'error');
+    const rk=waEmbeddedRouteKey,msg=String(e?.message||e);
+    // 3 Dec 2026: for a Business app (coexistence) number the link happens inside Meta; the CRM save step may fail
+    // (e.g. #3441128, number in the app's own portfolio). What matters is that messages arrive again.
+    if(rk==='barka'||rk==='muscat'){
+      showWhatsAppRouteHealth(rk,'الربط في Meta خلص. خطوة الحفظ في النظام ما نفعت لهذا الرقم، وهذا طبيعي. نتأكد الحين إن الرسائل توصل، أرسل رسالة تجربة للرقم من جوال ثاني.','info');
+      const started=waEmbeddedStartedAt;waEmbeddedCode=null;waEmbeddedSessionInfo=null;waEmbeddedRouteKey=null;setTimeout(()=>checkWhatsAppRouteHealth(rk,started,2),20000);
+    }else showToast('⚠️ تعذّر إكمال ربط Meta: '+msg,'error');
   }finally{waEmbeddedFinalizing=false}
+}
+// 3 Dec 2026: after a Business app re-link, the proof is a message arriving on that number AFTER the link started.
+// The result stays written in the route card (a toast disappears after 3 seconds).
+function showWhatsAppRouteHealth(routeKey,text,type){
+  showToast(text,type);
+  const card=document.querySelector('[data-lead-route="'+routeKey+'"]');if(!card)return;
+  let el=card.querySelector('.route-health');if(!el){el=document.createElement('p');el.className='route-health';el.style.cssText='font-weight:700;margin:6px 0';const h=card.querySelector('h3');h?h.after(el):card.prepend(el)}
+  el.textContent=text;el.style.color=type==='success'?'var(--green,#1a7f37)':type==='error'?'var(--red,#b42318)':'';
+}
+async function checkWhatsAppRouteHealth(routeKey,since,triesLeft){
+  const name=routeKey==='barka'?'بركاء':'مسقط';
+  try{
+    const id=leadRouteData?.[routeKey]?.meta_phone_number_id;
+    if(!id){showWhatsAppRouteHealth(routeKey,'ما نقدر نفحص '+name+': الرقم ما له معرّف Meta محفوظ في النظام. قل لـ Claude.','error');return}
+    const r=await supa.from('whatsapp_conversations').select('last_inbound_at').eq('meta_phone_number_id',id).not('last_inbound_at','is',null).order('last_inbound_at',{ascending:false}).limit(1);
+    if(r.error)throw r.error;
+    const at=r.data?.[0]?.last_inbound_at,t=at?new Date(at).getTime():0;
+    if(t&&since&&t>=since-60000){showWhatsAppRouteHealth(routeKey,'✅ رقم '+name+' يستقبل في النظام (وصلت رسالة بعد الربط).','success');return}
+    if(triesLeft>0){setTimeout(()=>checkWhatsAppRouteHealth(routeKey,since,triesLeft-1),60000);return}
+    const mins=t?Math.round((Date.now()-t)/60000):null;
+    showWhatsAppRouteHealth(routeKey,'ما وصلت رسالة على '+name+' بعد الربط'+(mins!==null?' (آخر رسالة قبل '+mins+' دقيقة)':'')+'. أرسل رسالة تجربة للرقم من جوال ثاني؛ لو ما ظهرت في واتساب النظام قل لـ Claude.','error');
+  }catch(e){showWhatsAppRouteHealth(routeKey,'تعذر فحص وصول الرسائل على '+name+': '+(e?.message||e),'error')}
 }
 
 function copyTextValue(v){navigator.clipboard.writeText(v).then(()=>showToast('✅ تم نسخ الرابط','success')).catch(()=>showToast('⚠️ تعذّر النسخ','error'))}
