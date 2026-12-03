@@ -149,7 +149,10 @@ for (const branch of ['muscat', 'barka']) {
       const f = runtime('whatsapp-send', { role, clientRoute: branch, requestRoute: branch, conversationRoute: branch });
       if (role === 'owner') f.rows.client_requests[0].assigned_to = OWNER;
       const r = await f.invoke({ ...sendBody, request_id: 'TEST-request' });
-      assert.equal(r.status, 409); assert.equal(r.body.error, 'outside_customer_service_window');
+      // 3 Dec 2026 (rulebook 1.19): staff never send from the silent Muscat line; the owner keeps his chats.
+      const silent = branch === 'muscat' && role !== 'owner';
+      assert.equal(r.status, 409); assert.equal(r.body.error, silent ? 'muscat_line_silent' : 'outside_customer_service_window');
+      if (silent) assert.match(r.body.message, /92344273/);
       assert.equal(f.writes.length, 0); assert.equal(f.fetches.length, 0);
     });
   }
@@ -335,3 +338,9 @@ for (const name of ['property-ai-insights', 'client-ai-insights']) {
     assert.equal(f.aiInputs.length, 0); assert.equal(f.writes.length, 0);
   });
 }
+
+test('whatsapp-send-media refuses staff media from the silent Muscat line (rulebook 1.19)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../supabase/functions/whatsapp-send-media/index.ts'), 'utf8');
+  const guard = src.indexOf('transport === "muscat" && profile.role !== "owner"');
+  assert(guard > 0 && guard < src.indexOf('whatsapp_route_credentials'), 'guard runs before any credential read');
+});

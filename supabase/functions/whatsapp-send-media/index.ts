@@ -104,6 +104,8 @@ Deno.serve(async (req) => {
     const route = Array.isArray(routeData) ? routeData[0] : routeData;
     const transport = String(route?.route_key || "");
     if (!route?.whatsapp_number || !["muscat", "barka"].includes(transport)) return json({ ok: false, error: "sender_not_configured" }, 409);
+    // 3 Dec 2026 (rulebook 1.19): the old Muscat line is silent; only the owner may still finish his own Muscat chats.
+    if (transport === "muscat" && profile.role !== "owner") return json({ ok: false, error: "muscat_line_silent", message: "رقم مسقط القديم ساكت (الرقم الموحد 92344273). كمّل مع العميل من محادثته على رقم بركاء؛ لم تُرسل الرسالة." }, 409);
     const tokens: Array<{ token: string; source: string }> = [];
     try {
       const cr = await admin.from("whatsapp_route_credentials").select("token_ciphertext,token_iv,token_type,expires_at").eq("company_id", companyId).eq("route_key", transport).maybeSingle();

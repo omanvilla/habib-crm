@@ -114,6 +114,8 @@ Deno.serve(async(req)=>{
   const {data:routeData,error:routeError}=await admin.rpc("resolve_whatsapp_route",{p_company_id:profile.company_id,p_meta_phone_number_id:senderPhoneNumberId});if(routeError)return json({ok:false,error:`sender_route_lookup_failed: ${routeError.message}`},500);
   const routeRow=Array.isArray(routeData)?routeData[0]:routeData;if(!routeRow?.whatsapp_number)return json({ok:false,error:"sender_not_configured",message:"رقم واتساب الخاص بهذه المحادثة غير مربوط بمسار نشط."},409);
   const transportRouteKey=String(routeRow?.route_key||"").trim();
+  // 3 Dec 2026 (rulebook 1.19): the old Muscat line is silent; only the owner may still finish his own Muscat chats.
+  if(transportRouteKey==="muscat"&&profile.role!=="owner")return json({ok:false,error:"muscat_line_silent",message:"رقم مسقط القديم ساكت (الرقم الموحد 92344273). كمّل مع العميل من محادثته على رقم بركاء؛ لم تُرسل الرسالة."},409);
   if(desiredTransportRouteKey&&transportRouteKey!==desiredTransportRouteKey)return json({ok:false,error:"route_handoff_required",desired_route:desiredRouteKey,transport_route_key:desiredTransportRouteKey,message:"هذه المحادثة على رقم مختلف عن رقم استقبال الطلب. لم تُرسل الرسالة."},409);
   const business=await admin.rpc("crm_resolve_whatsapp_business_route",{p_company_id:profile.company_id,p_physical_route_key:transportRouteKey,p_customer_phone:client.phone,p_existing_conversation_id:conversation.id});
   const businessRoute=Array.isArray(business.data)?business.data[0]:business.data;
