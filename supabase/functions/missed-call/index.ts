@@ -80,13 +80,36 @@ async function sendToCaller(p: any) {
   return { id, convId };
 }
 
+// R158 part 2 (Ahmed 3 Dec 2026, rulebook 3.37): one office number, Barka 92344273. A call that rang the Muscat line (or a
+// forwarded one logged there) is answered from Barka, in the caller's Barka chat: free text only inside that chat's 24 hours,
+// else the template; a Barka chat Ahmed holds or muted gets nothing. Ahmed's alert leaves from Barka too and still names the
+// line that rang («اتصل على رقم مسقط»).
+const UNIFIED_LINE = "barka";
+export async function unifyLine(p: any) {
+  if (p.line !== "muscat") return p;
+  const rt = await db.from("company_lead_routes").select("meta_phone_number_id,whatsapp_number,assigned_to").eq("company_id", p.company_id).eq("route_key", UNIFIED_LINE).eq("is_active", true).maybeSingle();
+  if (!rt.data?.meta_phone_number_id) return { ...p, rang: p.line, send: false, unified_skip: "barka_route_not_ready" };
+  const cv = await db.from("whatsapp_conversations").select("id,last_inbound_at,agent_muted").eq("company_id", p.company_id)
+    .eq("meta_phone_number_id", String(rt.data.meta_phone_number_id)).eq("customer_wa_id", p.wa).maybeSingle();
+  let send = !!p.send;
+  if (send && cv.data?.id) {
+    if (cv.data.agent_muted) send = false;
+    else { const h = await db.rpc("crm_chat_hold", { p_conversation: cv.data.id }); if (h.error || h.data) send = false; }
+  }
+  const unified_skip = p.send && !send ? "barka_chat_held" : null;
+  const inWindow = !!cv.data?.last_inbound_at && Date.now() - new Date(cv.data.last_inbound_at).getTime() < 23 * 3600000;
+  return { ...p, rang: p.line, line: UNIFIED_LINE, meta_phone_number_id: String(rt.data.meta_phone_number_id), inbound_number: rt.data.whatsapp_number,
+    assigned_to: rt.data.assigned_to || p.assigned_to || null, conversation_id: cv.data?.id || null, mode: inWindow ? "text" : "template", send, unified_skip };
+}
+
 // Ahmed's alert, from the same line, as the other owner alerts (free text: the 24 hours he opens each day by writing «هلا»)
 async function alertOwner(p: any) {
   const pf = await db.from("profiles").select("phone").eq("company_id", p.company_id).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
   const raw = digits(pf.data?.phone), to = raw.length === 8 ? "968" + raw : raw;
+  if (p.line === "muscat") return "failed: unified_number (Barka route not ready)"; // never from the Muscat number
   const t = await token(p.company_id, p.line);
   if (!to || !t) return "failed: route_not_ready";
-  const text = `📞 اتصال فايت يحتاجك الحين\n${p.client_name || "رقم جديد"} ${p.phone.slice(-8)} اتصل على رقم ${LINE_AR[p.line] || p.line} الساعة ${omanTime()}\nالسبب: ${p.hot}\nhttps://wa.me/${p.wa}`;
+  const text = `📞 اتصال فايت يحتاجك الحين\n${p.client_name || "رقم جديد"} ${p.phone.slice(-8)} اتصل على رقم ${LINE_AR[p.rang || p.line] || p.rang || p.line} الساعة ${omanTime()}\nالسبب: ${p.hot}\nhttps://wa.me/${p.wa}`;
   try { const id = await meta(t, digits(p.meta_phone_number_id), to, { type: "text", text: { preview_url: false, body: text } }); return id ? "sent" : "failed"; }
   catch (e) { return "failed: " + short((e as any)?.message || e, 200); }
 }
@@ -133,14 +156,16 @@ Deno.serve(async (req) => {
     if (!key) return json({ ok: false, error: "key_required" }, 401);
     const plan = await db.rpc("crm_missed_call_plan", { p_key: key, p_number: number, p_ping: ping });
     if (plan.error) return json({ ok: false, error: short(plan.error.message) }, 500);
-    const p: any = plan.data || {};
-    if (!p.ok) return json({ ok: false, error: p.error || "refused" }, 401);
-    if (!p.id || p.merged) return json(p);
+    const p0: any = plan.data || {};
+    if (!p0.ok) return json({ ok: false, error: p0.error || "refused" }, 401);
+    if (!p0.id || p0.merged) return json(p0);
+    const p: any = await unifyLine(p0);
     let status: string | null = null, reason: string | null = null, msgId: string | null = null, convId: string | null = null, alert: string | null = null;
     if (p.send) {
       try { const r = await sendToCaller(p); status = r.id ? "sent" : "failed"; msgId = r.id; convId = r.convId; reason = r.id ? p.mode : "no_message_id"; }
       catch (e) { status = "failed"; reason = short((e as any)?.message || e, 300); }
     }
+    else if (p.unified_skip) { status = "skipped"; reason = `unified_number: ${p.unified_skip}`; }
     if (p.hot) alert = await alertOwner(p);
     if (status || alert) await db.rpc("crm_missed_call_done", { p_id: p.id, p_status: status, p_reason: reason, p_message_id: msgId, p_conversation: convId, p_owner_alert: alert });
     return json({ ok: true, id: p.id, wa_status: status || p.wa_status, wa_reason: reason || p.wa_reason, hot: !!p.hot, owner_alert: alert });

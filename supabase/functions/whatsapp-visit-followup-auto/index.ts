@@ -1091,6 +1091,8 @@ async function sendQueueText(q: any, numbers: string[]) {
   const to = digits(client.phone_normalized || client.phone);
   if (!to || numbers.includes(to)) return "company_number";
   if (!["barka", "muscat"].includes(conv.route_key) || conv.route_key !== q.route_key) return "route_blocked";
+  // R158 part 2 (SQL201, Ahmed 3 Dec 2026): nothing leaves the Muscat number; a waiting row there was not moved to Barka on purpose
+  if (q.route_key === "muscat") return "held_unified_number";
   if (client.followup_suppressed || client.archived || conv.agent_muted || conv.human_handoff_required) return "held";
   if (await chatHeld(conv.id)) return "held_owner_chat";
   // R46: no investor until 12 Feb 2027 (the row waits, nothing closes it)
@@ -1623,6 +1625,9 @@ async function confirmBeforeVisit(companyId: string, numbers: string[], out: Rec
   for (const v of (c.data || []).filter((x: any) => x.company_id === companyId).slice(0, AFTER_VISIT_PER_RUN)) {
     const to = digits(v.phone);
     if (!to || numbers.includes(to)) continue;
+    // R158 part 2 (Ahmed 3 Dec 2026, rulebook 3.37): nothing leaves the Muscat number any more, and this free text cannot go
+    // from Barka to a chat that never wrote there (outside the window); the visit stays in Ahmed's visit list as it is.
+    if (v.route_key === "muscat") { out.confirm_unified_skip = (out.confirm_unified_skip || 0) + 1; continue; }
     // R49: read the chat first
     try {
       const j = await judgeConfirm(v, await confirmWhen(v));
@@ -1663,6 +1668,8 @@ async function sendOne(f: any, numbers: string[], mode: "template" | "after_visi
   // the two company numbers never message each other
   if (!to || numbers.includes(to)) return stop("rejected", "company_number");
   if (!["barka", "muscat"].includes(conv.route_key) || conv.route_key !== f.route_key) return "route_blocked";
+  // R158 part 2 (SQL201, Ahmed 3 Dec 2026): nothing leaves the Muscat number; a waiting row there was not moved to Barka on purpose
+  if (f.route_key === "muscat") return "held_unified_number";
   // R47 (Ahmed 14 Nov): the question after a visit goes to every client within 90 minutes, also when Ahmed or staff typed in
   // the chat. R37 (Ahmed 18 Nov): a chat handed to a person (open handoff) gets no follow-up at all, the opinion question
   // included, until it is handed back; a chat a person only typed in gets the opinion question and nothing else, in the

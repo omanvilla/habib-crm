@@ -119,6 +119,8 @@ async function sendApproved() {
   const approvedTpl = new Set((reg.data || []).filter((x: any) => String(x.status).toUpperCase() === "APPROVED").map((x: any) => `${x.route_key}|${x.template_name}`));
   let sent = 0;
   for (const r of q.data || []) {
+    // R158 part 2 (SQL201, Ahmed 3 Dec 2026): nothing leaves the Muscat number; a waiting row there was not moved to Barka on purpose
+    if (r.route_key === "muscat") continue;
     try {
       const [cl, cv] = await Promise.all([
         db.from("clients").select("phone,phone_normalized,followup_suppressed").eq("id", r.client_id).single(),

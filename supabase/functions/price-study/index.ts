@@ -178,7 +178,8 @@ async function metaUpload(tokens: string[], phoneId: string, bytes: Uint8Array, 
 // Ahmed's private number, from the branch number of the chat (the existing notify_owner of whatsapp-owner-hot-alert). If
 // his 24-hour window with that number is closed the other branch number is tried. No confidential figure is ever passed.
 async function tellAhmed(secret: string, companyId: string, routeKey: string, text: string, eventKey: string) {
-  for (const rk of [routeKey, routeKey === "barka" ? "muscat" : "barka"]) {
+  // R158 part 2: notify_owner always sends from Barka now (one office number), so one try is enough
+  for (const rk of ["barka"]) {
     try {
       const r = await fetch(`${SUPABASE_URL}/functions/v1/whatsapp-owner-hot-alert`, {
         method: "POST", headers: { "Content-Type": "application/json", "x-crm-agent": secret },
@@ -434,7 +435,9 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
     return { study_id: studyId, status, send_error };
   };
   try {
-    const { conv, phone: to, lead, property } = await studyContext(s);
+    const ctx = await studyContext(s);
+    const { lead, property } = ctx;
+    let { conv, phone: to } = ctx;
     if (!conv || !["barka", "muscat"].includes(conv.route_key)) return await set("send_failed", "conversation_missing");
     // SQL150 (Ahmed 21 Nov 2026) + SQL185 (Ahmed 30 Nov 2026: «هذه الرسالة زين نوقفها»): an owner the office went to did not
     // ask for a study. It stays inside the office whatever his price: fits → «زيارة وتوقيع»; above our asking price → a decision
@@ -449,6 +452,18 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
     // belt and braces: nothing below this line may run for a study that must stay inside
     if (internal || s.send_error === "internal_check") return await set("approved", "internal_check_blocked");
     if (isBuilding(lead) && !(await inspected(s.task_id))) return await keptInternal(s, conv, lead, property, ask, "building");
+    // R158 part 2 (Ahmed 3 Dec 2026, rulebook 3.37): one office number. A study for an owner who wrote to the Muscat number
+    // leaves from Barka 92344273, in the owner's Barka chat (made if missing, SQL201), so outside his window it is the template. Done after the
+    // «stays inside» checks (no Barka chat for a study that is never sent); the study then points at the Barka chat, so the
+    // owner's answer there (ownerInbound, readReaction) finds it.
+    if (conv?.route_key === "muscat") {
+      const u = await db.rpc("crm_unified_conversation", { p_conversation: conv.id });
+      if (u.error || !u.data) return await set("approved", `unified_number: ${short(u.error?.message || "no_barka_chat", 120)}`);
+      const b = await db.from("whatsapp_conversations").select("id,company_id,client_id,route_key,customer_name,customer_phone,customer_wa_id,meta_phone_number_id,last_inbound_at,human_handoff_required,handoff_reason").eq("id", u.data).maybeSingle();
+      if (!b.data || b.data.route_key !== "barka") return await set("approved", "unified_number: no_barka_chat");
+      conv = b.data; to = digits(conv.customer_wa_id) || to;
+      await db.from("owner_price_studies").update({ conversation_id: conv.id }).eq("id", s.id);
+    }
     const phoneId = digits(conv.meta_phone_number_id);
     if (!to || !phoneId) return await set("send_failed", "owner_number_or_branch_number_missing");
     if (!s.owner_report_path) return await set("send_failed", "owner_report_missing");
