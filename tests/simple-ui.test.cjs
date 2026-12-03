@@ -142,8 +142,12 @@ test('17 Nov: the «ابدأ يومك» guide and its «؟» button are gone (Ah
   assert(!/crm-guide/.test(fs.readFileSync('crm-simple-ui.css','utf8')));
 });
 
-test('17 Nov: calendar, deposits, expenses, activity log and backup leave the menu; log and backup move into Settings for the owner',()=>{
-  assert.match(simple,/const RETIRED_NAV=\['calendar','deposits','expenses','activityLog','backup'\]/);
+test('17 Nov: calendar, deposits, activity log and backup leave the menu (expenses back 3 Dec for the owner); log and backup move into Settings for the owner',()=>{
+  assert.match(simple,/const RETIRED_NAV=\['calendar','deposits','activityLog','backup'\]/);
+  // 3 Dec 2026 (Ahmed: the accounting department is essential): expenses is in the menu again, owner only
+  assert.doesNotMatch(simple,/RETIRED_NAV=\[[^\]]*'expenses'/);
+  assert.match(fs.readFileSync('app-base-v15.html','utf8'),/navExpenses'\)\.style\.display=canViewFinancials\(\)\?'':'none'/);
+  assert.match(fs.readFileSync('app-base-v15.html','utf8'),/function canViewFinancials\(\)\{return isOwner\(\)\}/);
   assert.match(simple,/link\.classList\.add\('crm-nav-retired'\)/);
   assert.match(fs.readFileSync('crm-simple-ui.css','utf8'),/#sidebar \.nav-link\.crm-nav-retired\{display:none!important\}/);
   // A group whose links are all retired is hidden too
