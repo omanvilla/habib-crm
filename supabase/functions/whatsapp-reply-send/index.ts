@@ -87,6 +87,8 @@ async function sendFollowup(owner: any, id: string): Promise<[unknown, number]> 
   const companyNumbers = (routesR.data || []).map((r: any) => digits(r.whatsapp_number)).filter(Boolean);
   if (!to || companyNumbers.includes(to)) return [{ ok: false, error: "company_number" }, 409];
   if (!["barka", "muscat"].includes(conv.route_key) || conv.route_key !== f.route_key) return [{ ok: false, error: "route_blocked" }, 409];
+  // R158 part 2 (SQL201, Ahmed 3 Dec 2026): nothing leaves the Muscat number any more
+  if (f.route_key === "muscat") return [{ ok: false, error: "unified_number" }, 409];
   const lastIn = lastInR.data?.message_timestamp ? new Date(lastInR.data.message_timestamp).getTime() : 0;
   if (lastIn > new Date(f.created_at).getTime()) {
     await db.from("whatsapp_visit_followups").update({ status: "superseded", updated_at: new Date().toISOString() }).eq("id", id).eq("status", "awaiting_approval");
@@ -171,6 +173,8 @@ Deno.serve(async (req) => {
   const companyNumbers = (routesR.data || []).map((r: any) => digits(r.whatsapp_number)).filter(Boolean);
   if (!to || companyNumbers.includes(to)) return json({ ok: false, error: "company_number" }, 409);
   if (!["barka", "muscat"].includes(conv.route_key)) return json({ ok: false, error: "route_blocked" }, 409);
+  // R158 part 2 (SQL201, Ahmed 3 Dec 2026): on the Muscat number only the one «رقم المكتب الموحد» notice may still go
+  if (conv.route_key === "muscat" && !(draft.analysis || {}).muscat_unified) return json({ ok: false, error: "unified_number" }, 409);
   const lastIn = lastInR.data?.message_timestamp ? new Date(lastInR.data.message_timestamp).getTime() : 0;
   if (!lastIn || Date.now() - lastIn > WINDOW_MS) return json({ ok: false, error: "outside_24h" }, 409);
 

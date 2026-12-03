@@ -38,7 +38,8 @@ $function$;
 REVOKE ALL ON FUNCTION public.crm_unified_conversation(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.crm_unified_conversation(uuid) TO service_role;
 
--- 2. the switch (one place to turn part 2 off) and the row trigger
+-- 2. the switch (one place to turn part 2 off) and the row trigger. Named to fire after keep_review_decision (triggers fire
+-- in name order), so a row that trigger drops never makes a Barka chat.
 CREATE OR REPLACE FUNCTION public.crm_unified_number_on()
  RETURNS boolean LANGUAGE sql STABLE SET search_path TO '' AS $function$ SELECT true $function$;
 
@@ -52,7 +53,9 @@ DECLARE v_conv uuid;
 BEGIN
   IF NOT public.crm_unified_number_on() OR NEW.route_key IS DISTINCT FROM 'muscat' THEN RETURN NEW; END IF;
   -- a finished row stays as it was (history)
-  IF NEW.status IN ('sent', 'skipped', 'failed', 'stopped', 'cancelled', 'rejected', 'done') THEN RETURN NEW; END IF;
+  IF NEW.status IN ('sent', 'skipped', 'failed', 'stopped', 'cancelled', 'rejected', 'done', 'superseded') THEN RETURN NEW; END IF;
+  -- a preview row (dry run) is never sent: no Barka chat is made for it
+  IF coalesce((to_jsonb(NEW)->>'dry_run')::boolean, false) THEN RETURN NEW; END IF;
   -- a transfer TO the Muscat number has no meaning any more: crm_branch_transfer_target never sends it (below)
   IF TG_TABLE_NAME = 'whatsapp_outreach_queue' THEN
     IF to_jsonb(NEW)->>'kind' = 'branch_transfer' THEN RETURN NEW; END IF; -- to_jsonb: the visit table has no «kind»
@@ -63,13 +66,17 @@ BEGIN
     NEW.conversation_id := v_conv;
   END IF;
   NEW.route_key := 'barka';
+  -- a visit row keeps the template chosen for Muscat (e.g. visit_followup_3_ar_v3 is Muscat only): pick Barka's
+  IF TG_TABLE_NAME = 'whatsapp_visit_followups' AND NEW.template_name IS NOT NULL THEN
+    NEW.template_name := public.crm_visit_followup_template((to_jsonb(NEW)->>'step')::int, 'barka');
+  END IF;
   RETURN NEW;
 END
 $function$;
 
-CREATE OR REPLACE TRIGGER crm_unified_number_route BEFORE INSERT OR UPDATE OF route_key, conversation_id, status
+CREATE OR REPLACE TRIGGER unified_number_route BEFORE INSERT OR UPDATE OF route_key, conversation_id, status
   ON public.whatsapp_outreach_queue FOR EACH ROW EXECUTE FUNCTION public.crm_unified_route_row();
-CREATE OR REPLACE TRIGGER crm_unified_number_route BEFORE INSERT OR UPDATE OF route_key, conversation_id, status
+CREATE OR REPLACE TRIGGER unified_number_route BEFORE INSERT OR UPDATE OF route_key, conversation_id, status
   ON public.whatsapp_visit_followups FOR EACH ROW EXECUTE FUNCTION public.crm_unified_route_row();
 
 -- 3. no new transfer to the Muscat number, and the one waiting is never sent (it stays as it is, Ahmed sees it)
