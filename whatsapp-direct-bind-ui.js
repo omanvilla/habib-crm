@@ -4,7 +4,7 @@
   function label(k){return k==='barka'?'بركاء':'مسقط'}
   function toast(msg,type){try{if(typeof showToast==='function')showToast(msg,type||'info')}catch(_e){}}
   function sharedInvestmentReception(){
-    toast('استقبال المستثمرين عبر رقم مسقط؛ بيانات الاستثمار خاصة بصاحب الشركة.','info');
+    toast('المستثمرون على الرقم الموحد (بركاء 92344273)؛ بيانات الاستثمار خاصة بصاحب الشركة.','info');
     return true;
   }
 

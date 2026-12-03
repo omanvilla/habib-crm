@@ -50,7 +50,7 @@ Deno.serve(async(req)=>{
     if(routeKey==="owner"&&(profile.role!=="owner"||profile.is_active!==true))return json({ok:false,error:"owner_required"},403);
 
     if(routeKey==="investment"&&(profile.role!=="owner"||profile.is_active!==true))return json({ok:false,error:"owner_required"},403);
-    if(routeKey==="investment")return json({ok:false,error:"investment_uses_muscat",route_key:"investment",transport_route_key:"muscat",message:"استقبال المستثمرين يستخدم رقم مسقط. لا يوجد ربط مستقل لرقم المستثمر."},409);
+    if(routeKey==="investment")return json({ok:false,error:"investment_uses_unified_line",route_key:"investment",transport_route_key:"barka",message:"المستثمرون على الرقم الموحد (بركاء 92344273). لا يوجد ربط مستقل لرقم المستثمر."},409);
 
     const {data:route,error:re}=await admin.from("company_lead_routes")
       .select("id,route_key,whatsapp_number,meta_phone_number_id,meta_waba_id,meta_login_configuration_id,is_active")

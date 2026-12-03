@@ -164,8 +164,8 @@ for (const name of ['whatsapp-direct-bind', 'whatsapp-embedded-signup']) {
   test(`${name} rejects retired investment onboarding before route, credential or Meta access`, async () => {
     const f = runtime(name, { role: 'owner' });
     const r = await f.invoke({ route_key: 'investment', code: 'TEST-only' });
-    assert.equal(r.status, 409); assert.equal(r.body.error, 'investment_uses_muscat');
-    assert.equal(r.body.transport_route_key, 'muscat');
+    assert.equal(r.status, 409); assert.equal(r.body.error, 'investment_uses_unified_line');
+    assert.equal(r.body.transport_route_key, 'barka');
     assert(f.calls.every(call => call.table === 'profiles'));
     assert.equal(f.writes.length, 0); assert.equal(f.fetches.length, 0);
   });
