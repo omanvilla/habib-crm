@@ -404,7 +404,9 @@ test('staff never see imported owner history in the inbox; the owner does', asyn
 test('Barka/Muscat re-link: coexistence config, no async FB.login callback, webhook health check after #3441128', () => {
   const html = fs.readFileSync(path.join(ROOT, 'app-base-v15.html'), 'utf8');
   assert.match(html, /config_id:\['owner','muscat','barka'\]\.includes\(routeKey\)\?'1790225632111798'/);
-  assert.match(html, /3441128\|portfolio/); assert.match(html, /async function checkWhatsAppRouteHealth\(routeKey\)/);
+  assert.match(html, /async function checkWhatsAppRouteHealth\(routeKey,since,triesLeft\)/);
+  assert.match(html, /t>=since-60000/); assert.match(html, /ctx\.clone\(\)\.json\(\)\}catch\(_\)\{\}if\(!d\|\|d\.ok!==false\)throw r\.error/);
+  assert.match(html, /&&!waEmbeddedCancelled\)/);
   const ui = fs.readFileSync(path.join(ROOT, 'whatsapp-direct-bind-ui.js'), 'utf8');
   assert(!/FB\.login\(async/.test(ui));
 });
