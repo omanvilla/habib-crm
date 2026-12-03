@@ -88,9 +88,11 @@ function fixture(name, { role = 'owner', branch = 'muscat', privateClient = fals
           if (rpcFailure) return { data: null, error: { message: 'TEST route unavailable' } };
           const previous = rows.whatsapp_conversations.find(row => row.id === args.p_existing_conversation_id);
           const canonical = privateRow(rows.clients[0]) || privateRow(previous)
-            || (['muscat', investmentTransport].includes(args.p_physical_route_key) && rows.client_requests.some(privateRow)); // SQL202 adds Barka
-          return { data: { route_key: canonical ? 'investment' : args.p_physical_route_key, transport_route_key: args.p_physical_route_key,
-            assigned_to: canonical ? OWNER : rows.company_lead_routes.find(row => row.route_key === args.p_physical_route_key).assigned_to, owner_only_inbox: canonical }, error: null };
+            || (args.p_physical_route_key === investmentTransport && rows.client_requests.some(privateRow));
+          // SQL202: once investors ride Barka a Muscat chat never turns private (the unified notice must reach it)
+          const canonicalHere = canonical && !(investmentTransport === 'barka' && args.p_physical_route_key === 'muscat');
+          return { data: { route_key: canonicalHere ? 'investment' : args.p_physical_route_key, transport_route_key: args.p_physical_route_key,
+            assigned_to: canonicalHere ? OWNER : rows.company_lead_routes.find(row => row.route_key === args.p_physical_route_key).assigned_to, owner_only_inbox: canonicalHere }, error: null };
         }
         if (fn === 'upsert_whatsapp_client_identity') return { data: { client_id: rows.clients[0].id, assigned_to: args.p_assigned_to, created: false }, error: null };
         if (fn === 'apply_whatsapp_request_batch_guarded') return { data: { applied_count: 0, already_processed: false, needs_human_review: false }, error: null };
@@ -281,6 +283,12 @@ test('SQL202: on the unified Barka line an explicit investment request makes the
   await f.ctx.processInboundMessage(envelope(BARKA_PHONE_ID), inbound);
   assert.equal(f.rows.whatsapp_conversations[0].route_key, 'investment');
   assert.equal(f.rows.whatsapp_conversations[0].assigned_to, OWNER);
+});
+
+test('SQL202: a Muscat chat of an investor stays a Muscat chat (the unified notice must reach it)', async () => {
+  const f = fixture('whatsapp-webhook', { branch: 'muscat', privateRequest: true, investmentTransport: 'barka' });
+  await f.ctx.processInboundMessage(envelope(PHONE_ID), inbound);
+  assert.equal(f.rows.whatsapp_conversations[0].route_key, 'muscat');
 });
 
 test('unavailable business routing stops before any conversation, client or message write', async () => {

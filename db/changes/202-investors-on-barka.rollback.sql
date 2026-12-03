@@ -1,5 +1,10 @@
 -- SQL202 rollback: investors back on the Muscat line (SQL32 behaviour).
+-- WARNING: 'investment' chats opened on Barka after SQL202 stay on Barka after this rollback, and
+-- whatsapp-send (wanting the Muscat line) will refuse them with route_handoff_required. Check first:
+--   select count(*) from whatsapp_conversations c join company_lead_routes r on r.route_key='barka'
+--    and r.meta_phone_number_id=c.meta_phone_number_id where c.route_key='investment';
 SET LOCAL lock_timeout='5s';
+SET LOCAL statement_timeout='60s';
 CREATE OR REPLACE FUNCTION crm_repair_private.guard_shared_reception_route()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 BEGIN
@@ -62,4 +67,31 @@ BEGIN
 END $fn$;
 REVOKE ALL ON FUNCTION crm_repair_private.resolve_shared_whatsapp_business_route(uuid,text,text,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION crm_repair_private.resolve_shared_whatsapp_business_route(uuid,text,text,uuid) TO service_role;
+CREATE OR REPLACE FUNCTION crm_repair_private.propagate_private_whatsapp_context()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE phone_ text;all_lines_ boolean:=false;owner_ uuid;
+BEGIN
+ IF TG_TABLE_NAME='clients' THEN
+  IF new.lead_route IS DISTINCT FROM 'investment' THEN RETURN new;END IF;
+  phone_:=coalesce(new.phone_normalized,public.normalize_crm_phone(new.phone));all_lines_:=true;
+ ELSIF TG_TABLE_NAME='client_requests' THEN
+  IF new.route_key IS DISTINCT FROM 'investment' AND new.branch_key IS DISTINCT FROM 'investment' THEN RETURN new;END IF;
+  SELECT coalesce(c.phone_normalized,public.normalize_crm_phone(c.phone)),c.lead_route='investment'
+  INTO phone_,all_lines_ FROM public.clients c WHERE c.id=new.client_id AND c.company_id=new.company_id;
+ ELSE RAISE EXCEPTION 'unexpected_private_context_table';
+ END IF;
+ IF phone_ IS NULL THEN RETURN new;END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(new.company_id::text||':'||phone_,32));
+ owner_:=crm_repair_private.investment_owner(new.company_id);
+ IF owner_ IS NULL THEN RAISE EXCEPTION 'investment_owner_not_configured' USING ERRCODE='23514';END IF;
+ UPDATE public.whatsapp_conversations c SET route_key='investment',assigned_to=owner_
+ WHERE c.company_id=new.company_id
+  AND public.normalize_crm_phone(coalesce(nullif(btrim(c.customer_phone),''),c.customer_wa_id))=phone_
+  AND c.route_key IS DISTINCT FROM 'owner'
+  AND (coalesce(all_lines_,false) OR c.route_key='investment' OR EXISTS(
+   SELECT 1 FROM public.company_lead_routes r WHERE r.company_id=c.company_id
+    AND r.route_key='muscat' AND r.is_active IS TRUE AND r.meta_phone_number_id=c.meta_phone_number_id))
+  AND (c.route_key IS DISTINCT FROM 'investment' OR c.assigned_to IS DISTINCT FROM owner_);
+ RETURN new;
+END $fn$;
 UPDATE public.company_lead_routes SET transport_route_key='muscat',label='المستثمرون عبر مسقط',updated_at=clock_timestamp() WHERE route_key='investment';
