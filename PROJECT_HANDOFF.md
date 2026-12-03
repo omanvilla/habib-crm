@@ -13,6 +13,17 @@
 
 ---
 
+## 3 Dec 2026 — Team decisions (Ahmed «اعتمد الكل» 8:13 AM) + unified number (8:16 AM)
+- **Morning report merged:** new 4:11 routine trig_014h2jQAKe7uB5doMsAYrWS7 (old trig_01WvK7BY37A8TkF4h3wpZeQJ and 4:52 «تقرير العقارات الصباحي» trig_01B4CxR7au2LyA8UbtxUfFK6 disabled, not deleted). Rulebook 9.12.
+- **No fixed call target for Maram:** removed from «البوصلة» trig_01EgdQGrTNNn7NQT6P8s5HEA and the nightly planner trig_017Hn62Jwiwx7gWY9Ck232yp. Rulebook 6.10.
+- **Accountant (8.6):** expenses page back in the menu for the owner only (RETIRED_NAV without expenses; categories ai, whatsapp). Analysis in البوصلة step 4ب «💸 الحسابات» (expenses by category, received commission, net, WhatsApp bill estimate from webhook pricing, missing fixed costs). RLS on expenses was already owner-only. Screen check on preview: owner sees the page, staff (muscat) doesn't.
+- **Maram trainer (6.14):** routine «مدرب مرام» trig_01HsCyuyyKWhcfJ4HAthhwxo, Sunday 3:52 Muscat, inserts one crm_day_tasks row (source claude_trainer) with 3 tips, push summary to Ahmed. Maram guide section 10.
+- **Unified number (1.19, decided):** Barka 92344273 everywhere; Muscat silent until 3 Mar 2027 with forwarding. SQL200 (buyer file branch_phone) written, NOT applied: goes live together with the brain deploy (separate thread, dry run + Ahmed approval). Place list: /mnt/project-files/phones/unified-number-places.md.
+- Not applied, waiting for Ahmed: SQL199 morning watch. Cleanup list (duplicates, visit_no_reply) shown to Ahmed; nothing closed.
+- tests/state-follows-chat regex widened for 202612 versions. tests/security-regressions.cjs fails on shallow clones (needs commit e9bd1d54), pre-existing.
+
+---
+
 ## 30 Nov 2026 (evening) — SQL186, SQL187, R146, R147 (PR #148, merged 66423b4)
 - **SQL186 live:** `crm_price_studies_pending` returns owner_net / commission / internal_report_path to the owner only; storage policy `crm_price_studies_staff_read` skips `%internal%.pdf` for staff. Checked with the test accounts (staff 0, owner 8). Still open (told Ahmed): owner net also reaches staff through price-study task notes, owner_leads.notes, the chat template body and owner.pdf.
 - **SQL187 live (cron `bank_followup_tick` :17/:47 9-20 Muscat, job 62):** bank-waiting reserved buyer gets one `financing_followup_ar_v1` a week (queue kind `bank_followup`, property_id NULL); `reserved_followups` = wrapper over `reserved_followups_raw` (the SQL185 body): Maram due only 2 days after an unanswered send, or when it could not go (skipped/stale). Rollback file stops waiting rows.
