@@ -713,12 +713,16 @@ export function areaCore(a: unknown): string {
 // R157 (3 Dec 2026, Khaled 99559051 2 Dec 9:48 PM: «منطقة الرميس بشكل عام ما تعجبني … تزيد الميزانية شوية مو مشكلة», the agent
 // offered a house in الحيل and his «7 غرف فوق الحاجة … 4 أقصى شي» was cut by R147 as «which property ?» and left unanswered all night):
 // an area mentioned with a «no» around it (does not like / does not want / far / not suitable) is a rejection, not the property he means.
-export const R157_NO = /ما\s*(تعجب|عجب|يعجب|ابي|أبي|ابغى|ابغي|نبي|يناسب|تناسب|ناسب|ينفع|تنفع|حب|احب|أحب)|(مب|مو|مش|ماني|مانيب)\s*(حاب|حابب|مرتاح|عاجب|مناسب|مهتم)|لا\s*(للاسف|للأسف)|بعيد[ةه]?|غير\s*(منطق|مكان)|مب\s*حلو|مو\s*حلو|ما\s*حلو/;
+export const R157_NO = /ما\s*(تعجب|عجب|يعجب|ابي|أبي|ابغى|ابغي|نبي|يناسب|تناسب|ناسب|ينفع|تنفع|حب|احب|أحب)|(مب|مو|مش|ماني|مانيب)\s*(حاب|حابب|مرتاح|عاجب|مناسب|مهتم)|لا\s*(للاسف|للأسف)|(?<!(مب|مو|مش|ما|مهب)\s*)بعيد[ةه]?|غير\s*(منطق|مكان)|مب\s*حلو|مو\s*حلو|ما\s*حلو/;
 export function r157Rejected(said: string, area: string) {
   const s = String(said || ""); let i = s.indexOf(area);
   while (i >= 0) {
-    const win = s.slice(Math.max(0, i - 35), i + area.length + 35);
-    if (!R157_NO.test(win)) return false;   // one plain mention is enough to count the area
+    // only the clause around the area counts (review 3 Dec: «ابي الفيلا اللي في الرميس، ما ابي شقق» is not a «no»)
+    const L = s.slice(Math.max(0, i - 35), i).split(/[\n.؟?!،,…]/).pop() || "";
+    const R = s.slice(i + area.length, i + area.length + 35).split(/[\n.؟?!،,…]/)[0] || "";
+    // «ما ابي غير الرميس» / «ما يناسبني الا الرميس» = only that area
+    const only = /(الا|إلا|غير|بس)\s*$/.test(L.replace(/\s*(في|ف|منطقة|منطقه|فيلا|فيلة|بيت|ال)?\s*$/, ""));
+    if (only || !R157_NO.test(L + area + R)) return false;   // one plain mention is enough to count the area
     i = s.indexOf(area, i + area.length);
   }
   return true;
@@ -3851,7 +3855,7 @@ Deno.serve(async (req) => {
     // the office last wrote by hand (an answer from Ahmed settles it), and only the last 6 (photos and voice notes count).
     if (!redo && !ignored) try {
       let fromIdx = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound" && h.actor_type === "human") fromIdx = i + 1; });
-      r147Guard(out, history.slice(fromIdx).filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.transcript || h.body || "")).join(" "), props, goneRows);
+      r147Guard(out, history.slice(fromIdx).filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.transcript || h.body || "")).join("\n"), props, goneRows);
     } catch (_) { /* optional */ }
     // R156: no word-for-word repeat, «which property ?» once, and no blind «when do you visit ?» to «send the location / I am here»
     if (!redo && !ignored) try {

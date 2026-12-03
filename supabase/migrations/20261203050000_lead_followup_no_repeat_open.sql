@@ -68,7 +68,7 @@ BEGIN
 
     -- SQL198: «… مفتوحة تقدر تشوفها على راحتك» already in one of our last 3 messages is not sent again (R156, no repeat)
     v_open_said := EXISTS (SELECT 1 FROM (SELECT m.body FROM public.whatsapp_messages m WHERE m.conversation_id = r.id AND m.direction = 'outbound'
-                             ORDER BY m.message_timestamp DESC LIMIT 3) l WHERE coalesce(l.body, '') ~ 'مفتوح[ةه]?\s*(تقدر|تقدرين)');
+                             ORDER BY m.message_timestamp DESC NULLS LAST LIMIT 3) l WHERE coalesce(l.body, '') ~ 'مفتوح[ةه]?[\s،,]*و?\s*(تقدر|تقدرين|للزيار|على\s*راحت)');
 
     -- A. same day, once in 7 days for the chat
     IF v_service AND r.last_outbound_at > r.last_inbound_at AND r.last_outbound_at BETWEEN now() - interval '6 hours' AND now() - interval '3 hours'

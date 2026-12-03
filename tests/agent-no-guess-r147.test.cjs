@@ -39,3 +39,13 @@ test('R157: one rejected and one plain mention of the same area: still counts',(
   const o=r147Guard({property_id:'r',action:'none',reply_messages:['x']},'الرميس بعيدة شوي بس عادي. ابي اشوف الفيلا اللي في الرميس اللي في الاعلان',p2,gone);
   assert.equal(o.action,'handoff');
 });
+test('R157 review: a property he means in that area is still counted',()=>{
+  const p2=[...props,{id:'rm',area:'الرميس'}];
+  for(const said of ['الفيلا اللي في الرميس مب بعيدة عن الشارع؟','الرميس مو بعيد عن مسقط؟ ابي اشوف الفيلا','ابي الفيلا اللي في الرميس، ما ابي شقق',
+    'الفيلا اللي في الرميس كم سعرها؟ ما حبيت اللي قبل','ما ابي ازور غير الرميس','ما يناسبني الا الرميس','ما ينفع اليوم\nباكر اشوف فيلا الرميس']){
+    const o=r147Guard({property_id:'r',action:'none',reply_messages:['x']},said,p2,gone); assert.equal(o.action,'handoff',said);
+  }
+});
+test('R157: the guard reads his messages one per line',()=>{
+  assert(idx.includes('.slice(-6).map((h: any) => String(h.transcript || h.body || "")).join("\\n"), props, goneRows);'));
+});
