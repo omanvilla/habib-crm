@@ -20,6 +20,8 @@
 - **Maram trainer (6.14):** routine «مدرب مرام» trig_01HsCyuyyKWhcfJ4HAthhwxo, Sunday 3:52 Muscat, inserts one crm_day_tasks row (source claude_trainer) with 3 tips, push summary to Ahmed. Maram guide section 10.
 - **Unified number (1.19, decided):** Barka 92344273 everywhere; Muscat silent until 3 Mar 2027 with forwarding. SQL200 (buyer file branch_phone) written, NOT applied: goes live together with the brain deploy (separate thread, dry run + Ahmed approval). Place list: /mnt/project-files/phones/unified-number-places.md.
 - Not applied, waiting for Ahmed: SQL199 morning watch. Cleanup list (duplicates, visit_no_reply) shown to Ahmed; nothing closed.
+- **Maram works Sun–Thu (rulebook 6.15, Ahmed 8:46 AM):** dawn tasks routine recreated as trig_01WDa8Q7qgB2f3qLpGqBjxZZ (Saturday = Ahmed only) and morning report as trig_01P1w78VjRFk1zvbf8ooFUD6 (Sat/Fri «مرام إجازة اليوم»); old trig_01HY2YHPRhYeBEHV3VpHpfGW and trig_014h2jQAKe7uB5doMsAYrWS7 disabled.
+- **Ad texts approved (Ahmed 8:46 AM):** public_details filled for Radwan villas 69 -2/-3 and Rumais rest house 109 (were empty; consistency_check fix line cleared).
 - tests/state-follows-chat regex widened for 202612 versions. tests/security-regressions.cjs fails on shallow clones (needs commit e9bd1d54), pre-existing.
 
 ---
