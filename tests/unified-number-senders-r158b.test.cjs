@@ -23,11 +23,12 @@ test('SQL201: the Barka chat, the row trigger on both queues, no transfer to Mus
   assert(/SELECT false/.test(read('db/changes/201-unified-number-senders.rollback.sql')));
 });
 
-test('owner alerts and the keep-alive leave from Barka only', () => {
+test('rulebook 3.38: alerts to Ahmed from Muscat first, Barka as the fallback; keep-alive on Muscat', () => {
   const s = fn('whatsapp-owner-hot-alert');
-  assert(s.includes('const ALERT_ROUTE = "barka";'));
-  assert(s.includes('routeKey = ALERT_ROUTE, text'), 'notify_owner ignores the caller route');
-  assert(s.includes('.eq("route_key", ALERT_ROUTE);'), 'keep-alive on Barka only');
+  assert(s.includes('const ALERT_ROUTES = ["muscat", "barka"];') && s.includes('const ALERT_ROUTE = ALERT_ROUTES[0];'));
+  assert(s.includes('const sent = await ownerText(companyId, to2, text);'), 'notify_owner ignores the caller route');
+  assert(s.includes('const r = await ownerText(conv.company_id, to, text);'), 'the hot alert too');
+  assert(s.includes('.eq("route_key", ALERT_ROUTE);'), 'keep-alive on the first alert number only');
   assert(!s.includes('routeTokens(conv.company_id, conv.route_key)'), 'no alert from the chat route');
   assert(!s.includes('find((r: any) => r.route_key === conv.route_key)'));
 });
@@ -45,7 +46,7 @@ test('missed call on the Muscat line is answered from Barka; visit confirm and q
   assert(m.includes('const p: any = await unifyLine(p0);'));
   assert(m.includes('return { ...p, rang: p.line, line: UNIFIED_LINE,') && m.includes('mode: inWindow ? "text" : "template", send, unified_skip };'));
   assert(m.includes('اتصل على رقم ${LINE_AR[p.rang || p.line]'));
-  assert(m.includes('if (p.line === "muscat") return "failed: unified_number'), 'no alert from Muscat');
+  assert(m.includes('for (const rk of ["muscat", "barka"]) {'), 'the missed-call alert to Ahmed: Muscat first (3.38)');
   assert(m.includes('else if (p.unified_skip) { status = "skipped";'), 'the call record closes');
   const rs = fn('whatsapp-reply-send');
   assert(rs.includes('if (f.route_key === "muscat") return [{ ok: false, error: "unified_number" }, 409];'));

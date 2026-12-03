@@ -106,12 +106,18 @@ export async function unifyLine(p: any) {
 async function alertOwner(p: any) {
   const pf = await db.from("profiles").select("phone").eq("company_id", p.company_id).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
   const raw = digits(pf.data?.phone), to = raw.length === 8 ? "968" + raw : raw;
-  if (p.line === "muscat") return "failed: unified_number (Barka route not ready)"; // never from the Muscat number
-  const t = await token(p.company_id, p.line);
-  if (!to || !t) return "failed: route_not_ready";
+  if (!to) return "failed: route_not_ready";
   const text = `📞 اتصال فايت يحتاجك الحين\n${p.client_name || "رقم جديد"} ${p.phone.slice(-8)} اتصل على رقم ${LINE_AR[p.rang || p.line] || p.rang || p.line} الساعة ${omanTime()}\nالسبب: ${p.hot}\nhttps://wa.me/${p.wa}`;
-  try { const id = await meta(t, digits(p.meta_phone_number_id), to, { type: "text", text: { preview_url: false, body: text } }); return id ? "sent" : "failed"; }
-  catch (e) { return "failed: " + short((e as any)?.message || e, 200); }
+  // rulebook 3.38 (Ahmed 3 Dec 2026): internal messages to Ahmed from the Muscat number first, Barka as the fallback
+  const rts = await db.from("company_lead_routes").select("route_key,meta_phone_number_id").eq("company_id", p.company_id).eq("is_active", true);
+  let last = "failed: route_not_ready";
+  for (const rk of ["muscat", "barka"]) {
+    const pid = digits((rts.data || []).find((r: any) => r.route_key === rk)?.meta_phone_number_id), t = pid ? await token(p.company_id, rk) : null;
+    if (!t) continue;
+    try { const id = await meta(t, pid, to, { type: "text", text: { preview_url: false, body: text } }); if (id) return rk === "muscat" ? "sent" : "sent (barka)"; last = "failed"; }
+    catch (e) { last = "failed: " + short((e as any)?.message || e, 200); }
+  }
+  return last;
 }
 
 async function templates(submit: boolean) {

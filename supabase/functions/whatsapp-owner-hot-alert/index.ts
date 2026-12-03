@@ -18,7 +18,23 @@ const HOT = /^\s*(مشتري جاد|تفاوض|اجتماع|طلب اتصال)\s
 // R158 part 2 (Ahmed 3 Dec 2026, rulebook 3.37: one office number, Barka 92344273): every alert to Ahmed leaves from Barka,
 // whatever the chat's number; the Muscat number is going silent (3 months) and then cancelled. «· مسقط» in the text still
 // tells Ahmed the client wrote to the old number. The keep-alive «هلا» therefore runs on Barka only.
-const ALERT_ROUTE = "barka";
+// Ahmed 3 Dec 2026 10 AM (rulebook 3.38): the internal messages to him leave from the Muscat number (its free monthly
+// service messages, Barka's are used up by clients), with Barka as the fallback when the Muscat send fails (link dropped,
+// his 24-hour window there closed, the number cancelled). Clients still get Barka only. Order = try order.
+const ALERT_ROUTES = ["muscat", "barka"];
+const ALERT_ROUTE = ALERT_ROUTES[0];
+async function ownerText(companyId: string, to: string, text: string) {
+  const rts = await db.from("company_lead_routes").select("route_key,meta_phone_number_id").eq("company_id", companyId).eq("is_active", true);
+  let last = { id: null as string | null, error: "route_missing" as string | null, route: "" };
+  for (const rk of ALERT_ROUTES) {
+    const pid = digits((rts.data || []).find((r: any) => r.route_key === rk)?.meta_phone_number_id);
+    if (!pid) continue;
+    const r = await metaText(await routeTokens(companyId, rk), pid, to, text);
+    if (r.id) return { ...r, route: rk };
+    last = { ...r, route: rk };
+  }
+  return last;
+}
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 const enc = new TextEncoder();
@@ -310,14 +326,13 @@ Deno.serve(async (req) => {
   if (body?.action === "price_study_tick") return json({ ok: true, tick: await priceStudyTick() });
   if (body?.action === "notify_owner") {
     // Ahmed 8 Nov: plain alert text to his private number from the given branch number (missing property details, new land study).
-    const companyId = String(body?.company_id || ""), routeKey = ALERT_ROUTE, text = short(body?.text, 900);
+    const companyId = String(body?.company_id || ""), text = short(body?.text, 900);
     if (!companyId || !text) return json({ ok: false, error: "company_and_text_required" }, 400);
-    const rts = await db.from("company_lead_routes").select("route_key,meta_phone_number_id").eq("company_id", companyId);
-    const rt = (rts.data || []).find((r: any) => r.route_key === routeKey);
     const pf = await db.from("profiles").select("phone").eq("company_id", companyId).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
-    const raw2 = digits(pf.data?.phone), to2 = raw2.length === 8 ? "968" + raw2 : raw2, pid = digits(rt?.meta_phone_number_id);
-    if (!to2 || !pid) return json({ ok: false, error: "route_missing" }, 500);
-    const sent = await metaText(await routeTokens(companyId, routeKey), pid, to2, text);
+    const raw2 = digits(pf.data?.phone), to2 = raw2.length === 8 ? "968" + raw2 : raw2;
+    if (!to2) return json({ ok: false, error: "route_missing" }, 500);
+    const sent = await ownerText(companyId, to2, text);
+    const routeKey = sent.route;
     await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: "owner_notify", status: sent.id ? "applied" : "failed", applied_at: sent.id ? new Date().toISOString() : null, reason: sent.error ? short(sent.error, 400) : String(body?.event_key || ""), payload: { route_key: routeKey, event_key: body?.event_key || null, to_owner: true, meta_message_id: sent.id } });
     return json({ ok: !!sent.id, sent: !!sent.id, error: sent.error });
   }
@@ -338,14 +353,11 @@ Deno.serve(async (req) => {
     if ((seen.data || []).length) return json({ ok: true, skipped: "already_sent" });
   }
 
-  const routes = await db.from("company_lead_routes").select("route_key,whatsapp_number,meta_phone_number_id").eq("company_id", conv.company_id);
-  const route = (routes.data || []).find((r: any) => r.route_key === ALERT_ROUTE);
-  // Ahmed's private number: the owner's profile phone (8 digits get the Oman code)
+  // Ahmed's private number: the owner's profile phone (8 digits get the Oman code); the sending number is ownerText's (3.38)
   const prof = await db.from("profiles").select("phone").eq("company_id", conv.company_id).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
   const raw = digits(prof.data?.phone);
   const to = raw.length === 8 ? "968" + raw : raw;
-  const phoneId = digits(route?.meta_phone_number_id);
-  if (!to || !phoneId) return json({ ok: false, error: "route_missing" }, 500);
+  if (!to) return json({ ok: false, error: "route_missing" }, 500);
 
   const cl = conv.client_id ? await db.from("clients").select("name,phone,phone_normalized").eq("id", conv.client_id).maybeSingle() : { data: null };
   const phone = digits(cl.data?.phone_normalized || cl.data?.phone || conv.customer_phone || conv.customer_wa_id);
@@ -365,11 +377,11 @@ Deno.serve(async (req) => {
     meeting ? "العقل ما رد عليه وواقف في المحادثة. رد عليه انت، والتأكيد من زر «أكّد الموعد» في مهمة الاجتماع" : "العقل ساكن في محادثته لين ترد عليه",
   ].filter(Boolean).join("\n");
 
-  const r = await metaText(await routeTokens(conv.company_id, ALERT_ROUTE), phoneId, to, text);
+  const r = await ownerText(conv.company_id, to, text);
   await db.from("whatsapp_automation_events").insert({
     company_id: conv.company_id, conversation_id: conv.id, client_id: conv.client_id, action_type: "owner_hot_alert",
     status: r.id ? "applied" : "failed", applied_at: r.id ? new Date().toISOString() : null, reason: r.error ? short(r.error, 400) : (test ? "test" : kind),
-    payload: { handoff_at: at, route_key: conv.route_key, to_owner: true, meta_message_id: r.id, test },
+    payload: { handoff_at: at, route_key: conv.route_key, sent_from: r.route, to_owner: true, meta_message_id: r.id, test },
   });
   return json({ ok: !!r.id, sent: !!r.id, error: r.error });
 });
