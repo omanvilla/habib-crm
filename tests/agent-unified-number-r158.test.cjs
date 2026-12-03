@@ -28,6 +28,7 @@ test('Muscat: the unified number goes once, before any model run, after the usua
   assert(b.indexOf('if (inline)')<b.indexOf('metaSend('),'a dry run never sends');
   assert.deepEqual(MUSCAT_UNIFIED_LINES,['رقم المكتب الموحد صار 92344273','راسلنا عليه واتساب وبنكمل معك هناك في كل عقاراتنا في مسقط وبركاء']);
   assert(MUSCAT_UNIFIED_SAID.test(MUSCAT_UNIFIED_LINES[0]));
+  assert.match(MUSCAT_UNIFIED_EN,/\+968 92344273/);assert(b.includes('...(latinOnly ? [MUSCAT_UNIFIED_EN] : [])'),'an English-only client gets the English line too');
   assert(b.includes('ilike("body", "%رقم المكتب الموحد%")'));
 });
 test('Barka: no R9 redirect, no R48 branch line, no step F, no project ban',()=>{

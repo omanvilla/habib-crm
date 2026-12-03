@@ -48,6 +48,8 @@ const UNIFIED_ROUTE = "barka";
 const UNIFIED_NUMBER = "92344273";
 const MUSCAT_NUMBER_RE = /71770030|رقم\s*(فرع\s*)?مسقط|هذا\s*الرقم\s*خاص\s*(ل|ب)عقارات\s*بركاء/;
 const MUSCAT_UNIFIED_LINES = [`رقم المكتب الموحد صار ${UNIFIED_NUMBER}`, "راسلنا عليه واتساب وبنكمل معك هناك في كل عقاراتنا في مسقط وبركاء"];
+// (dry run 3 Dec, 1c028e76 «I need one room for al khoud»: a client who writes only in Latin letters gets it in English too)
+const MUSCAT_UNIFIED_EN = `Our office now has one number: +968 ${UNIFIED_NUMBER}. Please message us there on WhatsApp and we will continue with you`;
 const MUSCAT_UNIFIED_SAID = /رقم\s*المكتب\s*الموحد/;
 // a property of this branch (or of no branch) is served on this chat's number; on the unified number every branch is served
 const servesBranch = (route: unknown, branch: unknown) => !route || !["muscat", "barka"].includes(String(branch)) || branch === route
@@ -2767,7 +2769,9 @@ Deno.serve(async (req) => {
       const burst = await db.from("whatsapp_messages").select("body,transcript").eq("conversation_id", conv.id).eq("direction", "inbound")
         .lte("message_timestamp", msg.message_timestamp).order("message_timestamp", { ascending: false }).limit(3);
       const greeted = (burst.data || []).some((h: any) => /السلام\s*عليكم|سلام\s*عليكم/.test(String(h.transcript || h.body || "")));
-      const lines = [...(greeted ? ["وعليكم السلام"] : []), ...MUSCAT_UNIFIED_LINES];
+      const saidU = (burst.data || []).map((h: any) => String(h.transcript || h.body || "")).join(" ");
+      const latinOnly = /[A-Za-z]{3}/.test(saidU) && !/[ء-ي]/.test(saidU);
+      const lines = [...(greeted ? ["وعليكم السلام"] : []), ...MUSCAT_UNIFIED_LINES, ...(latinOnly ? [MUSCAT_UNIFIED_EN] : [])];
       const analysisU = { muscat_unified: true, rule: "R158", reply_messages: lines, action: "none", category: "unified_number" };
       if (inline) return json({ ok: true, inline: true, forced_dry: forcedDry, reply_messages: lines, action: "none", handoff_reason: null, category: "unified_number", send_preview: [lines.join("\n")], analysis: analysisU });
       if (redo) return fail("muscat_unified_no_review");
