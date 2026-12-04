@@ -49,7 +49,7 @@
 
 ## دليل التشغيل النهائي
 
-رأس التنفيذ المختبر: `6ddb7a630a49f99a459c0ec62981d74650198cce`.
+رأس التنفيذ المختبر: `6ddb7a630a49f99a459c0ec62981dXXXX0198cce`.
 [Actions 36828745081](https://github.com/omanvilla/habib-crm/actions/runs/36828745081) نجح بجميع jobs الثلاثة:
 - suite: **61/61**؛ security harness: **26 passed**.
 - Chromium: جميع assertions المذكورة نجحت، دون pageerror.

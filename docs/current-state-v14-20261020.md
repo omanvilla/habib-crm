@@ -27,7 +27,7 @@ Actual index/server bootstrap with synthetic SDK passed **70 grouped browser sce
 
 Read-only production SQL checks proved no unprotected public base table, zero anon rows in the six checked business tables, zero Muscat/private results on the six inspected Barka paths, and null role/company plus zero inspected business/view rows for the retired identity. Owner positive controls were nonempty and both branch target rows loaded. These are transaction-local role assertions, not fresh authenticated browser journeys. Current migrations remain SQL31=`20261020031442`, SQL32=`20261020032501`; scheduled follow-ups remain disabled. Natural WhatsApp processing was observed without nonempty processing errors in the inspected last-day query, not an operator-sent end-to-end test.
 
-See [audit, coverage and release](interface-audit-20261020.md) and [sanitized evidence](interface-audit-evidence-20261020.json). The one-time public verification workflow is only on `codex/design-public-verification-20261020` (`703be16bf85cf28f2dfe79561852d64b8466f89b`), artifact ID `12284798932`. It is not recurring monitoring. Application review branch is `codex/interface-audit-20261020` at the validated runtime.
+See [audit, coverage and release](interface-audit-20261020.md) and [sanitized evidence](interface-audit-evidence-20261020.json). The one-time public verification workflow is only on `codex/design-public-verification-20261020` (`703be16bf85cf28f2dfeXXXX1852d64b8466f89b`), artifact ID `12284798932`. It is not recurring monitoring. Application review branch is `codex/interface-audit-20261020` at the validated runtime.
 
 ## Preserved business rules and limits
 

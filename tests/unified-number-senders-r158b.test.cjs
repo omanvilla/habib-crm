@@ -23,11 +23,13 @@ test('SQL201: the Barka chat, the row trigger on both queues, no transfer to Mus
   assert(/SELECT false/.test(read('db/changes/201-unified-number-senders.rollback.sql')));
 });
 
-test('owner alerts and the keep-alive leave from Barka only', () => {
+// rulebook 1.21 (Ahmed 4 Dec, «رقم مسقط + زر صباحي»): Ahmed's alerts moved to the Muscat line, his internal number
+test('owner alerts and the keep-alive leave from the one alert line (Muscat)', () => {
   const s = fn('whatsapp-owner-hot-alert');
-  assert(s.includes('const ALERT_ROUTE = "barka";'));
+  assert(s.includes('const ALERT_ROUTE = "muscat";'));
+  assert(s.includes('queueOwnerAlert(') && s.includes('flushOwnerQueue('), 'alerts wait while the 24h window is closed');
   assert(s.includes('routeKey = ALERT_ROUTE, text'), 'notify_owner ignores the caller route');
-  assert(s.includes('.eq("route_key", ALERT_ROUTE);'), 'keep-alive on Barka only');
+  assert(s.includes('.eq("route_key", ALERT_ROUTE);'), 'keep-alive on the alert line only');
   assert(!s.includes('routeTokens(conv.company_id, conv.route_key)'), 'no alert from the chat route');
   assert(!s.includes('find((r: any) => r.route_key === conv.route_key)'));
 });

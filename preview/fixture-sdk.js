@@ -316,15 +316,18 @@ function fixtureExtraRpc(name,args){
    const W=(key,name,icon,status,mins,did)=>({key,name,icon,status,last_run:ago(mins),last_output:ago(mins),did});
    const people=profiles.filter(p=>p.role==='agent'&&p.is_active!==false&&(boss||p.id===profile.id)).map((p,i)=>({id:p.id,name:p.full_name,
     last_login_at:ago(60*(5+i*30)),branches:[p.id===muscat?'muscat':'barka'],calls:{from:today.slice(0,8)+'01',to:today,calls:33+i*40,target:100,fixed:true},
-    tasks_done_30d:11+i*4,tasks_overdue:i?0:4,tasks_today:1,wa_replies_30d:1152-i*456,wa_clients_30d:236+i*16,reply_minutes:i?88:19,
+    tasks_done_30d:11+i*4,tasks_overdue:i?0:4,tasks_today:1,wa_replies_30d:i?0:3,wa_clients_30d:i?0:2,reply_minutes:i?null:19,
+    followups:{done:i?12:34,per_day:10,workdays:3,days_hit:i?0:1},
     visits_week:i?4:1,visits_goal:5,new_properties_week:i?2:0,new_properties_goal:2,bookings_month:1,bookings_goal:3}));
-   return ok({today,now,role:profile.role,waiting_conversations:boss?27:9,failed_jobs:[],staff:people,workers:boss?[
+   return ok({today,now,role:profile.role,waiting_conversations:boss?27:9,failed_jobs:[],staff:people,
+    office_phone:boss?{replies_30d:1212,clients_30d:287,reply_minutes:34}:undefined,workers:boss?[
     W('brain','العقل (يرد في واتساب)','💬','green',6,'60 رد اليوم'),W('audit','فاحص الردود','🧐','green',170,'6 ملاحظة آخر يوم'),
     W('coach','مدرب الردود (أسبوعي)','🎓','green',8600,'تقرير كل سبت'),W('pricing','المسعّر','🏷️','green',40,'34 دراسة هالشهر'),
     W('followups','متابعة بعد الزيارة','📅','green',10,'7 رسالة هالأسبوع'),W('outreach','رسائل العملاء القدامى','📣','yellow',200,'12 رسالة هالأسبوع'),
     W('matcher','مطابقة عروض الملاك','🏠','green',120,'2256 مطابقة'),W('alerts','تنبيهات العقارات','🔔','green',9,null),
     W('voice','مفرّغ الرسائل الصوتية','🎙️','green',5,null),W('instagram','متابع إنستغرام','📸','red',300,null),
-    {key:'referrals',name:'مسؤول الإحالات',icon:'🤝',status:'soon',last_run:null,last_output:null,did:'0 طلب إحالة هالشهر'}]:[]});
+    {key:'referrals',name:'مسؤول الإحالات',icon:'🤝',status:'soon',last_run:null,last_output:null,did:'0 طلب إحالة هالشهر'},
+    W('reminders','منبّه «ينتظر ردك»','⏰','green',20,'4 تنبيه اليوم'),W('day_tasks','مخطط «مهامي اليوم»','🗓️','green',900,'11 مهمة اليوم')]:[]});
   }
   // SQL173 «مهامي اليوم» (29 Nov 2026): staff get only their own rows and never owner_note; synthetic rows, kept in memory
   case 'crm_day_tasks':{

@@ -33,6 +33,6 @@ Production backend deployment and verification:
 | Public asset | Verified SHA-256 |
 |---|---|
 | `index.html` | `bd478332ca0551dfde59ab848c92b5516ba8e64681ab59018e6123f1f1f85420` |
-| `app-base-v15.html` | `b7e17ffdf0efcda77100115d8c9d3b8a3cfc2296d7edb3c92a21cb106c1cf5c5` |
+| `app-base-v15.html` | `b7e17ffdf0efcdaXXXX0115d8c9d3b8a3cfc2296d7edb3c92a21cb106c1cf5c5` |
 
 No customer messages were sent, no automation was enabled and no real test client was created. Real employee UI-session verification remains separate from SQL role and synthetic browser evidence. Cases with explicit cross-branch requests were not automatically moved. Ahmed explicitly confirmed the preceding New Visit change worked before reporting this issue.
