@@ -74,15 +74,22 @@
     const nc=paceColor(p.new_properties_week,p.new_properties_goal,wp);
     const rm=p.reply_minutes,rc=rm==null?'':rm<=30?'g':rm<=120?'y':'r';
     const oc=p.tasks_overdue>3?'r':p.tasks_overdue>0?'y':'g';
-    [cc,vc,bc,nc,rc,oc].forEach(c=>{if(c==='r')reds.push(c);});
+    // SQL209: follow-ups from «مهامي اليوم» (at least per_day each working day)
+    const fu=p.followups||{},fuDone=Number(fu.done||0),fuDay=Number(fu.per_day||0),fuWd=Number(fu.workdays||0),fuHit=Number(fu.days_hit||0);
+    const fuGoal=fuDay*fuWd,fc=fuGoal?(fuDone>=fuGoal?'g':fuDone>=fuGoal*0.7?'y':'r'):'';
+    [cc,vc,bc,nc,rc,oc,fc].forEach(c=>{if(c==='r')reds.push(c);});
     const badge=reds.length===0?['g','🟢 ماشية زين']:reds.length<3?['y','🟡 تحتاج متابعة']:['r','🔴 بعيدة عن الهدف'];
     const branches=(p.branches||[]).map(b=>BR[b]||b).join(' و ');
     const rmText=rm==null?'—':rm<60?rm+' دقيقة':(Math.round(rm/6)/10)+' ساعة';
     let h='<div class="of-p"><div class="of-ph"><b>'+esc(p.name)+'</b><span class="of-badge of-badge-'+badge[0]+'">'+badge[1]+'</span></div>'
       +'<div class="of-t">'+(branches?'ماسكة: '+esc(branches)+' · ':'')+'آخر دخول للنظام: '+esc(ago(p.last_login_at))+'</div>';
     h+=row('📞','اتصالات الشهر',cDone+' من '+cGoal,cc,cGoal?cDone/cGoal:null);
-    h+=row('💬','ردود واتساب (آخر 30 يوم)',Number(p.wa_replies_30d||0).toLocaleString('en-US')+' رد لـ '+Number(p.wa_clients_30d||0).toLocaleString('en-US')+' عميل','',null);
-    h+=row('⏱️','سرعة الرد على العميل (وقت الدوام)',rmText,rc,null);
+    // SQL209: follow-ups from «مهامي اليوم» (at least per_day each working day); WhatsApp counts only what this person sent from the CRM
+    if(fuDay)h+=row('📋','متابعات الشهر (أقل شي '+fuDay+' باليوم)',fuDone+' من '+fuGoal+' · وصلت الهدف '+fuHit+' من '+fuWd+' يوم',fc,fuGoal?fuDone/fuGoal:null);
+    if(Number(p.wa_replies_30d||0)>0){
+      h+=row('💬','رسائل واتساب أرسلتها من النظام (30 يوم)',Number(p.wa_replies_30d||0).toLocaleString('en-US')+' رسالة لـ '+Number(p.wa_clients_30d||0).toLocaleString('en-US')+' عميل','',null);
+      if(rm!=null)h+=row('⏱️','سرعة ردها (وقت الدوام)',rmText,rc,null);
+    }
     h+=row('✅','مهام خلصتها (آخر 30 يوم)',String(p.tasks_done_30d||0),'',null);
     h+=row('⏰','مهام متأخرة',String(p.tasks_overdue||0),oc,null);
     h+=row('🏠','زيارات هالأسبوع',p.visits_week+' من '+p.visits_goal,vc,p.visits_goal?p.visits_week/p.visits_goal:null);
@@ -102,6 +109,11 @@
       const state=bad.length?'🔴 '+bad.map(w=>w.name).join('، ')+' فيه مشكلة':slow.length?'🟡 '+slow.map(w=>w.name).join('، ')+' متأخر':'كل الموظفين الآليين شغالين ✅';
       h+='<div class="of-boss"><span class="of-big">👨‍💼</span><div><b>المدير: '+esc((typeof currentProfile!=='undefined'&&currentProfile&&currentProfile.full_name)||'أحمد')+'</b>'
         +'<small>'+esc(state)+' · '+Number(d.waiting_conversations||0)+' محادثة تنتظر رد (آخر 3 أيام)</small></div></div>';
+      const ph=d.office_phone;
+      if(ph){const pm=ph.reply_minutes,pc=pm==null?'':pm<=30?'g':pm<=120?'y':'r';
+        h+='<div class="of-p"><div class="of-ph"><b>📱 تلفون المكتب (الردود باليد)</b></div>'
+          +row('💬','ردود آخر 30 يوم',Number(ph.replies_30d||0).toLocaleString('en-US')+' رد لـ '+Number(ph.clients_30d||0).toLocaleString('en-US')+' عميل','',null)
+          +row('⏱️','سرعة الرد (وقت الدوام)',pm==null?'—':pm<60?pm+' دقيقة':(Math.round(pm/6)/10)+' ساعة',pc,null)+'</div>';}
       h+='<h3 class="of-h">🤖 الموظفين الآليين</h3><div class="of-grid">'+ws.map(workerCard).join('')+'</div>';
       if((d.failed_jobs||[]).length)h+='<div class="of-note of-r">مهام فيها خطأ: '+esc(d.failed_jobs.join('، '))+'</div>';
       h+='<h3 class="of-h">👩‍💼 الموظفين</h3>';

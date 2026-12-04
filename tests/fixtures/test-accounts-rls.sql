@@ -9,7 +9,7 @@
 -- owner_line_client_visible=1; staff sees owner_line_client_visible=0, own_temp_client_visible=1 and 0 in
 -- owner_price_studies, crm_owner_notes, instagram_media_catalog (both branches are shared by Ahmed's SQL79), 0 in
 -- agent_saved_answers and saved_answer_rpc=owner_only (SQL160).
--- SQL161 office: owner office_workers=12 (SQL162 added the hunter and referrals), office_money=false; staff office_staff=1,
+-- SQL161 office: owner office_workers=14 (SQL162 added the hunter and referrals, SQL209 the reminders and the day-tasks planner), office_money=false; staff office_staff=1,
 -- office_workers=0, office_other_people=0, office_money=false.
 -- SQL162: both read crm_hunt_leads (public market ads) and call_next works for both (call_next=ok).
 -- SQL167: both read crm_missed_calls (Maram calls them back); missed_call_rpc=denied for both (only the phones' function writes).
