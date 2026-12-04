@@ -61,17 +61,25 @@ async function flushOwnerQueue(companyId: string) {
   const latest = new Map<string, any>();
   for (const r of rows) latest.set(r.payload?.event_key ? normKey(r.payload.event_key) : r.id, r);
   const keep = [...latest.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-  const fmt = (r: any) => {
-    const t = new Date(r.created_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit" });
-    return `🕒 ${t}\n${String(r.payload?.text || "").trim()}`;
+  // SQL214 (Ahmed 4 Dec: «يكون خلاص انا فاهم ايش موضوعه بالضبط»): one waiting alert goes out as it is, with one line saying
+  // when it happened; several go under a short header, oldest first, each with its time, separated by a line.
+  const at = (r: any) => {
+    const d = new Date(new Date(r.created_at).toLocaleString("en-US", { timeZone: "Asia/Muscat" }));
+    const h = d.getHours(), m = String(d.getMinutes()).padStart(2, "0");
+    return `${h % 12 || 12}:${m} ${h < 12 ? "الصبح" : h < 15 ? "الظهر" : h < 18 ? "العصر" : "المسا"}`;
   };
-  const head = `📬 ${keep.length} تنبيه وصل وانت مب متصل (من أقدم لأحدث)`;
-  const chunks: string[] = []; let cur = head;
-  for (const r of keep) {
-    const part = short(fmt(r), 1500);
-    if ((cur + "\n\n" + part).length > 3800) { chunks.push(cur); cur = part; } else cur += "\n\n" + part;
+  const txt = (r: any) => String(r.payload?.text || "").trim();
+  const SEP = "\n\n━━━━━━━━\n\n";
+  const chunks: string[] = [];
+  if (keep.length === 1) chunks.push(short(`${txt(keep[0])}\n\n🕒 هذا التنبيه من ${at(keep[0])}، وتأخر لأن الخط كان مسكر`, 3800));
+  else {
+    let cur = `📬 ${keep.length} تنبيهات تأخرت لأن الخط كان مسكر (الأقدم أول)`;
+    for (const r of keep) {
+      const part = short(`🕒 ${at(r)}\n${txt(r)}`, 1800);
+      if ((cur + SEP + part).length > 3800) { chunks.push(cur); cur = part; } else cur += SEP + part;
+    }
+    chunks.push(cur);
   }
-  chunks.push(cur);
   const tokens = await routeTokens(companyId, ALERT_ROUTE);
   let sentAll = true; const ids: string[] = [];
   for (let i = 0; i < chunks.length; i++) {
@@ -388,7 +396,7 @@ Deno.serve(async (req) => {
   if (body?.action === "price_study_tick") return json({ ok: true, tick: await priceStudyTick() });
   if (body?.action === "notify_owner") {
     // Ahmed 8 Nov: plain alert text to his private number from the given branch number (missing property details, new land study).
-    const companyId = String(body?.company_id || ""), routeKey = ALERT_ROUTE, text = short(body?.text, 900);
+    const companyId = String(body?.company_id || ""), routeKey = ALERT_ROUTE, text = short(body?.text, 3800);
     if (!companyId || !text) return json({ ok: false, error: "company_and_text_required" }, 400);
     const rts = await db.from("company_lead_routes").select("route_key,meta_phone_number_id").eq("company_id", companyId);
     const rt = (rts.data || []).find((r: any) => r.route_key === routeKey);
@@ -436,7 +444,7 @@ Deno.serve(async (req) => {
   const meeting = /^\s*اجتماع/.test(String(conv.handoff_reason || ""));
   const callAsk = /^\s*طلب اتصال/.test(String(conv.handoff_reason || ""));
   const kind = meeting ? "اجتماع" : callAsk ? "طلب اتصال" : /^\s*تفاوض/.test(String(conv.handoff_reason || "")) ? "يبي يتفاوض" : "مشتري جاد";
-  const text = [
+  const legacy = [
     `${test ? "🧪 تجربة تنبيه\n" : ""}${meeting ? "📅 طلب اجتماع ينتظر تأكيدك" : callAsk ? "📞 طلب اتصال" : `🔥 عميل ساخن (${kind})`} · ${branch}`,
     `الاسم: ${name}`,
     `الرقم: ${phone}`,
@@ -445,6 +453,9 @@ Deno.serve(async (req) => {
     // R45 (Ahmed 14 Nov): the agent said nothing and stays out of the chat; Ahmed answers and confirms with «أكّد الموعد»
     meeting ? "العقل ما رد عليه وواقف في المحادثة. رد عليه انت، والتأكيد من زر «أكّد الموعد» في مهمة الاجتماع" : "العقل ساكن في محادثته لين ترد عليه",
   ].filter(Boolean).join("\n");
+  // SQL214: the same card as every other chat alert (headline, topic, property, last words, how long, what to do, link)
+  const card = await db.rpc("owner_alert_card_service", { p_conv: conv.id, p_kind: "hot", p_mins: null, p_note: conv.handoff_reason || null });
+  const text = (test ? "🧪 تجربة تنبيه\n" : "") + (card.error || !card.data ? legacy.replace(/^🧪 تجربة تنبيه\n/, "") : String(card.data));
 
   if (!test && !(await ownerLine(conv.company_id)).open) {
     // queued: the «seen» check above counts applied rows only, so the handoff's own event key stops a second copy
