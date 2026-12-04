@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS crm_repair_private.reply_due_calls (
   called_at timestamptz NOT NULL DEFAULT now(),
   request_id bigint
 );
+ALTER TABLE crm_repair_private.reply_due_calls ENABLE ROW LEVEL SECURITY;
 
 CREATE OR REPLACE FUNCTION crm_repair_private.reply_due_tick()
  RETURNS integer
