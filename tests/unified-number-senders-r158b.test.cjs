@@ -28,7 +28,9 @@ test('owner alerts and the keep-alive leave from the one alert line (Muscat)', (
   const s = fn('whatsapp-owner-hot-alert');
   assert(s.includes('const ALERT_ROUTE = "muscat";'));
   assert(s.includes('queueOwnerAlert(') && s.includes('flushOwnerQueue('), 'alerts wait while the 24h window is closed');
-  assert(s.includes('routeKey = ALERT_ROUTE, text'), 'notify_owner ignores the caller route');
+  const nb = s.slice(s.indexOf('body?.action === "notify_owner"'), s.indexOf('body?.action === "notify_owner_batch"'));
+  assert(nb.length > 0 && !nb.includes('body?.route_key') && nb.includes('sendOwnerAlert('), 'notify_owner ignores the caller route');
+  assert(/async function sendOwnerAlert[\s\S]*?routeTokens\(companyId, ALERT_ROUTE\)/.test(s), 'alerts leave from the alert line');
   assert(s.includes('.eq("route_key", ALERT_ROUTE);'), 'keep-alive on the alert line only');
   assert(!s.includes('routeTokens(conv.company_id, conv.route_key)'), 'no alert from the chat route');
   assert(!s.includes('find((r: any) => r.route_key === conv.route_key)'));

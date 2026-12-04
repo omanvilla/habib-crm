@@ -11,6 +11,8 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const META_APP_SECRET = Deno.env.get("META_APP_SECRET") ?? "";
 const WHATSAPP_ACCESS_TOKEN = Deno.env.get("WHATSAPP_ACCESS_TOKEN") ?? "";
 const GRAPH = Deno.env.get("META_GRAPH_VERSION") || "v25.0";
+const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
+const OPENAI_MODEL = Deno.env.get("REPLY_AGENT_MODEL") || Deno.env.get("OPENAI_MODEL") || "gpt-5.6-luna";
 // R19 (10 Nov) / R45 (14 Nov): a meeting request («اجتماع:») reaches Ahmed; since R45 it is a hard handoff, the agent stays out.
 // 18 Nov 2026 (Ahmed: «كل تنبيه لازم يوصلني على الواتساب»): a call request («طلب اتصال:») is in «عملاء يحتاجونك الحين»
 // too, so it reaches his WhatsApp the same way (SQL129 adds it to the trigger).
@@ -76,13 +78,120 @@ function shapeOwnerText(text: string, key: string): string {
   if (!todo) todo = (OWNER_ACTIONS.find(([re]) => re.test(key)) || [, ""])[1] as string;
   return [...body, todo ? `👉 المطلوب: ${todo}` : "", ...links].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "")).join("\n").trim();
 }
+// SQL215: which client / property an alert is about, kept on the event row so Ahmed's reply (quote) to that WhatsApp message
+// finds them (owner_alert_reply_capture matches payload.meta_message_id).
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function linkCols(x: Record<string, unknown> = {}) {
+  const o: Record<string, string> = {};
+  for (const k of ["conversation_id", "client_id", "property_id"]) if (UUID_RE.test(String(x[k] || ""))) o[k] = String(x[k]);
+  return o;
+}
+// The client's whole story in a few lines + a suggested reply (Ahmed 4 Dec: «ما اعرف تاريخ هذا العميل ايش اللي صار معه
+// بالضبط كامل»). Reads the whole chat (up to 200 messages, oldest first); kept per chat until a new message arrives.
+const STORY_RULES = `أنت مساعد أحمد (وسيط عقاري في عمان، أبناء حبيب للعقارات). تقرأ محادثة واتساب كاملة بين المكتب وعميل، وتكتب لأحمد قصة العميل باختصار مرتب عشان يفهم موضوعه من أول نظرة ويعرف كيف يرد.
+اكتب باللهجة الخليجية البسيطة، جمل قصيرة، بدون مقدمات.
+story: من 3 لين 5 أسطر، كل سطر يبدأ بـ «• »، بالترتيب: من متى يتواصل ومن وين جا (إعلان، ريل...)، إيش يبي بالضبط (شراء/إيجار، المنطقة، الميزانية، العائلة لو قالها)، إيش انعرض عليه أو أرسلنا له، إيش صار (زيارة، رفض وسببه، تفاوض...)، ووين وصلنا الحين وإيش ينتظر منا.
+suggested_reply: رد واحد قصير مقترح يرسله أحمد للعميل الحين، بنفس لهجة العميل. قواعد المكتب: التفاوض والسعر النهائي والخرائط والمستندات ما تنقال بالواتساب، العزومة للمكتب أو الزيارة بالنهار. لا تخترع أي معلومة مب موجودة في المحادثة (سعر، مساحة، موعد). لو آخر شي كان من المكتب والعميل ما رد، اقترح متابعة خفيفة.
+لا تذكر أي بيعة أو صفقة ثانية.`;
+async function storyFor(companyId: string, convId: string) {
+  if (!OPENAI_API_KEY || !UUID_RE.test(convId)) return null;
+  const c = await db.from("whatsapp_conversations").select("id,company_id,client_id,customer_name,last_message_at,route_key").eq("id", convId).maybeSingle();
+  if (!c.data || c.data.company_id !== companyId) return null;
+  const at = String(c.data.last_message_at || "");
+  const cached = await db.from("whatsapp_automation_events").select("payload").eq("conversation_id", convId).eq("action_type", "owner_story").eq("reason", at).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (cached.data?.payload?.story) return cached.data.payload as { story: string; suggested_reply: string };
+  const m = await db.from("whatsapp_messages").select("direction,actor_type,message_type,body,transcript,message_timestamp").eq("conversation_id", convId)
+    .not("message_type", "in", "(reaction,edit,revoke,system,unsupported)").order("message_timestamp", { ascending: false }).limit(200);
+  const rows = (m.data || []).reverse();
+  if (!rows.length) return null;
+  const stamp = (t: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(t));
+  const chat = rows.map((h: any) => `[${stamp(h.message_timestamp)}] ${h.direction === "inbound" ? "العميل" : h.actor_type === "human" ? "المكتب (شخص)" : "المكتب (العقل)"}: ${short(h.transcript ? `[صوتية] ${h.transcript}` : (h.body || `[${h.message_type}]`), 400).replace(/\n+/g, " / ")}`).join("\n");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat" }).format(new Date());
+  try {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 40000);
+    const r = await fetch("https://api.openai.com/v1/responses", { method: "POST", signal: ctl.signal, headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: STORY_RULES,
+        input: `تاريخ اليوم: ${today}\nاسم العميل في واتساب: ${c.data.customer_name || "؟"}\n\nالمحادثة كاملة (الأقدم أول):\n${chat}`,
+        text: { format: { type: "json_schema", name: "client_story", strict: true, schema: { type: "object", additionalProperties: false, required: ["story", "suggested_reply"],
+          properties: { story: { type: "string" }, suggested_reply: { type: "string" } } } } } }) });
+    clearTimeout(tm);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { console.error("[owner-hot-alert] story", j?.error?.message || r.status); return null; }
+    const out = JSON.parse(j.output_text || j.output?.flatMap((x: any) => x?.content || []).find((x: any) => x?.type === "output_text")?.text || "{}");
+    if (!out?.story) return null;
+    const v = { story: short(out.story, 900), suggested_reply: short(out.suggested_reply, 400) };
+    await db.from("whatsapp_automation_events").insert({ company_id: companyId, conversation_id: convId, client_id: c.data.client_id, action_type: "owner_story", status: "applied",
+      applied_at: new Date().toISOString(), reason: at, payload: { ...v, messages: rows.length } });
+    return v;
+  } catch (e) { console.error("[owner-hot-alert] story", String((e as any)?.message || e)); return null; }
+}
+// the story goes after the facts and before «👉 المطلوب»
+async function withStory(companyId: string, convId: string, text: string) {
+  const st = await storyFor(companyId, convId);
+  if (!st) return text;
+  const add = [`📖 القصة:\n${st.story.trim()}`, st.suggested_reply ? `💡 رد مقترح: «${st.suggested_reply.trim()}»` : ""].filter(Boolean).join("\n");
+  const i = text.indexOf("\n👉 المطلوب:");
+  return short(i >= 0 ? `${text.slice(0, i)}\n${add}${text.slice(i)}` : `${text}\n${add}`, 3800);
+}
+// one alert to Ahmed on the alert line: queued while his window is closed, else sent and logged with its link columns
+async function sendOwnerAlert(companyId: string, text: string, eventKey: string, extra: Record<string, unknown> = {}) {
+  const line = await ownerLine(companyId);
+  if (!line.to || !line.phoneId) return { sent: false, error: "route_missing" };
+  if (!line.open) return { sent: false, ...(await queueOwnerAlert(companyId, "owner_notify", text, eventKey, extra)) };
+  const r = await metaText(await routeTokens(companyId, ALERT_ROUTE), line.phoneId, line.to, text);
+  await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: "owner_notify", status: r.id ? "applied" : "failed", ...linkCols(extra),
+    applied_at: r.id ? new Date().toISOString() : null, reason: r.error ? short(r.error, 400) : eventKey,
+    payload: { route_key: ALERT_ROUTE, event_key: eventKey || null, to_owner: true, meta_message_id: r.id, text: short(text, 3800) } });
+  return { sent: !!r.id, error: r.error, meta_message_id: r.id };
+}
+// SQL215: Ahmed answered an alert with WhatsApp's Reply (or sent photos right after): owner_alert_reply_capture saved the row;
+// here the photos are copied from Meta into storage (Meta's media ids expire) and Ahmed gets one line saying where it went.
+async function ownerReply(replyId: string) {
+  const r = await db.from("owner_alert_replies").select("*").eq("id", replyId).maybeSingle();
+  const x: any = r.data; if (!x) return { ok: false, error: "reply_not_found" };
+  const upd: Record<string, unknown> = {};
+  if (x.media_id && !x.media_path) {
+    for (const t of await routeTokens(x.company_id, ALERT_ROUTE)) {
+      try {
+        const meta = await fetch(`https://graph.facebook.com/${GRAPH}/${x.media_id}`, { headers: { Authorization: `Bearer ${t}` } }).then((q) => q.json());
+        if (!meta?.url) continue;
+        const bin = await fetch(meta.url, { headers: { Authorization: `Bearer ${t}` } });
+        if (!bin.ok) continue;
+        const type = String(meta.mime_type || bin.headers.get("content-type") || "application/octet-stream");
+        const ext = (type.split("/")[1] || "bin").split(";")[0].replace("jpeg", "jpg");
+        const path = `${x.company_id}/${x.property_id || x.client_id || "other"}/${x.id}.${ext}`;
+        const up = await db.storage.from("owner-replies").upload(path, new Uint8Array(await bin.arrayBuffer()), { contentType: type, upsert: true });
+        if (!up.error) { upd.media_path = path; upd.media_type = type; }
+        break;
+      } catch (e) { console.error("[owner-hot-alert] media", String((e as any)?.message || e)); }
+    }
+  }
+  if (Object.keys(upd).length) await db.from("owner_alert_replies").update(upd).eq("id", x.id);
+  // one confirmation per reply burst: on the quoted message, not on every photo after it
+  if (x.linked_by === "follow_on") return { ok: true, media: upd.media_path || null };
+  let who = "";
+  if (x.conversation_id) {
+    const c = await db.from("whatsapp_conversations").select("customer_name,client_id").eq("id", x.conversation_id).maybeSingle();
+    const cl = c.data?.client_id ? await db.from("clients").select("name").eq("id", c.data.client_id).maybeSingle() : { data: null };
+    who = String((cl.data as any)?.name || c.data?.customer_name || "العميل").trim();
+  }
+  let prop = "";
+  if (x.property_id) { const p = await db.from("properties").select("title").eq("id", x.property_id).maybeSingle(); prop = String(p.data?.title || ""); }
+  const ack = x.conversation_id || x.property_id
+    ? `✅ انحفظ ردك على ${[who, prop].filter(Boolean).join(" · ")}. العقل يشوفه قبل ما يرد عليه، ويبين في صفحته في الـ CRM.${x.message_type === "image" || x.message_type === "video" ? " والصور اللي ترسلها بعدها خلال 10 دقايق تنحفظ معه." : ""}`
+    : "⚠️ ما عرفت ردك عن أي عميل: هذي الرسالة فيها أكثر من عميل أو ما تخص عميل. سوّ Reply على رسالة العميل نفسه.";
+  const line = await ownerLine(x.company_id);
+  if (line.open && line.to && line.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), line.phoneId, line.to, ack);
+  return { ok: true, media: upd.media_path || null, ack };
+}
 const normKey = (k: string) => String(k || "").replace(/:\d{4}-\d{2}-\d{2}( \d{2})?$/, "");
 async function queueOwnerAlert(companyId: string, actionType: string, text: string, eventKey: string, extra: Record<string, unknown> = {}) {
   if (eventKey) {
     const dup = await db.from("whatsapp_automation_events").select("id").eq("company_id", companyId).eq("action_type", actionType).eq("status", "pending_review").eq("reason", "window_closed").contains("payload", { event_key: eventKey }).limit(1);
     if ((dup.data || []).length) return { queued: true, duplicate: true };
   }
-  await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: actionType, status: "pending_review", reason: "window_closed",
+  const link = linkCols(extra);
+  await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: actionType, status: "pending_review", reason: "window_closed", ...link,
     payload: { ...extra, route_key: ALERT_ROUTE, event_key: eventKey || null, text, to_owner: true, queued_at: new Date().toISOString() } });
   return { queued: true };
 }
@@ -106,31 +215,31 @@ async function flushOwnerQueue(companyId: string) {
     return `${h % 12 || 12}:${m} ${h < 12 ? "الصبح" : h < 15 ? "الظهر" : h < 18 ? "العصر" : "المسا"}`;
   };
   const txt = (r: any) => String(r.payload?.text || "").trim();
-  const SEP = "\n\n━━━━━━━━\n\n";
-  const chunks: string[] = [];
-  if (keep.length === 1) chunks.push(short(`${txt(keep[0])}\n\n🕒 هذا التنبيه من ${at(keep[0])}، وتأخر لأن الخط كان مسكر`, 3800));
-  else {
-    let cur = `📬 ${keep.length} تنبيهات تأخرت لأن الخط كان مسكر (الأقدم أول)`;
-    for (const r of keep) {
-      const part = short(`🕒 ${at(r)}\n${txt(r)}`, 1800);
-      if ((cur + SEP + part).length > 3800) { chunks.push(cur); cur = part; } else cur += SEP + part;
-    }
-    chunks.push(cur);
-  }
+  // SQL215 (Ahmed 4 Dec: «لما اسوي الرد على الرسالة يبين عندك اني انا رديت على هذه الرسالة بالضبط»): every alert is its own
+  // WhatsApp message, so a reply (quote) to it names one client; several get a short header first.
   const tokens = await routeTokens(companyId, ALERT_ROUTE);
-  let sentAll = true; const ids: string[] = [];
-  for (let i = 0; i < chunks.length; i++) {
-    const r = await metaText(tokens, line.phoneId, line.to, chunks.length > 1 ? `${chunks[i]}\n\n(${i + 1} من ${chunks.length})` : chunks[i]);
-    if (!r.id) { sentAll = false; break; }
-    ids.push(r.id);
-    if (i < chunks.length - 1) await new Promise((res) => setTimeout(res, 2500));
+  if (keep.length > 1) {
+    const h = await metaText(tokens, line.phoneId, line.to, `📬 ${keep.length} تنبيهات تأخرت لأن الخط كان مسكر (الأقدم أول). كل واحد في رسالة لحاله، ورد على رسالته لو عندك كلام عنه.`);
+    if (!h.id) return { flushed: 0, error: "send_failed" };
   }
-  if (!sentAll) return { flushed: 0, error: "send_failed" };
+  const idOf = new Map<string, string>();
+  let sent = 0;
+  for (const r of keep) {
+    const t = keep.length === 1 ? `${txt(r)}\n\n🕒 هذا التنبيه من ${at(r)}، وتأخر لأن الخط كان مسكر` : `🕒 ${at(r)}\n${txt(r)}`;
+    const m = await metaText(tokens, line.phoneId, line.to, short(t, 3800));
+    if (!m.id) break;
+    idOf.set(r.payload?.event_key ? normKey(r.payload.event_key) : r.id, m.id); sent++;
+    await new Promise((res) => setTimeout(res, 1200));
+  }
+  if (!sent) return { flushed: 0, error: "send_failed" };
   const now = new Date().toISOString();
   for (const r of rows) {
+    const mid = idOf.get(r.payload?.event_key ? normKey(r.payload.event_key) : r.id);
+    if (!mid) continue;
     await db.from("whatsapp_automation_events").update({ status: "applied", applied_at: now, reason: "flushed",
-      payload: { ...(r.payload || {}), flushed_at: now, merged: !keep.includes(r), meta_message_id: ids[0] || null } }).eq("id", r.id).eq("status", "pending_review");
+      payload: { ...(r.payload || {}), flushed_at: now, merged: !keep.includes(r), meta_message_id: mid } }).eq("id", r.id).eq("status", "pending_review");
   }
+  const ids = [...idOf.values()];
   return { flushed: keep.length, merged: rows.length - keep.length, messages: ids.length };
 }
 
@@ -432,21 +541,42 @@ Deno.serve(async (req) => {
   }
   if (body?.action === "price_study_tick") return json({ ok: true, tick: await priceStudyTick() });
   if (body?.action === "notify_owner") {
-    // Ahmed 8 Nov: plain alert text to his private number from the given branch number (missing property details, new land study).
-    const companyId = String(body?.company_id || ""), routeKey = ALERT_ROUTE, text = shapeOwnerText(short(body?.text, 3800), String(body?.event_key || ""));
+    // Ahmed 8 Nov: plain alert text to his private number (since SQL213 from the alert line). SQL215: an alert about one chat
+    // carries conversation_id (and property_id), gets the client's story, and is logged with them so his Reply finds the client.
+    const companyId = String(body?.company_id || "");
+    const extra = linkCols(body || {});
+    let text = shapeOwnerText(short(body?.text, 3800), String(body?.event_key || ""));
     if (!companyId || !text) return json({ ok: false, error: "company_and_text_required" }, 400);
-    const rts = await db.from("company_lead_routes").select("route_key,meta_phone_number_id").eq("company_id", companyId);
-    const rt = (rts.data || []).find((r: any) => r.route_key === routeKey);
-    const pf = await db.from("profiles").select("phone").eq("company_id", companyId).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
-    const raw2 = digits(pf.data?.phone), to2 = raw2.length === 8 ? "968" + raw2 : raw2, pid = digits(rt?.meta_phone_number_id);
-    if (!to2 || !pid) return json({ ok: false, error: "route_missing" }, 500);
-    if (!(await ownerLine(companyId)).open) return json({ ok: true, sent: false, ...(await queueOwnerAlert(companyId, "owner_notify", text, String(body?.event_key || ""))) });
+    if (extra.conversation_id && body?.story !== false) text = await withStory(companyId, extra.conversation_id, text);
     // fallback if the SQL213 trigger missed Ahmed's message: anything still waiting goes out before the new alert
-    await flushOwnerQueue(companyId).catch(() => null);
-    const sent = await metaText(await routeTokens(companyId, routeKey), pid, to2, text);
-    await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: "owner_notify", status: sent.id ? "applied" : "failed", applied_at: sent.id ? new Date().toISOString() : null, reason: sent.error ? short(sent.error, 400) : String(body?.event_key || ""), payload: { route_key: routeKey, event_key: body?.event_key || null, to_owner: true, meta_message_id: sent.id } });
-    return json({ ok: !!sent.id, sent: !!sent.id, error: sent.error });
+    if ((await ownerLine(companyId)).open) await flushOwnerQueue(companyId).catch(() => null);
+    const r = await sendOwnerAlert(companyId, text, String(body?.event_key || ""), extra);
+    return json({ ok: r.sent || (r as any).queued === true, ...r });
   }
+  if (body?.action === "notify_owner_batch") {
+    // SQL215: several alerts (the SQL208 digest, a backlog list): a short header, then every client in his own message, in order
+    const companyId = String(body?.company_id || "");
+    const items: any[] = Array.isArray(body?.items) ? body.items.slice(0, 20) : [];
+    if (!companyId || !items.length) return json({ ok: false, error: "company_and_items_required" }, 400);
+    if ((await ownerLine(companyId)).open) await flushOwnerQueue(companyId).catch(() => null);
+    const out: any[] = [];
+    if (body?.header && items.length > 1) out.push(await sendOwnerAlert(companyId, String(body.header).slice(0, 600), String(body?.event_key || "") ? `${body.event_key}:header` : ""));
+    // the stories are read in parallel first (one model call per client), then the messages go out one by one in order
+    const texts = await Promise.all(items.map(async (it: any) => {
+      const extra = linkCols(it || {}); const t = shapeOwnerText(short(it?.text, 3800), String(it?.event_key || ""));
+      return t && extra.conversation_id && body?.story !== false ? await withStory(companyId, extra.conversation_id, t) : t;
+    }));
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]; const extra = linkCols(it || {});
+      let text = texts[i];
+      if (!text) continue;
+      if (items.length > 1) text = `${i + 1} من ${items.length}\n${text}`;
+      out.push(await sendOwnerAlert(companyId, text, String(it?.event_key || ""), extra));
+      await new Promise((res) => setTimeout(res, 1200));
+    }
+    return json({ ok: true, sent: out.filter((x) => x.sent).length, queued: out.filter((x) => x.queued).length, total: out.length });
+  }
+  if (body?.action === "owner_reply") return json(await ownerReply(String(body?.reply_id || "")));
   const convId = String(body?.conversation_id || "");
   const test = body?.test === true;
   if (!convId) return json({ ok: false, error: "conversation_id_required" }, 400);
@@ -492,17 +622,17 @@ Deno.serve(async (req) => {
   ].filter(Boolean).join("\n");
   // SQL214: the same card as every other chat alert (headline, topic, property, last words, how long, what to do, link)
   const card = await db.rpc("owner_alert_card_service", { p_conv: conv.id, p_kind: "hot", p_mins: null, p_note: conv.handoff_reason || null });
-  const text = (test ? "🧪 تجربة تنبيه\n" : "") + (card.error || !card.data ? legacy.replace(/^🧪 تجربة تنبيه\n/, "") : String(card.data));
+  const text = (test ? "🧪 تجربة تنبيه\n" : "") + await withStory(conv.company_id, conv.id, card.error || !card.data ? legacy.replace(/^🧪 تجربة تنبيه\n/, "") : String(card.data));
 
   if (!test && !(await ownerLine(conv.company_id)).open) {
     // queued: the «seen» check above counts applied rows only, so the handoff's own event key stops a second copy
-    return json({ ok: true, sent: false, ...(await queueOwnerAlert(conv.company_id, "owner_hot_alert", text, `hot:${conv.id}:${at}`, { handoff_at: at })) });
+    return json({ ok: true, sent: false, ...(await queueOwnerAlert(conv.company_id, "owner_hot_alert", text, `hot:${conv.id}:${at}`, { handoff_at: at, conversation_id: conv.id, client_id: conv.client_id })) });
   }
   const r = await metaText(await routeTokens(conv.company_id, ALERT_ROUTE), phoneId, to, text);
   await db.from("whatsapp_automation_events").insert({
     company_id: conv.company_id, conversation_id: conv.id, client_id: conv.client_id, action_type: "owner_hot_alert",
     status: r.id ? "applied" : "failed", applied_at: r.id ? new Date().toISOString() : null, reason: r.error ? short(r.error, 400) : (test ? "test" : kind),
-    payload: { handoff_at: at, route_key: conv.route_key, to_owner: true, meta_message_id: r.id, test },
+    payload: { handoff_at: at, route_key: conv.route_key, to_owner: true, meta_message_id: r.id, test, text: short(text, 3800) },
   });
   return json({ ok: !!r.id, sent: !!r.id, error: r.error });
 });
