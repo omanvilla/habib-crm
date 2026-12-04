@@ -4237,8 +4237,10 @@ Deno.serve(async (req) => {
     // R169: the trial pre-send check on risky replies (precheckReply above)
     if (!redo && precheckWanted(out, out.reply_messages || [])) {
       const chat = history.slice(-14).map((h: any) => `${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(h.transcript || h.body || `[${h.message_type}]`, 300)}`).join("\n");
-      const listing = props.map((p: any) => short(propLine(p).split("\n")[0], 600)).join("\n").slice(0, 14000);
-      const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين (مختصرة):\n${listing || "لا يوجد"}`, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
+      // the checker sees what the agent saw: every listing's full line (ad text included) and, for project talk, the investor knowledge
+      const listing = props.map((p: any) => short(propLine(p), 1800)).join("\n").slice(0, 40000);
+      const projTalk = /هيثم|صبور|مشروع|تاور|المطور|استثمار|فندقي/.test(out.reply_messages.join("\n")) || out.category === "investor";
+      const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين:\n${listing || "لا يوجد"}${projTalk && INVESTOR_KNOWLEDGE ? `\n\nمعلومات المشاريع (مدينة السلطان هيثم وغيرها):\n${short(INVESTOR_KNOWLEDGE, 12000)}` : ""}`, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
         chat: `${otherRoute ? otherRoute + "\n\n" : ""}${chat}`, reply: out.reply_messages });
       out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, repeat: pc.repeat, reply: out.reply_messages } : { error: true };
       if (pc) {
