@@ -37,7 +37,7 @@ test('a recorded voice note is re-encoded to Ogg/Opus before it is attached (Wha
   assert.match(ui,/if\(mime!=='audio\/ogg'&&canPlayOgg\(\)\)/);
   assert.match(ui,/out=await toOggOpus\(blob\);outMime='audio\/ogg';/);
   assert.match(ui,/new Blob\(pages,\{type:'audio\/ogg'\}\)/);
-  assert.match(index,/crm-whatsapp-chat\.js\?v=20261129-net188/);
+  assert.match(index,/crm-whatsapp-chat\.js\?v=20261204-quote1/);
 });
 test('Ogg pages carry a valid header and checksum',()=>{
   const src=ui.slice(ui.indexOf('const OGG_CRC='),ui.indexOf('async function toOggOpus'));

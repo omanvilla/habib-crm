@@ -407,7 +407,17 @@ Deno.serve(async (req) => {
         requests=rr.data||[];
       }
       if (ar.error) throw new Error(`automation_events_failed: ${ar.error.message}`);
-      return json({ok:true,conversation,client,requests,messages,automation_events:ar.data||[],
+      // R161 (Ahmed 4 Dec 2026: «حتى في النظام ما يبين على ايش هو كان مسوي ريبلاي»): a reply to a message older than this page
+      // showed only «رد على رسالة أقدم». The quoted messages missing from the page come with it (same conversation, same RLS).
+      const onPage = new Set(messages.map((m:any)=>m.whatsapp_message_id).filter(Boolean));
+      const missingQ = [...new Set(messages.map((m:any)=>String(m.reply_to_message_id||m.context_id||"")).filter((q:string)=>q&&!onPage.has(q)))].slice(0,30);
+      let quoted:any[] = [];
+      if (missingQ.length) {
+        const qr = await userClient.from("whatsapp_messages").select("id,whatsapp_message_id,direction,message_type,body,transcript,media_id,message_timestamp,doc_name:raw_payload->document->>filename")
+          .eq("company_id",companyId).eq("conversation_id",conversationId).in("whatsapp_message_id",missingQ);
+        if (!qr.error) quoted = qr.data||[];
+      }
+      return json({ok:true,conversation,client,requests,messages,quoted,automation_events:ar.data||[],
         has_more:hasMore,next_before:nextBefore,read_through_message_id:readThrough});
     }
 

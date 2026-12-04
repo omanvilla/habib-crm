@@ -3994,7 +3994,7 @@ async function sendWAMessage(){
 let waInboxConversations=[];
 let waInboxActiveId=null;
 let waInboxActiveConversation=null;
-let waInboxMessages=[];
+let waInboxMessages=[];let waInboxQuoted=[];
 let waAutomationEvents=[];
 let waInboxRequests=[];
 let waInboxSelectedRequestId=null;
@@ -4065,7 +4065,7 @@ async function openWhatsAppConversation(id){
  try{const data=await waInboxInvoke({action:'messages',conversation_id:id,limit:50});if(seq!==waConversationLoadSeq)return;
  waInboxActiveConversation=data.conversation||waInboxConversations.find(x=>x.id===id)||null;
  if(!waInboxActiveConversation)throw new Error('تعذر تحميل المحادثة');
- waInboxMessages=data.messages||[];waMessagesNextBefore=data.has_more?data.next_before:null;waReadThroughMessageId=data.read_through_message_id||null;
+ waInboxMessages=data.messages||[];waInboxQuoted=data.quoted||[];waMessagesNextBefore=data.has_more?data.next_before:null;waReadThroughMessageId=data.read_through_message_id||null;
   /* R1 (8 Nov): is the reply agent out of this chat because Ahmed took it? Shown as a banner with «رجّعها للعقل». */
   {const holdConv=waInboxActiveConversation;waInboxInvoke({action:'chat_hold',conversation_id:id}).then(r=>{if(waInboxActiveConversation===holdConv){holdConv._hold=r&&r.hold||null;renderWhatsAppChat(true);}}).catch(()=>{});}
  waAutomationEvents=data.automation_events||[];waInboxRequests=data.requests||[];waInboxSelectedRequestId=null;
@@ -4078,7 +4078,7 @@ async function loadOlderWhatsAppMessages(){
  if(!waMessagesNextBefore||waOlderLoading)return;waOlderLoading=true;
  const id=waInboxActiveId,seq=waConversationLoadSeq,body=$('waChatBody'),height=body.scrollHeight,top=body.scrollTop;
  try{const data=await waInboxInvoke({action:'messages',conversation_id:id,before_message_id:waMessagesNextBefore,limit:50});if(id!==waInboxActiveId||seq!==waConversationLoadSeq)return;
- waInboxMessages=[...new Map([...(data.messages||[]),...waInboxMessages].map(x=>[x.id,x])).values()];waMessagesNextBefore=data.has_more?data.next_before:null;
+ waInboxMessages=[...new Map([...(data.messages||[]),...waInboxMessages].map(x=>[x.id,x])).values()];waInboxQuoted=[...waInboxQuoted,...(data.quoted||[])];waMessagesNextBefore=data.has_more?data.next_before:null;
  const lastIngested=waInboxMessages.reduce((best,message)=>!best||Number(message.ingestion_seq||0)>Number(best.ingestion_seq||0)?message:best,null);
  if(lastIngested&&lastIngested.ingestion_seq!=null)waReadThroughMessageId=lastIngested.id;
  renderWhatsAppChat(true);body.scrollTop=top+(body.scrollHeight-height);
