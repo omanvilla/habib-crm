@@ -1073,3 +1073,9 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 ## 4 Dec 2026 (9:13 PM Muscat): agent R160–R166 LIVE
 - Ahmed's card «انشر الحين». whatsapp-reply-agent v142 → v143, pinned to 58f3518 (PR #197). Rollback: 2e7e8f1. whatsapp-reply-audit RELEASES line added (R160–R166, R138, R147, R78).
 - Golden: 34/35 on 65e8637, which has the same agent code. Case 17 fails only in the evening.
+
+## 4 Dec 2026 (~9:30 PM Muscat): R167, the agent reads the other-number chat properly (branch, NOT live)
+- Found from owner Haitham 92288793: his papers are on the old Muscat chat. The agent already saw the other-number chat, but only 8 messages, with no dates, and files showed as «[document]». It also never said «don't ask again».
+- Now it reads 20 messages with Muscat stamps, and attachments are named («[ملف أرسله: مستند/ملكية/كروكي]», «[صورة أرسلها]»). It is told that what the customer sent or said there is known and must not be asked again.
+- Dry run on Kareem's Barka chat: it knew from the Muscat chat that the land was sold.
+- Same chat, separate issue: owner_docs_queue sent the docs reminder to broker 96270588 on Barka 4 Dec 05:30Z, after he had said on Muscat «كل اللي معي رسلتله». SQL204 counts asks and replies per client; his «رسلتله» is text, not a file.
