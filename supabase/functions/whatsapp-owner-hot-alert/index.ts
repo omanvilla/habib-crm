@@ -15,10 +15,79 @@ const GRAPH = Deno.env.get("META_GRAPH_VERSION") || "v25.0";
 // 18 Nov 2026 (Ahmed: «كل تنبيه لازم يوصلني على الواتساب»): a call request («طلب اتصال:») is in «عملاء يحتاجونك الحين»
 // too, so it reaches his WhatsApp the same way (SQL129 adds it to the trigger).
 const HOT = /^\s*(مشتري جاد|تفاوض|اجتماع|طلب اتصال)\s*:/;
-// R158 part 2 (Ahmed 3 Dec 2026, rulebook 3.37: one office number, Barka 92344273): every alert to Ahmed leaves from Barka,
-// whatever the chat's number; the Muscat number is going silent (3 months) and then cancelled. «· مسقط» in the text still
-// tells Ahmed the client wrote to the old number. The keep-alive «هلا» therefore runs on Barka only.
-const ALERT_ROUTE = "barka";
+// R158 part 2 (Ahmed 3 Dec 2026, rulebook 3.37: one office number, Barka 92344273): every alert to Ahmed left from Barka.
+// SQL212 (Ahmed 4 Dec 2026, decision card «رقم مسقط + زر صباحي», rulebook 1.21): every alert to Ahmed now leaves from the
+// old Muscat number 71770030, his internal line (Barka stays for customers only: the alerts no longer show on the Barka
+// phone Maram holds, and Muscat's own 1,000 free service messages a month carry them). The keep-alive «هلا» runs on Muscat.
+const ALERT_ROUTE = "muscat";
+// SQL212 (Ahmed 4 Dec: «اول ما ارسل بتجيني الرسائل عادي حتى لو دفعة واحدة»): WhatsApp drops a plain message to Ahmed when he
+// has not written to the alert number for 24 hours (error 131047; 17 of 17 alerts failed on 4 Dec). An alert sent while that
+// window is closed is not lost: it is kept (owner_notify / owner_hot_alert, status pending_review, reason window_closed,
+// payload.text) and the next message Ahmed writes to the number releases all of them together (action flush_owner_queue,
+// called by a database trigger on his inbound message). The morning report tells him when alerts are waiting.
+async function ownerLine(companyId: string) {
+  const rts = await db.from("company_lead_routes").select("route_key,meta_phone_number_id").eq("company_id", companyId).eq("route_key", ALERT_ROUTE).limit(1).maybeSingle();
+  const pf = await db.from("profiles").select("phone").eq("company_id", companyId).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
+  const raw = digits(pf.data?.phone), to = raw.length === 8 ? "968" + raw : raw, phoneId = digits(rts.data?.meta_phone_number_id);
+  let lastIn = 0;
+  if (to) {
+    const convs = await db.from("whatsapp_conversations").select("id").eq("company_id", companyId).eq("route_key", ALERT_ROUTE).like("customer_wa_id", `%${to.slice(-8)}`);
+    const ids = (convs.data || []).map((c: any) => c.id);
+    const li = ids.length ? await db.from("whatsapp_messages").select("message_timestamp,created_at").in("conversation_id", ids).eq("direction", "inbound").order("created_at", { ascending: false }).limit(1).maybeSingle() : { data: null };
+    lastIn = li.data ? Date.parse(String((li.data as any).message_timestamp || (li.data as any).created_at)) : 0;
+  }
+  // 3 minutes of margin before the 24 hours end
+  return { to, phoneId, open: !!lastIn && Date.now() < lastIn + 24 * 3600 * 1000 - 3 * 60 * 1000, lastIn };
+}
+const normKey = (k: string) => String(k || "").replace(/:\d{4}-\d{2}-\d{2}( \d{2})?$/, "");
+async function queueOwnerAlert(companyId: string, actionType: string, text: string, eventKey: string, extra: Record<string, unknown> = {}) {
+  if (eventKey) {
+    const dup = await db.from("whatsapp_automation_events").select("id").eq("company_id", companyId).eq("action_type", actionType).eq("status", "pending_review").eq("reason", "window_closed").contains("payload", { event_key: eventKey }).limit(1);
+    if ((dup.data || []).length) return { queued: true, duplicate: true };
+  }
+  await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: actionType, status: "pending_review", reason: "window_closed",
+    payload: { ...extra, route_key: ALERT_ROUTE, event_key: eventKey || null, text, to_owner: true, queued_at: new Date().toISOString() } });
+  return { queued: true };
+}
+async function flushOwnerQueue(companyId: string) {
+  const line = await ownerLine(companyId);
+  if (!line.open) return { flushed: 0, window: "closed" };
+  if (!line.to || !line.phoneId) return { flushed: 0, error: "route_missing" };
+  const q = await db.from("whatsapp_automation_events").select("id,action_type,payload,created_at").eq("company_id", companyId).in("action_type", ["owner_notify", "owner_hot_alert"])
+    .eq("status", "pending_review").eq("reason", "window_closed").gte("created_at", new Date(Date.now() - 3 * 86400 * 1000).toISOString()).order("created_at", { ascending: true }).limit(200);
+  const rows: any[] = q.data || [];
+  if (!rows.length) return { flushed: 0 };
+  // one alert per subject: an hourly reminder repeated while the window was closed keeps only its latest text
+  const latest = new Map<string, any>();
+  for (const r of rows) latest.set(r.payload?.event_key ? normKey(r.payload.event_key) : r.id, r);
+  const keep = [...latest.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const fmt = (r: any) => {
+    const t = new Date(r.created_at).toLocaleTimeString("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit" });
+    return `🕒 ${t}\n${String(r.payload?.text || "").trim()}`;
+  };
+  const head = `📬 ${keep.length} تنبيه وصل وانت مب متصل (من أقدم لأحدث)`;
+  const chunks: string[] = []; let cur = head;
+  for (const r of keep) {
+    const part = short(fmt(r), 1500);
+    if ((cur + "\n\n" + part).length > 3800) { chunks.push(cur); cur = part; } else cur += "\n\n" + part;
+  }
+  chunks.push(cur);
+  const tokens = await routeTokens(companyId, ALERT_ROUTE);
+  let sentAll = true; const ids: string[] = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const r = await metaText(tokens, line.phoneId, line.to, chunks.length > 1 ? `${chunks[i]}\n\n(${i + 1} من ${chunks.length})` : chunks[i]);
+    if (!r.id) { sentAll = false; break; }
+    ids.push(r.id);
+    if (i < chunks.length - 1) await new Promise((res) => setTimeout(res, 2500));
+  }
+  if (!sentAll) return { flushed: 0, error: "send_failed" };
+  const now = new Date().toISOString();
+  for (const r of rows) {
+    await db.from("whatsapp_automation_events").update({ status: "applied", applied_at: now, reason: "flushed",
+      payload: { ...(r.payload || {}), flushed_at: now, merged: !keep.includes(r), meta_message_id: ids[0] || null } }).eq("id", r.id).eq("status", "pending_review");
+  }
+  return { flushed: keep.length, merged: rows.length - keep.length, messages: ids.length };
+}
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 const enc = new TextEncoder();
@@ -237,6 +306,9 @@ async function priceStudyTick() {
   const rows = (q.data || []).sort((a: any, b: any) => (a.created_at === b.created_at ? Number(a.payload?.seq || 0) - Number(b.payload?.seq || 0) : 0));
   const next: any = rows[0];
   if (!next) return { idle: true };
+  // SQL212: while Ahmed's window on the alert number is closed the report stays queued (it would be dropped by WhatsApp)
+  const nc = await db.from("whatsapp_conversations").select("company_id").eq("id", next.conversation_id).maybeSingle();
+  if (nc.data?.company_id && !(await ownerLine(String(nc.data.company_id))).open) return { waiting: "owner_window_closed" };
   const claim = await db.from("whatsapp_automation_events").update({ reason: "sending", payload: { ...next.payload, sending_at: new Date().toISOString() } })
     .eq("id", next.id).eq("status", "detected").eq("reason", "queued").select("id");
   if (!(claim.data || []).length) return { waiting: "claimed_elsewhere" };
@@ -287,6 +359,12 @@ Deno.serve(async (req) => {
   if (!ok || ok.error || ok.data !== true) return json({ ok: false, error: "not_authorized" }, 403);
   const body = await req.json().catch(() => ({}));
   if (body?.action === "keepalive") return json({ ok: true, routes: await keepAlive(body?.force === true) });
+  if (body?.action === "flush_owner_queue") {
+    const companyId = String(body?.company_id || "");
+    if (!companyId) return json({ ok: false, error: "company_required" }, 400);
+    const f = await flushOwnerQueue(companyId);
+    return json({ ok: true, ...f, price_study: await priceStudyTick() });
+  }
   // price study report: one chat (trigger) or every open «دراسة سعر» chat now (batch, numbered «n من N»)
   // both only queue the reports; the tick sends them one client at a time with 2+ minutes between clients
   if (body?.action === "price_study") {
@@ -317,6 +395,7 @@ Deno.serve(async (req) => {
     const pf = await db.from("profiles").select("phone").eq("company_id", companyId).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
     const raw2 = digits(pf.data?.phone), to2 = raw2.length === 8 ? "968" + raw2 : raw2, pid = digits(rt?.meta_phone_number_id);
     if (!to2 || !pid) return json({ ok: false, error: "route_missing" }, 500);
+    if (!(await ownerLine(companyId)).open) return json({ ok: true, sent: false, ...(await queueOwnerAlert(companyId, "owner_notify", text, String(body?.event_key || ""))) });
     const sent = await metaText(await routeTokens(companyId, routeKey), pid, to2, text);
     await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: "owner_notify", status: sent.id ? "applied" : "failed", applied_at: sent.id ? new Date().toISOString() : null, reason: sent.error ? short(sent.error, 400) : String(body?.event_key || ""), payload: { route_key: routeKey, event_key: body?.event_key || null, to_owner: true, meta_message_id: sent.id } });
     return json({ ok: !!sent.id, sent: !!sent.id, error: sent.error });
@@ -365,6 +444,10 @@ Deno.serve(async (req) => {
     meeting ? "العقل ما رد عليه وواقف في المحادثة. رد عليه انت، والتأكيد من زر «أكّد الموعد» في مهمة الاجتماع" : "العقل ساكن في محادثته لين ترد عليه",
   ].filter(Boolean).join("\n");
 
+  if (!test && !(await ownerLine(conv.company_id)).open) {
+    // queued: the «seen» check above counts applied rows only, so the handoff's own event key stops a second copy
+    return json({ ok: true, sent: false, ...(await queueOwnerAlert(conv.company_id, "owner_hot_alert", text, `hot:${conv.id}:${at}`, { handoff_at: at })) });
+  }
   const r = await metaText(await routeTokens(conv.company_id, ALERT_ROUTE), phoneId, to, text);
   await db.from("whatsapp_automation_events").insert({
     company_id: conv.company_id, conversation_id: conv.id, client_id: conv.client_id, action_type: "owner_hot_alert",
