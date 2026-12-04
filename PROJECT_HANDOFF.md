@@ -1052,3 +1052,20 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 ## 4 Dec 2026 (~9 PM Muscat) — SQL205: reminder for chats the reply audit muted
 - Owner Haitham Al-Balushi 92288793 (villa المعبيلة حلة النصر) waited 2 days unanswered (3 Dec 10:36 «إذا تريد تشوف الفيلا ونلتقي», 14:46 «هل يوجد رسوم … العمولة», 4 Dec 13:33 voice): the reply audit muted his chat («فحص الردود: سعر أو معلومة غلط»), and reply_watch's owner_wait (SQL195) only covered muted owner/office_call chats.
 - **SQL205** (`db/changes/205-reply-watch-audit-muted.*`, applied): new kind `audit_wait` = muted with reason «فحص الردود:%», same caps (60 min, ~3 h later, max 2/day, 8–21). Text «⏰ <name> ينتظر ردك … (العقل موقوف عنده من فحص الردود) … رد عليه أو اكتب «كمّل يا عقل»». Rolled-back test: only Haitham matched.
+
+## 4 Dec 2026 (~9–10 PM Muscat) — agent mistakes R160–R166 + quoted replies (branch claude/project-thread-q4tvx4, NOT live)
+- Ahmed «بالنسبة لإغلاط العقل لقيتها صلحها الحين، صلحها كامل» and «لما العميل يسوي ريبلاي … العقل ما يفهم … حتى في النظام ما يبين … عدله».
+- Agent (index.ts), rules in docs/agent-rules.md:
+  - R160 owner says sold → his open owner_leads close.
+  - R161 quoted messages: the transcript shows «{رد على رسالة منا: «…»}», and quoted messages older than the history are fetched.
+  - R162 a sticker after unanswered words is answered on the words; «ما ناسبتني» gets the reason question. R78's «once» is now once per 21 days (`reasonAskedRecently`), because Mohsen was asked on 8 Oct about another villa.
+  - R163 one visit question per reply.
+  - R164 (R147) the property named by its price, or a search answered with the offered property's own area, is no «which property» handoff.
+  - R165 at the property (key, «حصلته», «دخلنا») = visit now, saved at the current Muscat hour. The classifier now sees Muscat stamps.
+  - R166 another kind (flats/shop/land) typed under a villa ad: no villa ad pushed.
+  - R138 legal/ownership questions (وافد، تملك…) go to Ahmed, never the owner.
+- Screen: whatsapp-inbox returns `quoted` (off-page quoted messages), and the chat draws the quote (app-base-v15 / crm-whatsapp-chat.js ?v=20261204-quote1).
+- Dry run (whatsapp-reply-agent-dryrun pinned 65e8637): Mohsen → reason question; Yousef → no «which property»; 6b7a4693 → Hail house + budget; Tourkia → handoff to Ahmed; له الحمد → flats + «للايجار ولا شراء»; Salim visit_test → agreed now at Muscat time.
+- Golden cases 31–35 added. **Live agent NOT deployed: waits for Ahmed's button.**
+- Open conflict for Ahmed: the saved answer for the 72k villa says «الخرائط ما نرسلها على الواتساب», but on 4 Dec he decided Yousef gets the documents once Nasser sends the full file.
+- Yousef 99893336 sent «الثلاثاء أو الأربعاء» + «كم مساحة الأرض» (quoted the 72k villa). His chat is stuck in an old R147 handoff. Sent by hand: «مساحة الأرض 377 م² والبناء 311 م²» + «تمام، يوم الثلاثاء ولا الأربعاء الساعة كم يناسبك ؟».
