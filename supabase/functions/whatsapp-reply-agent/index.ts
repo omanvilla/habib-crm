@@ -3126,8 +3126,11 @@ Deno.serve(async (req) => {
       const oc = await db.from("whatsapp_conversations").select("id,route_key").eq("company_id", msg.company_id).eq("customer_wa_id", conv.customer_wa_id).neq("id", conv.id).neq("route_key", "owner").limit(1).maybeSingle();
       if (oc.data) {
         otherConvId = oc.data.id;
-        const om = await db.from("whatsapp_messages").select("direction,message_type,body,transcript").eq("conversation_id", oc.data.id).order("message_timestamp", { ascending: false }).limit(8);
-        otherRoute = `محادثة نفس العميل على الرقم الثاني (${oc.data.route_key === "barka" ? "بركاء" : "مسقط"}):\n` + (om.data || []).reverse().map((x: any) => `${x.direction === "inbound" ? "العميل" : "المكتب"}: ${short(x.transcript || x.body || `[${x.message_type}]`, 300)}`).join("\n");
+        const om = await db.from("whatsapp_messages").select("direction,message_type,body,transcript,message_timestamp").eq("conversation_id", oc.data.id).order("message_timestamp", { ascending: false }).limit(20);
+        // R167 (4 Dec 2026, owner هيثم 92288793 sent the deed, sketch and completion certificate on the old Muscat number; on the unified
+        // Barka number he would have been asked for them again): 20 messages with their day, attachments named, and what he sent
+        // there is never asked again.
+        otherRoute = `محادثة نفس العميل على الرقم الثاني (${oc.data.route_key === "barka" ? "بركاء" : "مسقط"}، الأقدم أولاً). هذي نفس المحادثة معه: أي شي أرسله أو قاله هناك (أوراق، صور، سعر، اسم، موعد) معروف، لا تطلبه منه مرة ثانية ولا تسأله عنه، وكمّل من وين وصلنا (R167):\n` + (om.data || []).reverse().map((x: any) => `[${muscatStamp(x.message_timestamp)}] ${x.direction === "inbound" ? "العميل" : "المكتب"}: ${short(x.transcript || x.body || (({ image: "[صورة أرسلها]", document: "[ملف أرسله: مستند/ملكية/كروكي]", video: "[فيديو]", audio: "[صوتية]", location: "[لوكيشن]", sticker: "[ملصق]" } as any)[String(x.message_type || "")] || `[${x.message_type}]`), 300)}`).join("\n");
       }
     } catch (_) { /* optional */ }
     // Dry run 10 Nov: a buyer standing at the location we sent was told «انباعت، الموقع كان لها» although that map belonged to the

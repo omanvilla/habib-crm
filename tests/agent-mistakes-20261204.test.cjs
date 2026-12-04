@@ -81,3 +81,7 @@ test('R165: a visit happening now is saved at the current Muscat hour; the class
   assert(/const time = out\.event === "agreed" && immediate \? nowHM/.test(idx));
   assert(idx.indexOf('const immediate = /(الحين')<idx.indexOf('return { ...out, time_final: time, applied: false }'));
 });
+test('R167: the other number chat is read with 20 messages, days and named attachments',()=>{
+  assert(idx.includes('.eq("conversation_id", oc.data.id).order("message_timestamp", { ascending: false }).limit(20)'));
+  assert(idx.includes('لا تطلبه منه مرة ثانية') && idx.includes('[ملف أرسله: مستند/ملكية/كروكي]') && idx.includes('(R167)'));
+});
