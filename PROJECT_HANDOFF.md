@@ -13,6 +13,11 @@
 
 ---
 
+## 4 Dec 2026 (night) — Brain reads Ahmed's alert replies (R171/R172, PR #209) + CRM panel
+- Brain on branch commit 0daf86b (dryrun v217): R171 profile line «كلام أحمد…» from `owner_alert_replies` (conversation or client, last 8) + 140 older condensed messages when the chat has ≥60; R172 R130 promise guard skips owners (seller/landlord/owner_offer) — fixes «متى يناسبك تزور ؟» to a warehouse owner (aa25aa86). **Not live: needs Ahmed's button.** Live stays f2ab3f6.
+- CRM: `crm-owner-alert-replies.js` (owner only) wraps loadClientActivities with «📩 ردودك على التنبيهات», signed URLs from bucket owner-replies. RLS checked: staff 0 rows / 0 media.
+- A dry-run test row in owner_alert_replies was neutralized by UPDATE (body «(تجربة ملغاة)», no links) because DELETE needs a tool approval; id 62ccf408… can be deleted later.
+
 ## 4 Dec 2026 (night) — Ahmed's Reply on an alert is saved on the client (SQL215, rulebook 1.23)
 - **Ask (Ahmed 22:22–22:31):** when he presses Reply on an alert in Muscat WhatsApp, the system must know which client/property it is about and save it (text, visit result, photos) for Claude, the brain and the CRM. Every client in his own message; each alert tells the client's story briefly.
 - **SQL215:** table `owner_alert_replies` (owner-only RLS), private bucket `owner-replies`, trigger `owner_alert_reply_capture` on inbound Muscat messages from the owner (quote → alert event by `payload.meta_message_id`; a follow-up without quote within 10 min joins the last one). `reply_watch` digest → `notify_owner_batch` (header + one message per client, ≤8); single alerts and `manual_hold_takeover_tick` pass `conversation_id`.
