@@ -2507,6 +2507,42 @@ property_id: id العقار من القائمة، بس إذا واضح من ا�
 date بصيغة YYYY-MM-DD حسب تاريخ اليوم المكتوب. time بصيغة HH:MM إذا مذكور، وإلا null (العصر=16:00، المغرب=18:00، الصبح=10:00).
 confidence من 0 إلى 1. note سطر قصير بالعربي عن اللي قاله العميل، بدون أسماء.`;
 
+// R169 (Ahmed 4 Dec 2026, card «جرّبه أسبوع على المهم»: «لازم في واحد قبل لا العقل يجي يرسل شيء يوقفه عن حده … ما يجيب شيء
+// من عنده»): a second model reads the risky replies before they go out (a figure, an owner or a property fact) and stops the
+// ones that say something not written in the property data or the chat, or that break a standing rule. A week's trial: every
+// check is saved in analysis.precheck. On an error the reply goes out as before (the code guards above still ran).
+export const PRECHECK_FACT = /[0-9٠-٩]|مكيف|مطبخ|مفتوح|مقفل|مسفلت|كهرب|الماي|تسليم|جاهز|اوراق|أوراق|ملكي|كروكي|خريط|عمول|بنك|تمويل|غرف|حمام|دور|طابق|مساح|سعر|ألف|الف|ريال/;
+export function precheckWanted(out: any, texts: string[]): boolean {
+  if (!texts.length) return false;
+  if (["seller", "owner", "broker"].includes(String(out?.category || "")) || out?.owner_offer) return true;
+  return texts.some((t) => PRECHECK_FACT.test(String(t || "")));
+}
+const PRECHECK_RULES = `أنت مدقق قبل الإرسال لمكتب عقار في عمان (أبناء حبيب). عندك: بيانات العقار اللي شافها العقل، وأجوبة أحمد المحفوظة، وآخر المحادثة، والرد اللي العقل بيرسله.
+وقّف الرد (ok=false) بس لو فيه غلط واضح من هذي:
+1. رقم أو معلومة (سعر، مساحة، غرف، تسليم، كهرباء/ماي، أوراق، مسافة، شي في العقار) مو مكتوبة في بيانات العقار ولا في أجوبة أحمد ولا في كلام العميل، أو تخالفها.
+2. تفاوض أو سعر نهائي أو «آخر سعر» أو تخفيض على الواتساب، أو رقم عمولة.
+3. لمالك: ذكر بيعة أو صفقة حقيقية لعقار ثاني (سعرها أو تاريخها أو صاحبها).
+4. يطلب من العميل شي هو أرسله أو قاله قبل في المحادثة، أو يسأله سؤال جاوب عليه.
+5. يرد على عقار ثاني غير اللي يسأل عنه العميل.
+لا توقف الرد عشان الأسلوب أو الصياغة أو لأنه ناقص شوي. لو مو متأكد إنه غلط، ok=true.
+problems: كل غلط في سطر قصير بالعربي يقول وش الغلط بالضبط.`;
+export async function precheckReply(p: { facts: string; answers: string; chat: string; reply: string[] }): Promise<{ ok: boolean; problems: string[] } | null> {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const ai = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST", signal: ctl.signal, headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+      body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: PRECHECK_RULES,
+        input: ["بيانات العقار اللي شافها العقل:", p.facts || "لا يوجد عقار محدد", "", "أجوبة أحمد المحفوظة:", p.answers || "لا يوجد", "",
+          "آخر المحادثة (الأقدم أولاً):", p.chat, "", "الرد اللي بينرسل:", p.reply.join("\n---\n")].join("\n"),
+        text: { format: { type: "json_schema", name: "precheck", strict: true, schema: { type: "object", additionalProperties: false, required: ["ok", "problems"],
+          properties: { ok: { type: "boolean" }, problems: { type: "array", items: { type: "string" } } } } } } }),
+    });
+    const j = await ai.json().catch(() => ({}));
+    if (!ai.ok) return null;
+    const o = JSON.parse(j.output_text || j.output?.flatMap((x: any) => x?.content || []).find((x: any) => x?.type === "output_text")?.text || "{}");
+    return typeof o.ok === "boolean" ? { ok: o.ok, problems: Array.isArray(o.problems) ? o.problems.map((x: any) => String(x).slice(0, 200)).slice(0, 5) : [] } : null;
+  } catch (_) { return null; } finally { clearTimeout(t); }
+}
 // message times in Oman's clock for the visit classifier (UTC stamps made it guess the hour wrong, R165)
 export function muscatStamp(ts: any): string {
   const d = new Date(ts || 0); if (isNaN(d.getTime())) return String(ts || "").slice(0, 16);
@@ -4165,6 +4201,17 @@ Deno.serve(async (req) => {
       rentGuard(out, prop, history.slice(bs150).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" "),
         history.filter((h: any) => h.direction === "outbound").slice(-20).map((h: any) => String(h.body || "")));
     } catch (e) { console.error("[reply-agent] rent guard", String((e as any)?.message || e)); }
+    // R169: the trial pre-send check on risky replies (precheckReply above)
+    if (!redo && precheckWanted(out, out.reply_messages || [])) {
+      const chat = history.slice(-14).map((h: any) => `${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(h.transcript || h.body || `[${h.message_type}]`, 300)}`).join("\n");
+      const pc = await precheckReply({ facts: factsSeen, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
+        chat: `${otherRoute ? otherRoute + "\n\n" : ""}${chat}`, reply: out.reply_messages });
+      out.precheck = pc ? { ok: pc.ok, problems: pc.problems, reply: out.reply_messages } : { error: true };
+      if (pc && !pc.ok) {
+        out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true; actionMsgs.length = 0;
+        out.handoff_reason = `فحص المعلومات: (الفاحص قبل الإرسال وقّف الرد) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
+      }
+    }
     const autoSend = !review && rt.reply_agent_mode === "approval" && !!rule && out.reply_messages.length > 0 && !staleNone
       && ["none", "handoff"].includes(out.action) && (ruleAuto || (rt.auto_send_categories || []).includes(out.category));
     // R134: what the agent was shown about the property it answered on (saved answers and distances included), so the reply

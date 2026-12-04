@@ -92,3 +92,11 @@ test('R168: replies wait about 3 minutes; the due tick answers, REPLY_DELAY_S=0 
   const sql=fs.readFileSync('db/changes/212-reply-due-tick.forward.sql','utf8');
   assert(sql.includes("'due', true") && sql.includes("interval '180 seconds'") && sql.includes('reply_due_calls'));
 });
+test('R169: risky replies (a figure, an owner, a property fact) go through the pre-send check; plain ones do not',()=>{
+  const {precheckWanted}=new Function(strip(grab('export const PRECHECK_FACT','const PRECHECK_RULES')).replace(/: string\[\]/g,'').replace(/\): boolean \{/g,'){')+';return {precheckWanted};')();
+  assert.equal(precheckWanted({category:'buyer'},['الفيلا بـ 64 الف']),true);
+  assert.equal(precheckWanted({category:'seller'},['تمام']),true);
+  assert.equal(precheckWanted({category:'buyer'},['حياك الله']),false);
+  assert.equal(precheckWanted({category:'buyer'},[]),false);
+  assert(idx.includes('(الفاحص قبل الإرسال وقّف الرد)') && idx.includes('out.precheck = pc ?'));
+});
