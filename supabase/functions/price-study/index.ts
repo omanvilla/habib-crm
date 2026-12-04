@@ -367,6 +367,12 @@ async function pullFiles(studyId: string, secret: string) {
   for (const [kind, id] of [["owner", s.owner_report_drive_id], ["internal", s.internal_report_drive_id]] as const) {
     const f = await drivePdf(String(id));
     if (!f.bytes) return await fail(`${kind}_report: ${f.error}`);
+    // rulebook 5.13 (4 Dec 2026): an owner report that names a real sale goes back to the pricing run, Ahmed never sees it
+    if (kind === "owner") {
+      const d = await ownerDeals({ ...s, owner_report_check: null }, f.bytes);
+      if (d.hit) return await fail(`owner_report_mentions_sales: ${d.hit}. احذف أي بيعة أو صفقة فعلية (أرقام وتواريخ وأسماء) من تقرير المالك ورسالته، وخل الإعلانات المعروضة بس`);
+      if (d.error) return await fail(`owner_report_check_unavailable: ${d.error}. سلّم من جديد`);
+    }
     const path = `reports/${s.id}/${kind}.pdf`;
     const up = await db.storage.from(BUCKET).upload(path, f.bytes, { contentType: "application/pdf", upsert: true });
     if (up.error) return await fail(`${kind}_report: storage ${short(up.error.message, 150)}`);
@@ -397,6 +403,57 @@ async function pullFiles(studyId: string, secret: string) {
     "ما ينرسل شي للمالك قبل موافقتك",
   ].filter(Boolean).join("\n"), `price_study_ready:${s.id}`);
   return { study_id: studyId, status: "awaiting_approval", told_ahmed: told.sent };
+}
+
+
+// ---------- R-no-deals (Ahmed 4 Dec 2026, rulebook 5.13): nothing that reaches an owner names a real sale ----------
+// «اساسا المفروض ما نتكلم نحن هذا بكم بتاع، هذا بكم صار ... لازم تلغي من تقارير من اليوم ورايح». Saud (Al Haram) took
+// «فلل انباعت فعلاً عن طريق المكتب» from his report and priced his villa on another owner's sale. The owner message and
+// the owner PDF may show listings that are on the market now, never a sale (ours or anyone's), its price, date or buyer.
+// Checked when the PDFs are pulled (the study goes back to the pricing run) and again before anything is sent (held).
+const DEALS_RE = /صفق[ةهات]|ان?باعت|انباع|(^|[^ء-ي])بيعت|اتباع|تباعت|بعنا|بعناها|المبيعات|مبيعات|عن\s*طريق\s*المكتب|(انجز|أنجز|نفذ|نفّذ)ها\s*المكتب|سعر\s*البيع(?!\s*الفعلي\s*بحوالي)|\bsold\b/i;
+const dealsIn = (text: unknown) => { const t = String(text ?? "").replace(/[ـ‎‏]/g, ""); const m = t.match(DEALS_RE); return m ? short(t.slice(Math.max(0, (m.index || 0) - 30), (m.index || 0) + 50), 120) : null; };
+const DEALS_SCHEMA = { type: "object", additionalProperties: false, required: ["mentions_sales", "quote"], properties: { mentions_sales: { type: "boolean" }, quote: { type: "string" } } };
+const DEALS_RULES = [
+  "هذا تقرير دراسة سعر يروح لمالك عقار. القاعدة: التقرير ما يذكر أي بيعة أو صفقة حقيقية حصلت (من المكتب أو من غيره).",
+  "mentions_sales = true لو فيه أي شي من هذا: جدول أو سطر «فلل/أراضي انباعت» أو «صفقات فعلية» أو «سعر البيع» لعقار ثاني، سعر بيعة حصلت، تاريخ بيعة، اسم مشتري أو مالك ثاني، «انباعت بـ» أو «بعنا».",
+  "mentions_sales = false لو بس إعلانات معروضة الحين بأسعارها المطلوبة، أو جملة عامة مثل «الأسعار المعروضة عادة أعلى من سعر البيع» بدون رقم بيعة.",
+  "quote: انسخ أول جملة فيها البيعة كما هي (إلى 120 حرف)، أو فاضي لو ما في.",
+].join("\n");
+async function reportDeals(bytes: Uint8Array): Promise<{ hit: string | null; error: string | null }> {
+  if (!OPENAI_API_KEY) return { hit: null, error: "no_model_key" };
+  try {
+    const ai = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST", headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: DEALS_RULES,
+        input: [{ role: "user", content: [{ type: "input_file", filename: "owner-report.pdf", file_data: `data:application/pdf;base64,${encodeBase64(bytes)}` }, { type: "input_text", text: "افحص التقرير على القاعدة" }] }],
+        text: { format: { type: "json_schema", name: "owner_report_deals", strict: true, schema: DEALS_SCHEMA } } }),
+    });
+    const p = await ai.json().catch(() => ({}));
+    if (!ai.ok) return { hit: null, error: short(p?.error?.message || `openai_${ai.status}`, 150) };
+    const out = JSON.parse(p.output_text || p.output?.flatMap((x: any) => x?.content || []).find((x: any) => x?.type === "output_text")?.text || "{}");
+    if (typeof out.mentions_sales !== "boolean") return { hit: null, error: "model_answer_unreadable" };
+    return { hit: out.mentions_sales ? (short(out.quote, 120) || "تقرير المالك يذكر بيعة") : null, error: null };
+  } catch (e) { return { hit: null, error: short(String((e as any)?.message || e), 150) }; }
+}
+// the study's owner message + owner PDF; null = clean. The result is kept on the study (owner_report_check) so a clean
+// report is not read twice.
+async function ownerDeals(s: any, bytes?: Uint8Array): Promise<{ hit: string | null; error: string | null }> {
+  const inMsg = dealsIn(s.owner_message);
+  if (inMsg) return { hit: `رسالة المالك: ${inMsg}`, error: null };
+  if (s.owner_report_check === "clean") return { hit: null, error: null };
+  if (String(s.owner_report_check || "").startsWith("mentions_sales: ")) return { hit: `تقرير المالك: ${String(s.owner_report_check).slice(16)}`, error: null };
+  let b = bytes;
+  if (!b) {
+    if (!s.owner_report_path) return { hit: null, error: "owner_report_missing" };
+    const f = await db.storage.from(BUCKET).download(s.owner_report_path);
+    if (f.error || !f.data) return { hit: null, error: `report_read: ${short(f.error?.message, 100)}` };
+    b = new Uint8Array(await f.data.arrayBuffer());
+  }
+  const r = await reportDeals(b);
+  if (r.error) return r;
+  await db.from("owner_price_studies").update({ owner_report_check: r.hit ? `mentions_sales: ${r.hit}` : "clean" }).eq("id", s.id);
+  return { hit: r.hit ? `تقرير المالك: ${r.hit}` : null, error: null };
 }
 
 // ---------- sending to the owner, only after Ahmed's approval ----------
@@ -467,6 +524,11 @@ async function sendStudy(studyId: string, from: "approved" | "waiting_owner") {
     const phoneId = digits(conv.meta_phone_number_id);
     if (!to || !phoneId) return await set("send_failed", "owner_number_or_branch_number_missing");
     if (!s.owner_report_path) return await set("send_failed", "owner_report_missing");
+    // rulebook 5.13 (Ahmed 4 Dec 2026): held, not sent, if the message or the PDF names a real sale; also for studies
+    // approved before the rule (their PDFs were never read)
+    const deals = await ownerDeals(s);
+    if (deals.hit) return await set("approved", `owner_report_mentions_sales: ${deals.hit}`);
+    if (deals.error) return await set("approved", `owner_report_check_unavailable: ${deals.error}`);
     const rt = await db.from("whatsapp_automation_runtime").select("price_study_send_mode,allowed_customer_phones").eq("company_id", s.company_id).maybeSingle();
     const mode = String(rt.data?.price_study_send_mode || "test");
     const isTest = (rt.data?.allowed_customer_phones || []).some((p: string) => digits(p).length >= 8 && digits(p).slice(-8) === to.slice(-8));
@@ -889,6 +951,7 @@ Deno.serve(async (req) => {
     if (action === "sign") { const id = uuid(body?.conversation_id); return id ? json({ ok: true, documents: await signDocs(id, uuid(body?.task_id)) }) : json({ ok: false, error: "conversation_id_required" }, 400); }
     if (action === "sign_inspection") { const id = uuid(body?.task_id); return id ? json({ ok: true, photos: await signInspection(id) }) : json({ ok: false, error: "task_id_required" }, 400); }
     if (action === "pull_files") { const id = uuid(body?.study_id); return id ? json({ ok: true, result: await pullFiles(id, secret) }) : json({ ok: false, error: "study_id_required" }, 400); }
+    if (action === "check_report") { const id = uuid(body?.study_id); if (!id) return json({ ok: false, error: "study_id_required" }, 400); const q = await db.from("owner_price_studies").select("*").eq("id", id).maybeSingle(); return q.data ? json({ ok: true, result: await ownerDeals(q.data) }) : json({ ok: false, error: "not_found" }, 404); }
     if (action === "send") { const id = uuid(body?.study_id); return id ? json({ ok: true, result: await sendStudy(id, "approved") }) : json({ ok: false, error: "study_id_required" }, 400); }
     if (action === "sent_by_phone") { const id = uuid(body?.study_id); return id ? json({ ok: true, result: await sentByPhone(id, uuid(body?.by), body?.via === "echo" ? "echo" : "") }) : json({ ok: false, error: "study_id_required" }, 400); }
     if (action === "owner_inbound") { const id = uuid(body?.conversation_id); return id ? json({ ok: true, result: await ownerInbound(id, uuid(body?.message_id), secret) }) : json({ ok: false, error: "conversation_id_required" }, 400); }

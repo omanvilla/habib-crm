@@ -13,6 +13,15 @@
 
 ---
 
+## 4 Dec 2026 — Owner studies never name a real sale (rulebook 5.13, SQL203, order 16)
+- Ahmed: «لازم تلغي من تقارير من اليوم ورايح». Trigger: Saud Al-Busaidi took «فلل انباعت عن طريق المكتب» (another owner's 59k sale, 300/276) from his owner report and built his own price on it.
+- **SQL203 (live):** `owner_price_studies.owner_report_check` (null / 'clean' / 'mentions_sales: <quote>').
+- **price-study:** guard `ownerDeals()` — regex on the owner message + OpenAI PDF read of the owner report. Runs at file pull (hit → `files_failed` `owner_report_mentions_sales`, so the pricing run fixes and resubmits) and again in `sendStudy` before any upload (hit → stays unsent, `approved` holds the reason). New action `check_report` (study_id).
+- Docs: rulebook 5.13 (+5.10 note), `docs/ربط-التسعير-الآلي.md` (forbidden list, step 3, owner report line; overrides the old line in the scheduled task prompts), Maram's guide, AGENTS.md, CLAUDE.md.
+- **Scheduled pricing prompts not edited:** both were created via API, agents can't update them («صفقات فعلية بدون أسماء» line still in them). The doc + guard win; Ahmed can edit at claude.ai/code/routines if wanted.
+- **Five pending studies held by the guard** (owner PDF has sales): 1fb8fs d3f3629f الفليج, 6fyjfu 97a06a67 الحرادي 10, hp0gye fc0c54e6 فيلا الحرادي, ewn8sd ddcfb090 سور آل حديد, hhh1z6 0ccdcaad الخوض. e687128f الحاجر is clean. Ahmed to decide regenerating them.
+- Saud: CRM deal 38bc7ca4 note «مناصفة مع مكتب فهد، 1,000 لكل واحد، تحويل لفهد 7/8/2025» (Ahmed «نعم»).
+
 ## 3 Dec 2026 — TikTok in Buffer + rule 9.13 (Snap → team posts everywhere)
 - TikTok channel connected in Buffer (id 6b1124bf8541f09ecb2c8a5d, name omanvilla). Posting schedule: every day 8:30 PM Dubai (defaults cleared).
 - 7 old videos duplicated from YouTube posts (More actions › Duplicate Post › add TikTok, remove YouTube; Schedule Post button needs a real coordinate click, and a 2nd Escape in the composer opens «Discard changes?»). Queue: Dec 3–9 8:30 PM, all captions 92344273. TikTok had no posts since 4 Aug, so no duplicates.
