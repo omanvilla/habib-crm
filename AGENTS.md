@@ -38,6 +38,10 @@ Ahmed's instruction supersedes "never duplicate" above in one case only: a video
 
 Videos can belong to an owner-only investment project. The scan links one only when the caption names exactly one project, not when it says near or opposite the place, and never over Ahmed's decision or a property link.
 
+## Owner studies never name a real sale — 4 December 2026 (rulebook 5.13, SQL203)
+
+Ahmed: «اساسا المفروض ما نتكلم نحن هذا بكم بتاع، هذا بكم صار ... لازم تلغي من تقارير من اليوم ورايح». Nothing that reaches an owner (study message, owner PDF, any owner-facing page or message) may show a real sale or deal: no «sold through the office» table, no sale price, date, buyer or other owner. Listings on the market now are fine. Real sales feed the estimate and the internal report only. `price-study` reads the owner message and PDF on `pull_files` (a hit → `files_failed: owner_report_mentions_sales`) and again before `send` (held as `approved`); the verdict is kept in `owner_price_studies.owner_report_check`. Do not remove or weaken this check.
+
 ## Unchanged product guardrails
 
 **Home rule (Ahmed, 18 Nov 2026, fixed): «لوحة العمل ما أريدها تكون ربشة».** Nothing on the home is an open list to scroll past: every new item is a count tile in «المطلوب منك الآن» that opens a sheet (like «ردود تنتظر موافقتك», «متابعة اليوم», «دراسة سعر», «مشترين واقفين», «العقود»). Order: the hello line, then «سجّل اتصال», then «المطلوب منك الآن». The only open list he keeps is «🔥 عملاء يحتاجونك الحين». Every alert that needs Ahmed must also reach his WhatsApp.
