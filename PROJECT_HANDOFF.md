@@ -1069,3 +1069,7 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - Golden cases 31–35 added. **Live agent NOT deployed: waits for Ahmed's button.**
 - Open conflict for Ahmed: the saved answer for the 72k villa says «الخرائط ما نرسلها على الواتساب», but on 4 Dec he decided Yousef gets the documents once Nasser sends the full file.
 - Yousef 99893336 sent «الثلاثاء أو الأربعاء» + «كم مساحة الأرض» (quoted the 72k villa). His chat is stuck in an old R147 handoff. Sent by hand: «مساحة الأرض 377 م² والبناء 311 م²» + «تمام، يوم الثلاثاء ولا الأربعاء الساعة كم يناسبك ؟».
+
+## 4 Dec 2026 (9:13 PM Muscat): agent R160–R166 LIVE
+- Ahmed's card «انشر الحين». whatsapp-reply-agent v142 → v143, pinned to 58f3518 (PR #197). Rollback: 2e7e8f1. whatsapp-reply-audit RELEASES line added (R160–R166, R138, R147, R78).
+- Golden: 34/35 on 65e8637, which has the same agent code. Case 17 fails only in the evening.
