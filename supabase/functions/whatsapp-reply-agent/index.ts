@@ -1527,7 +1527,10 @@ function ownerDecisions(out: any, lines: string[], c: any) {
   // (dry run on Sana's first message: a visit-coordination handoff also wrote «ان شاء الله برسلك الموقع»; the handoff stays so
   // Ahmed knows, the promise becomes the question, and her next «بعد شوي» or «وصلت» gets the location from the rule above)
   const coordHandoff = out.action === "handoff" && /^\s*(طلب\s*)?معاين[ةه]\s*تحتاج\s*تنسيق/.test(String(out.handoff_reason || ""));
-  if ((out.action === "none" || coordHandoff) && texts.some((t) => t.length <= 200 && PROMISED_LOC.test(t))) {
+  // R172 (aa25aa86, 4 Dec: a warehouse owner was asked «ارسل الموقع بالتحديد»; this guard read it as our promise, dropped it and
+  // asked him «متى يناسبك تزور ؟», so he answered «ايوه وين ازور؟»): an owner offering his property is never asked to visit
+  const offeringR172 = out.category === "seller" || out.category === "landlord" || !!out.owner_offer;
+  if ((out.action === "none" || coordHandoff) && !offeringR172 && texts.some((t) => t.length <= 200 && PROMISED_LOC.test(t))) {
     texts = texts.filter((t) => !(t.length <= 200 && PROMISED_LOC.test(t)));
     // he asked for the location: the question tells him it goes as soon as he says when he goes (R11 still wants the time)
     if (LOCATION_ASK.test(String(c.burstSaid || ""))) texts = [...texts.filter((t) => !(t.length <= 200 && (VISIT_Q.test(t) || /متى\s*يناسب/.test(t)))), LOC_WHEN_Q];
@@ -2957,6 +2960,23 @@ Deno.serve(async (req) => {
     if (inline && typeof body?.probe_text === "string" && body.probe_text.trim()) {
       history.push({ ...(history.filter((h: any) => h.direction === "inbound").slice(-1)[0] || {}), id: "probe", direction: "inbound", actor_type: "client", message_type: "text", body: String(body.probe_text).slice(0, 1000), transcript: null, message_timestamp: new Date(Date.now()).toISOString() });
     }
+    // R171 (Ahmed 4 Dec 2026: «العقل لازم يقرا المحادثات كاملة قبل ما يرد»): a chat longer than the 60 messages read in full
+    // also carries the 140 before them, each line cut short, so the start of the story (what he asked, what was offered) is known
+    let olderTranscript = "";
+    try {
+      const hd = (histR.data || []) as any[];
+      if (hd.length >= 60) {
+        const oR = await db.from("whatsapp_messages").select("direction,actor_type,message_type,body,transcript,message_timestamp,delivery_status")
+          .eq("conversation_id", conv.id).lt("message_timestamp", hd[hd.length - 1].message_timestamp).order("message_timestamp", { ascending: false }).limit(140);
+        olderTranscript = ((oR.data || []) as any[]).reverse()
+          .filter((h: any) => !(h.direction === "outbound" && h.delivery_status === "failed") && !["reaction", "edit", "revoke", "system", "unsupported"].includes(h.message_type))
+          .map((h: any) => {
+            const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", day: "2-digit", month: "2-digit" }).format(new Date(h.message_timestamp));
+            const t = h.transcript ? `[صوتية: ${h.transcript}]` : (h.body || `[${h.message_type}]`);
+            return `[${when}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(String(t).replace(/\s+/g, " "), 160)}`;
+          }).join("\n");
+      }
+    } catch (_) { /* optional */ }
     const props = propsR.data || [];
     // decision 20 (Ahmed 18 Nov 2026): Ahmed's answer about water and electricity is kept on the property (utilities_note, SQL134)
     // so the agent answers it to this client and every one after. Read on its own: before the column exists the error is ignored.
@@ -3329,6 +3349,19 @@ Deno.serve(async (req) => {
     } catch (_) { /* optional */ }
     // the agent's own memory (agent_note, never overwritten by the webhook); before it exists, the conversation summary
     profile.push(`- ملاحظات العقل السابقة عن العميل: ${short(conv.agent_note || conv.ai_summary || "لا يوجد", 1500)}`);
+    // R171 (Ahmed 4 Dec 2026: «لما اسوي الرد على الرسالة … حتى العقل يبين عنده»): what Ahmed wrote back on an alert about this
+    // client (WhatsApp Reply in his alert chat, saved by SQL215) is his own word on the client: read before every reply
+    try {
+      const ar = await db.from("owner_alert_replies").select("created_at,message_type,body,property_id").eq("company_id", msg.company_id)
+        .or(`conversation_id.eq.${conv.id}${client?.id ? `,client_id.eq.${client.id}` : ""}`).order("created_at", { ascending: false }).limit(8);
+      const rows = (ar && !ar.error ? ar.data || [] : []) as any[];
+      if (rows.length) profile.push(`- كلام أحمد (صاحب المكتب) عن هذا العميل، من ردوده على التنبيهات (الأحدث أول). هذي معلومات وتعليمات داخلية لك: امشِ عليها وهي أهم من ملاحظاتك السابقة، بس لا تنقلها للعميل حرفياً ولا تقول «أحمد قال»، ولا تكتب منها رقم أو سعر مب مكتوب قدامك في العقارات: ${rows.map((r: any) => {
+        const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(r.created_at));
+        const p: any = r.property_id ? props.find((x: any) => x.id === r.property_id) : null;
+        const what = String(r.body || "").trim() ? short(String(r.body).replace(/\s+/g, " "), 300) : r.message_type === "image" ? "(أرسل صورة)" : r.message_type === "audio" ? "(أرسل رسالة صوتية)" : `(${r.message_type})`;
+        return `[${when}] ${what}${p ? ` {عن: ${p.title || p.internal_name || p.id}}` : ""}`;
+      }).join(" / ")}`);
+    } catch (_) { /* optional: before SQL215 */ }
     if (conv.agent_seriousness) profile.push(`- تقييمك السابق لجديته: ${SERIOUS_AR[conv.agent_seriousness] || conv.agent_seriousness}${conv.agent_seriousness_reason ? ` (${short(conv.agent_seriousness_reason, 200)})` : ""}`);
     // R15b: a man's name he typed himself (saved on the client and different from his WhatsApp name)
     const typedMale = String(client.name || "").trim() !== String(conv.customer_name || "").trim() && maleStatedName(client.name);
@@ -3373,6 +3406,7 @@ Deno.serve(async (req) => {
       rulesR.data?.length ? "ردود مثبتة اعتمدها المدير:\n" + rulesR.data.map((r: any) => `- rule_id=${r.id} | الموقف: ${r.situation}\n  الرد: ${pickedVariant[r.id].reply}`).join("\n") : "ردود مثبتة: لا يوجد",
       "",
       ...(otherRoute ? [otherRoute, ""] : []),
+      ...(olderTranscript ? ["بداية المحادثة (رسائل أقدم، كل سطر مختصر، للفهم بس: لا تعيد سؤال انجاوب فيها ولا تعرض عقار رفضه فيها):", olderTranscript, ""] : []),
       "المحادثة (الأقدم أولاً، وآخر سطر هو اللي ترد عليه):",
       transcript,
       ...(stickerAfterText(history, msg.id) ? ["", `آخر شي أرسله العميل ملصق أو تفاعل بس، وهذا بروحه ما يحتاج رد. بس كلامه اللي قبله ما انرد عليه («${short(stickerAfterText(history, msg.id), 300)}»): رد على كلامه هذا بنفس القواعد (R162).`] : []),
