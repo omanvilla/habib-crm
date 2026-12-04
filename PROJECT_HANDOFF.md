@@ -13,6 +13,12 @@
 
 ---
 
+## 4 Dec 2026 (night) — Ahmed's Reply on an alert is saved on the client (SQL215, rulebook 1.23)
+- **Ask (Ahmed 22:22–22:31):** when he presses Reply on an alert in Muscat WhatsApp, the system must know which client/property it is about and save it (text, visit result, photos) for Claude, the brain and the CRM. Every client in his own message; each alert tells the client's story briefly.
+- **SQL215:** table `owner_alert_replies` (owner-only RLS), private bucket `owner-replies`, trigger `owner_alert_reply_capture` on inbound Muscat messages from the owner (quote → alert event by `payload.meta_message_id`; a follow-up without quote within 10 min joins the last one). `reply_watch` digest → `notify_owner_batch` (header + one message per client, ≤8); single alerts and `manual_hold_takeover_tick` pass `conversation_id`.
+- **whatsapp-owner-hot-alert:** `sendOwnerAlert` logs every alert with conversation/client/property + meta_message_id; `flushOwnerQueue` sends each queued alert separately; `storyFor` (OpenAI, whole chat up to 200 msgs, cached per last_message_at as `owner_story`) adds «📖 القصة» + «💡 رد مقترح»; `owner_reply` downloads media into the bucket and acks.
+- **Open:** brain reads `owner_alert_replies` + summary of messages older than the last 60 (needs Ahmed's deploy approval after dry-run); CRM client-file panel for the replies; generic SQL alerts (visits, missed calls…) still send no conversation_id; voice replies saved but not transcribed.
+
 ## 4 Dec 2026 (night) — Clear alerts for Ahmed (SQL214, rulebook 1.22, order 18)
 - Sent to Ahmed on the Muscat line 18:15 UTC: one message with the 12 clients waiting >12h (event backlog_12h:2026-12-04).
 - Ahmed 10:03 PM: «وصلني بس واحد تنبيه … الرسالة … تكون اوضح … انا فاهم ايش موضوعه بالضبط». The one alert he got was the only one queued (17:37 UTC digest, Hussein Khamis). Earlier alerts today were sent before the Muscat route switch, from Barka.
