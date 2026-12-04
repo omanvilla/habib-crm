@@ -1,4 +1,4 @@
--- SQL212 (Ahmed 4 Dec 2026: decision card «رقم مسقط + زر صباحي» and «اول ما ارسل بتجيني الرسائل عادي حتى لو دفعة واحدة»;
+-- SQL213 (Ahmed 4 Dec 2026: decision card «رقم مسقط + زر صباحي» and «اول ما ارسل بتجيني الرسائل عادي حتى لو دفعة واحدة»;
 -- rulebook 1.21): Ahmed's alerts leave from the old Muscat number 71770030 (whatsapp-owner-hot-alert ALERT_ROUTE = muscat),
 -- and an alert that can't reach him because his 24-hour window is closed waits (status pending_review, reason window_closed)
 -- instead of being dropped by WhatsApp (17 of 17 failed with 131047 on 4 Dec).

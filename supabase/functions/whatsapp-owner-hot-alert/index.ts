@@ -16,11 +16,11 @@ const GRAPH = Deno.env.get("META_GRAPH_VERSION") || "v25.0";
 // too, so it reaches his WhatsApp the same way (SQL129 adds it to the trigger).
 const HOT = /^\s*(مشتري جاد|تفاوض|اجتماع|طلب اتصال)\s*:/;
 // R158 part 2 (Ahmed 3 Dec 2026, rulebook 3.37: one office number, Barka 92344273): every alert to Ahmed left from Barka.
-// SQL212 (Ahmed 4 Dec 2026, decision card «رقم مسقط + زر صباحي», rulebook 1.21): every alert to Ahmed now leaves from the
+// SQL213 (Ahmed 4 Dec 2026, decision card «رقم مسقط + زر صباحي», rulebook 1.21): every alert to Ahmed now leaves from the
 // old Muscat number 71770030, his internal line (Barka stays for customers only: the alerts no longer show on the Barka
 // phone Maram holds, and Muscat's own 1,000 free service messages a month carry them). The keep-alive «هلا» runs on Muscat.
 const ALERT_ROUTE = "muscat";
-// SQL212 (Ahmed 4 Dec: «اول ما ارسل بتجيني الرسائل عادي حتى لو دفعة واحدة»): WhatsApp drops a plain message to Ahmed when he
+// SQL213 (Ahmed 4 Dec: «اول ما ارسل بتجيني الرسائل عادي حتى لو دفعة واحدة»): WhatsApp drops a plain message to Ahmed when he
 // has not written to the alert number for 24 hours (error 131047; 17 of 17 alerts failed on 4 Dec). An alert sent while that
 // window is closed is not lost: it is kept (owner_notify / owner_hot_alert, status pending_review, reason window_closed,
 // payload.text) and the next message Ahmed writes to the number releases all of them together (action flush_owner_queue,
@@ -306,7 +306,7 @@ async function priceStudyTick() {
   const rows = (q.data || []).sort((a: any, b: any) => (a.created_at === b.created_at ? Number(a.payload?.seq || 0) - Number(b.payload?.seq || 0) : 0));
   const next: any = rows[0];
   if (!next) return { idle: true };
-  // SQL212: while Ahmed's window on the alert number is closed the report stays queued (it would be dropped by WhatsApp)
+  // SQL213: while Ahmed's window on the alert number is closed the report stays queued (it would be dropped by WhatsApp)
   const nc = await db.from("whatsapp_conversations").select("company_id").eq("id", next.conversation_id).maybeSingle();
   if (nc.data?.company_id && !(await ownerLine(String(nc.data.company_id))).open) return { waiting: "owner_window_closed" };
   const claim = await db.from("whatsapp_automation_events").update({ reason: "sending", payload: { ...next.payload, sending_at: new Date().toISOString() } })
@@ -396,7 +396,7 @@ Deno.serve(async (req) => {
     const raw2 = digits(pf.data?.phone), to2 = raw2.length === 8 ? "968" + raw2 : raw2, pid = digits(rt?.meta_phone_number_id);
     if (!to2 || !pid) return json({ ok: false, error: "route_missing" }, 500);
     if (!(await ownerLine(companyId)).open) return json({ ok: true, sent: false, ...(await queueOwnerAlert(companyId, "owner_notify", text, String(body?.event_key || ""))) });
-    // fallback if the SQL212 trigger missed Ahmed's message: anything still waiting goes out before the new alert
+    // fallback if the SQL213 trigger missed Ahmed's message: anything still waiting goes out before the new alert
     await flushOwnerQueue(companyId).catch(() => null);
     const sent = await metaText(await routeTokens(companyId, routeKey), pid, to2, text);
     await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: "owner_notify", status: sent.id ? "applied" : "failed", applied_at: sent.id ? new Date().toISOString() : null, reason: sent.error ? short(sent.error, 400) : String(body?.event_key || ""), payload: { route_key: routeKey, event_key: body?.event_key || null, to_owner: true, meta_message_id: sent.id } });
