@@ -11,6 +11,11 @@ const META_APP_SECRET = Deno.env.get("META_APP_SECRET") ?? "";
 const WHATSAPP_ACCESS_TOKEN = Deno.env.get("WHATSAPP_ACCESS_TOKEN") ?? "";
 const GRAPH = Deno.env.get("META_GRAPH_VERSION") || "v25.0";
 const DEBOUNCE_MS = Number(Deno.env.get("REPLY_DEBOUNCE_MS") || 35000); // wait for the customer to finish typing (30 to 60 seconds)
+// R168 (Ahmed 4 Dec 2026: «ما يهمني سرعة الرد … حتى لو يتأخر عليه شوية 3-4 دقائق … كأنه إنسان حقيقي … ياخذ وقته بس يجيب له
+// المعلومات الحقيقية»): a customer message is answered about 3 minutes after his last message. The message trigger returns
+// «deferred» while it is younger; crm_repair_private.reply_due_tick (every minute, SQL206) calls again with due:true.
+// REPLY_DELAY_S=0 brings back the old 35-second wait.
+const REPLY_DELAY_S = Number(Deno.env.get("REPLY_DELAY_S") ?? 180);
 // Only these handoffs keep the agent out of the chat until Ahmed answers (negotiation, serious buyer, owner price study).
 // Any other handoff ("send photos", "call me", "not sure") no longer silences the agent: the next message is answered
 // and the open item stays on Ahmed's list.
@@ -2676,12 +2681,16 @@ Deno.serve(async (req) => {
   const watch = async () => { if (review) return; try { const v = await watchVisit(msg); if (v?.applied) console.log("[reply-agent] visit", v.event); } catch (e) { console.error("[reply-agent] visit", String((e as any)?.message || e)); } };
 
   // let the customer finish typing; only the newest inbound message is answered
-  if (!review && !resume) await sleep(DEBOUNCE_MS);
+  const due = body?.due === true;
+  if (!review && !resume && REPLY_DELAY_S > 0 && !due && Date.now() - new Date(msg.message_timestamp).getTime() < REPLY_DELAY_S * 1000) {
+    return json({ ok: true, deferred: "reply_due_tick" });
+  }
+  if (!review && !resume && !due && REPLY_DELAY_S <= 0) await sleep(DEBOUNCE_MS);
   const latest = await db.from("whatsapp_messages").select("id").eq("conversation_id", msg.conversation_id).eq("direction", "inbound")
     .order("message_timestamp", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (!review && latest.data?.id !== msg.id) return json({ ok: true, ignored: "superseded" });
   // a bare greeting is usually followed by the question: give the customer a little longer
-  if (!review && !resume) {
+  if (!review && !resume && !due) {
     const lo = await db.from("whatsapp_messages").select("message_timestamp").eq("conversation_id", msg.conversation_id).eq("direction", "outbound")
       .order("message_timestamp", { ascending: false }).limit(1).maybeSingle();
     const burst = await db.from("whatsapp_messages").select("body,message_type").eq("conversation_id", msg.conversation_id).eq("direction", "inbound")

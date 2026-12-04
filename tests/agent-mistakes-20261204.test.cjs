@@ -85,3 +85,10 @@ test('R167: the other number chat is read with 20 messages, days and named attac
   assert(idx.includes('.eq("conversation_id", oc.data.id).order("message_timestamp", { ascending: false }).limit(20)'));
   assert(idx.includes('لا تطلبه منه مرة ثانية') && idx.includes('[ملف أرسله: مستند/ملكية/كروكي]') && idx.includes('(R167)'));
 });
+test('R168: replies wait about 3 minutes; the due tick answers, REPLY_DELAY_S=0 is the old wait',()=>{
+  assert(/const REPLY_DELAY_S = Number\(Deno\.env\.get\("REPLY_DELAY_S"\) \?\? 180\)/.test(idx));
+  assert(idx.includes('return json({ ok: true, deferred: "reply_due_tick" })'));
+  assert(idx.includes('if (!review && !resume && !due && REPLY_DELAY_S <= 0) await sleep(DEBOUNCE_MS);'));
+  const sql=fs.readFileSync('db/changes/212-reply-due-tick.forward.sql','utf8');
+  assert(sql.includes("'due', true") && sql.includes("interval '180 seconds'") && sql.includes('reply_due_calls'));
+});

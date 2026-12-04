@@ -55,7 +55,7 @@ test('resume: the agent reopens the same draft, never answers twice, and reads t
  assert.match(agent,/\.eq\("id", prev\.data\.id\)\.eq\("status", prev\.data\.status\)/,'reopen is conditional on the status it read');
  assert(agent.includes('اقرأ المحادثة كاملة من أولها وافهم وين وصلنا مع العميل'));
  assert(agent.includes('وسبب يبدأ بـ«ما عرفنا»'));
- assert.match(agent,/if \(!review && !resume\) await sleep\(DEBOUNCE_MS\)/);
+ assert.match(agent,/if \(!review && !resume && !due && REPLY_DELAY_S <= 0\) await sleep\(DEBOUNCE_MS\)/); assert.match(agent,/if \(!review && !resume && REPLY_DELAY_S > 0 && !due/);
  assert.match(agent,/body\?\.resume === true && body\?\.conversation_id && !dry/);
 });
 
