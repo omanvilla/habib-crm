@@ -77,7 +77,7 @@
   function renderBody(preserveScroll){
     const body=$('waChatBody');if(!body||!Array.isArray(waInboxMessages))return;
     if(!waInboxMessages.length){body.innerHTML='<div class="wa-empty-chat">لا توجد رسائل بعد.</div>';return;}
-    const byWamid=new Map(waInboxMessages.filter(m=>m.whatsapp_message_id).map(m=>[m.whatsapp_message_id,m]));
+    const byWamid=new Map([...(typeof waInboxQuoted!=='undefined'&&Array.isArray(waInboxQuoted)?waInboxQuoted:[]),...waInboxMessages].filter(m=>m.whatsapp_message_id).map(m=>[m.whatsapp_message_id,m]));
     const state=new Map(),reactions=new Map();
     // Reactions, edits and deletions are shown on the message they refer to.
     const hidden=new Set();

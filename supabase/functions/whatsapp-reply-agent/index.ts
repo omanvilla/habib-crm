@@ -112,6 +112,13 @@ const OUR_HOUR = /الساع[ةه]\s*[0-9٠-٩]|[0-9٠-٩]\s*(العصر|الص�
 const HOUR_SAID = /((ال)?ساع[ةه]|على|حدود|حوالي|حوالى|تقريبا|تقريباً)\s*[0-9٠-٩]|(^|\s)س\s*[0-9٠-٩]|[0-9٠-٩]\s*(ونص|العصر|الصبح|الصباح|المغرب|المسا|الظهر|الليل|م(\s|$)|ص(\s|$)|pm|am)|(^|\n)\s*[0-9٠-٩]{1,2}([:.][0-9٠-٩]{2})?\s*(\n|$)|العصر|الصبح|الصباح|الفجر|الضحى|المغرب|العشا|الظهر|الليل|المسا|الحين|ال[اآ]ن|ذلحين|هالحين|(^|\s)تو(\s|$)|طالع|في\s*الطريق|جاي/;
 const OWNER_TIME_LINE ="تواصل مع صاحب العقار مباشرة ونسق معه وقت الزيارة";
 const REASON_Q = /الاسباب|ليش\s*ما\s*ناسب/;
+// R78 is about one property and one visit: «once» counts the last 21 days only (R162, 4 Dec 2026: محسن was asked on 8 Oct about
+// another villa, so his «ما واجد تناسبني» of 2 Dec about the 72k villa got nothing). Ahmed 3 Dec: a refusal gets its reason asked.
+export function reasonAskedRecently(history: any[]): boolean {
+  const since = Date.now() - 21 * 864e5;
+  return (history || []).some((h: any) => h.direction === "outbound" && REASON_Q.test(String(h.body || ""))
+    && new Date(h.message_timestamp || h.created_at || Date.now()).getTime() >= since);
+}
 const VISIT_Q = /(تزور|تزورون|تزورين)\s*؟/;
 // c: { history, burstSaid, prop, visitedProp, visitedAny, saidVisited, handoffOpen, hardHandoff }. Returns the reply lines; marks out.
 // R115 (18 Nov audit): a client who never visited answers our «… انحجزت» + «تحب تشوف خيارات ثانية ؟» with «نعم» / «صورة
@@ -582,7 +589,7 @@ export function r138Noun(t: unknown) {
   const m: any = { villa: "الفيلا", twin_villa: "الفيلا", "twin villa": "الفيلا", house: "البيت", townhouse: "البيت", apartment: "الشقة", flat: "الشقة", penthouse: "الشقة", resthouse: "الاستراحة", farm: "المزرعة", chalet: "الشاليه", shop: "المحل" };
   return String(m[String(t || "").toLowerCase()] || "");
 }
-export const R138_NOT_OWNER = /سعر|[اأ]سعار|بكم|تفاوض|ينزل|تنزل|نهائي|مجال|[اأ]رخص|خصم|تخفيض|(آ|ا)خر(ك|ه)?\b|عمول|قسط|اقساط|أقساط|تقسيط|دفعات|مقدم|عربون|كاش|شيك|تمويل|بنك|قرض|حجز|ورث|رهن|مرهون|محكم|قضي[ةه]|محامي|عقد\s*البيع|ضريب|رسوم|اجتماع|مكتب|ملكي|صك|سند|سبب\s*البيع|ليش\s*(المالك\s*|صاحب\S*\s*)?(يبيع|بايع|عارض)|سؤال\s*عام/;
+export const R138_NOT_OWNER = /سعر|[اأ]سعار|بكم|تفاوض|ينزل|تنزل|نهائي|مجال|[اأ]رخص|خصم|تخفيض|(آ|ا)خر(ك|ه)?\b|عمول|قسط|اقساط|أقساط|تقسيط|دفعات|مقدم|عربون|كاش|شيك|تمويل|بنك|قرض|حجز|ورث|رهن|مرهون|محكم|قضي[ةه]|محامي|عقد\s*البيع|ضريب|رسوم|اجتماع|مكتب|ملكي|صك|سند|سبب\s*البيع|ليش\s*(المالك\s*|صاحب\S*\s*)?(يبيع|بايع|عارض)|سؤال\s*عام|وافد|[اأ]جنب|جنسي|العماني|للعماني|عمانيين|خليجي|تملك|تمليك|[اإ]قام[ةه]|قانون|محلات|(^|\s)محل($|\s)|شقق/;
 export function ownerQuestionTopic(reason: unknown) {
   let r = String(reason || "").replace(/^\s*سؤال ما عندي جوابه\s*:\s*/, "").trim();
   // factGuard's own reason (raw client words + «(وقت التسليم أو الجاهزية مو مكتوب …)») becomes a fixed topic
@@ -745,6 +752,7 @@ export function r157Rejected(said: string, area: string) {
   }
   return true;
 }
+export const R164_SEARCH = /(في|فيه)\s*(عند(ك|كم)?|عندك)\s*(فل|في?ل|بيت|شق|ارض|أرض|استراح|بيوت)|عندكم\s*(فل|في?ل|بيت|شق|ارض|أرض|بيوت)|(ابي|أبي|ابغى|أبغى|ادور|أدور|ابحث|أبحث|نبي|نبغى|محتاج|اريد|أريد)\s*(فل|في?ل|بيت|شق|ارض|أرض|استراح)/;
 export function r147Guard(out: any, recentInbound: string, props: any[], gone: any[]) {
   if (!out.property_id || out.action === "handoff" || !(out.reply_messages || []).length) return out;
   const prop = (props || []).find((p: any) => p.id === out.property_id);
@@ -755,6 +763,16 @@ export function r147Guard(out: any, recentInbound: string, props: any[], gone: a
   // R157: an area he turns down («منطقة الرميس ما تعجبني») is not the one he means; only areas he names without a «no» next to them count
   const others = [...new Set([...(props || []), ...(gone || [])].map((p: any) => areaCore(p.area)).filter((a) => a && a !== mine && said.includes(a) && !r157Rejected(said, a)))];
   if (!others.length) return out;
+  // R164 (4 Dec 2026): two answers it held back for nothing.
+  //  a. Yousef 99893336 said «هذا الي ب 72 الف» about the villa we offered; a voice note transcribed «بخلص الصومحان المساء» and his
+  //     bank request waited all day as «which property ?». He named its price: that is the property he means.
+  const k = Math.round(Number(prop.price || 0) / 1000);
+  const norm = said.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  if (k >= 10 && new RegExp(`(^|[^0-9])${k}\\s*(الف|ألف)|(^|\\s)(ب|بـ|اللي|الي|هذا|هذي)\\s*${k}($|[^0-9])`).test(norm)) return out;
+  //  b. 98578784 asked «في عند فله في المعبيله … وراه ثلاث شقق» (a search: nothing there) and the closest match elsewhere, offered by
+  //     its own area, was cut as «which property ?». A search for an area, answered with a property that names its own area, is an offer.
+  const reply = (out.reply_messages || []).join(" ");
+  if (R164_SEARCH.test(said) && reply.includes(mine)) return out;
   out.reply_messages = []; out.action = "handoff"; out.guard_r147 = true;
   out.handoff_reason = `سؤال ما عندي جوابه: أي عقار يقصد بالضبط؟ قال «${said.replace(/\s+/g, " ").slice(-140)}» (ذكر ${others.join("، ")})، `
     + `والعقل كان بيربطه بـ ${prop.internal_name || prop.title || prop.area} في ${prop.area}. أكّد له، واضغط «احفظ» عشان العقل يعرفها المرة الجاية (R147)`;
@@ -878,6 +896,9 @@ export function ownerQuestionReply(out: any, prop: any, oursRecent: string[], sa
 export const AD_BUTTON_R149 = /^(أبي|ابي|أبغى|ابغى)\s*[اأ]زور\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}\s(اليوم|باكر|بكر[ةه])[\s.!؟?]*$|^عندي\s*سؤال\s*عن\s*(ال)?(فيلا|بيت|شق[ةه])[^\n]{0,30}قبل\s*الزيار[ةه][\s.!؟?]*$/;
 export const isAdButtonR149 = (t: string) => AD_BUTTON_R149.test(String(t || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim());
 export const R138_AD_OPENER = /شفت\s*(ال)?(إ|ا)علان|من\s*(ال)?(إ|ا)علان|(ابي|أبي|ابغى|أبغى)\s*(أ|ا)?(عاين|زور)|عندي\s*سؤال\s*عن\s*(فيل|بيت|شق)/;
+// R160: the owner's own words that his property went (sold, or no longer for sale); same words as SQL204's reminder stop
+export const OWNER_SOLD_R160 = /انباع|ابتاع|اتباع|تم\s*(ال)?بيع|بعناه|بعناها|بعتها|بعته|ما\s*عاد\s*(للبيع|معروض)|[اأ]لغيت\s*البيع|خلاص\s*ما\s*(ابي|أبي|ابغى|نبي)\s*(ابيع|أبيع|نبيع)/;
+export const R166_OTHER_KIND = /شق[قةه]|محل|(^|\s)(ارض|أرض|اراضي|أراضي)($|\s)|مكتب\s*(للايجار|للإيجار|للبيع|تجاري)|عمار[ةه]|مستودع/;
 export function adFirstReply(out: any, texts: string[], prop: any, history: any[]) {
   // (the ad's buttons «أبي أزور فيلا الرميس اليوم / باكر» bring the location at once (R131): the ad and video go before it)
   if (!["none", "send_location"].includes(String(out.action)) || out.category !== "buyer" || !prop || !String(prop.marketing || "").trim()) return texts;
@@ -886,6 +907,10 @@ export function adFirstReply(out: any, texts: string[], prop: any, history: any[
   if ((history || []).some((h: any) => h.direction === "outbound")) return texts;
   const ins = (history || []).filter((h: any) => h.direction === "inbound");
   if (!ins.some((h: any) => h.referral || R138_AD_OPENER.test(String(h.transcript || h.body || "")))) return texts;
+  // R166 (4 Dec 2026, له الحمد +20 1212980755: the ad button, then «هل عندكم شقق غرفه وغرفتين» «ومحلات»): a client who asks for
+  // another kind of property is answered on that; the villa ad is not pushed over his question
+  const typed166 = ins.map((h: any) => String(h.transcript || h.body || "")).filter((t: string) => !isAdButtonR149(t)).join(" ");
+  if (R166_OTHER_KIND.test(typed166) && !R166_OTHER_KIND.test(r138Noun(prop.type))) { out.guard_r166_other_kind = true; return texts; }
   const ad = String(prop.marketing).trim();
   const head = ad.replace(/\s+/g, " ").slice(0, 30);
   if (texts.some((t) => t.length > 120 || t.replace(/\s+/g, " ").includes(head))) return texts;
@@ -1081,7 +1106,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     out.guard_nothing_said = true; return [];
   }
   // R78 (Ahmed: «يسأل مره اخيره عن السبب واذا ما جاوب ما يضغط عليه»): why the property did not suit is asked once in a chat
-  if (texts.some((t) => REASON_Q.test(t)) && c.history.some((h: any) => h.direction === "outbound" && REASON_Q.test(String(h.body || "")))) {
+  if (texts.some((t) => REASON_Q.test(t)) && reasonAskedRecently(c.history)) {
     texts = texts.filter((t) => !REASON_Q.test(t)); out.guard_reason_once = true;
   }
   // R11 day words (used by R74 below and by R11 further down; declared here so both read the same ones)
@@ -1877,6 +1902,24 @@ const NO_REPLY_ORDER = /ما\s*(في|فيه|فيها)\s*(أي|اي|اى)?\s*رد
 const ORDER_DO = /(^|\s)(ارسل|أرسل|رسل|ارسله|ارسلها|قل|قول|قوله|قولها|اكتب|اسأل|اسال|اسأله|اساله|عطه|عطيه|خبره|خبرها|بلغه|بلغها|اعرض|وضح)(\s|$)/;
 const noReplyOrder = (t: string) => NO_REPLY_ORDER.test(t) && !ORDER_DO.test(t);
 const NOT_A_VISIT_Q = /فيديو|الصور|صور البيت|صور الفيلا|الرابط|الريل|الاعلان|الإعلان/;
+// R161: the quoted message as one note line (who wrote it, its text or kind, and its property if tied to one)
+export function quoteNote(q: any): string {
+  const kind = q.transcript ? `صوتية: ${q.transcript}` : (q.body || ({ image: "صورة", video: "فيديو", audio: "صوتية", document: "ملف", location: "لوكيشن", sticker: "ملصق" } as any)[String(q.message_type || "")] || `[${q.message_type}]`);
+  return `رد على رسالة ${q.direction === "inbound" ? "منه هو" : "منا"}: «${String(kind).replace(/\s+/g, " ").slice(0, 220)}»${q.matched_property_id ? ` | عقار مرتبط: ${q.matched_property_id}` : ""}`;
+}
+// R162 (4 Dec 2026, محسن 79475900 2 Dec 12:56: «ما واجد تناسبني ،، بعدني اشوف خيارات اخرى» then a sticker; the model answered the
+// sticker (the last line) with nothing, and the reason was never asked): when the message being answered is a sticker or a
+// reaction and his words since our last reply were never answered, those words are what the model answers. Returns them, or "".
+export const NOT_SUIT_R162 = /ما\s*(واجد|وايد|كثير|مر[ةه])?\s*(تناسب|يناسب|ناسب|عجب|تعجب|يعجب)|مب\s*(مناسب|عاجب)|مو\s*(مناسب|عاجب)|ما\s*(حبيت|حبيته|حبيتها)/;
+export function stickerAfterText(history: any[], msgId: string): string {
+  const h = history || [];
+  const last = h[h.length - 1];
+  if (!last || last.id !== msgId || last.direction !== "inbound" || !["sticker", "reaction"].includes(String(last.message_type || ""))) return "";
+  let lo = -1; h.forEach((x: any, i: number) => { if (x.direction === "outbound") lo = i; });
+  const said = h.slice(lo + 1).filter((x: any) => x.direction === "inbound" && !["sticker", "reaction", "edit", "revoke", "system", "unsupported"].includes(String(x.message_type || "")))
+    .filter((x: any) => !closingOnly(x)).map((x: any) => String(x.transcript || x.body || "").trim()).filter(Boolean);
+  return said.join(" / ");
+}
 // R10 / R20 (8 and 10 Nov): an owner is declined politely (heirs, occupied, mortgaged); this reply always goes out.
 // A bare «نعتذر منك» (sorry for the delay) is not a decline.
 const DECLINE_RE = /ما\s*(نقدر\s*)?(نستلم|نقبل|نتعامل\s*مع)|(نعتذر|المعذر[هة])[^\n]{0,40}(ورث|مرهون|مسكون|ساكن)|نشتغل\s*في\s*مسقط\s*وبركاء\s*فقط/;
@@ -2435,7 +2478,7 @@ async function notifyHandoff(companyId: string, conv: any, client: any, reason: 
 // Visit watch: most visits are agreed in chats a person is handling, where the agent stays quiet, so visits are
 // read from the conversation on their own path instead of depending on the reply. A location request or
 // "I may pass by" is interest, not a visit. Manual visits are never moved or cancelled from here.
-const VISIT_HINT = /زيار|زور|معاين|اشوف|أشوف|بشوف|نشوف|شفت|شفنا|زرت|زرنا|بمر|بجي|بوصل|رحت|رحنا|موعد|اليوم|بكره|بكرة|باكر|عصر|الصبح|صباح|ظهر|المغرب|الليل|الساعة|الساعه|السبت|الأحد|الاحد|الاثنين|الثلاثاء|الاربعاء|الأربعاء|الخميس|الجمعة|الجمعه|نخليها|خلها|أجل|اجل|تأجيل|تاجيل|نغير|تغيير|ما اقدر|ما أقدر|ما بقدر|ما بجي|ما بيجي|الغي|ألغي|الحين|الان|الآن|بروح|اروح|بنروح|بزور|نزور|طالع|وصلت|وصلنا|visit|view|tomorrow|today|now/i;
+const VISIT_HINT = /زيار|زور|معاين|اشوف|أشوف|بشوف|نشوف|شفت|شفنا|زرت|زرنا|بمر|بجي|بوصل|رحت|رحنا|موعد|اليوم|بكره|بكرة|باكر|عصر|الصبح|صباح|ظهر|المغرب|الليل|الساعة|الساعه|السبت|الأحد|الاحد|الاثنين|الثلاثاء|الاربعاء|الأربعاء|الخميس|الجمعة|الجمعه|نخليها|خلها|أجل|اجل|تأجيل|تاجيل|نغير|تغيير|ما اقدر|ما أقدر|ما بقدر|ما بجي|ما بيجي|الغي|ألغي|الحين|الان|الآن|بروح|اروح|بنروح|بزور|نزور|طالع|وصلت|وصلنا|مفتاح|حصلته|حصلناه|دخلت|دخلنا|داخل|عند\s*(ال)?(فيلا|فل[ةه]|بيت|موقع)|visit|view|tomorrow|today|now/i;
 const visitSchema = {
   type: "object", additionalProperties: false,
   properties: {
@@ -2449,6 +2492,7 @@ const visitSchema = {
   required: ["event", "property_id", "date", "time", "confidence", "note"],
 };
 const VISIT_RULES = `تقرأ محادثة واتساب لمكتب عقاري وتحدد هل آخر رسائل العميل فيها حدث زيارة لعقار. رجّع واحد بس:
+- agreed (R165): العميل عند العقار الحين (قال "احنا عند الفيلا"، أو يسأل وين المفتاح، أو قال لقى المفتاح "حصلته"، أو "دخلنا") ولسا ما قال رأيه = agreed بتاريخ اليوم والساعة الحين، والعقار هو اللي انرسل له لوكيشنه أو تفاصيله آخر شي.
 - agreed: العميل حدد يوم يزور فيه عقار (حتى لو الوقت تقريبي مثل "بكره العصر")، أو اتفق معه المكتب على موعد، أو غيّر موعد مسجل (اليوم أو الساعة) حتى لو كلامه مو أكيد مثل "نخليها 11". إذا غيّر الساعة بس، date هو يوم الموعد المسجل. وإذا له موعد مسجل واحد، property_id هو عقار هذا الموعد.
 - postponed: العميل قال يبغى يأجل الموعد المسجل وما حدد موعد جديد.
 - done: العميل قال إنه زار العقار أو شافه فعلاً.
@@ -2458,6 +2502,11 @@ property_id: id العقار من القائمة، بس إذا واضح من ا�
 date بصيغة YYYY-MM-DD حسب تاريخ اليوم المكتوب. time بصيغة HH:MM إذا مذكور، وإلا null (العصر=16:00، المغرب=18:00، الصبح=10:00).
 confidence من 0 إلى 1. note سطر قصير بالعربي عن اللي قاله العميل، بدون أسماء.`;
 
+// message times in Oman's clock for the visit classifier (UTC stamps made it guess the hour wrong, R165)
+export function muscatStamp(ts: any): string {
+  const d = new Date(ts || 0); if (isNaN(d.getTime())) return String(ts || "").slice(0, 16);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(d).replace(",", "");
+}
 async function watchVisit(msg: any, dry = false) {
   const hist = await db.from("whatsapp_messages").select("direction,actor_type,message_type,body,transcript,message_timestamp")
     .eq("conversation_id", msg.conversation_id).lte("message_timestamp", msg.message_timestamp).order("message_timestamp", { ascending: false }).limit(16);
@@ -2477,7 +2526,7 @@ async function watchVisit(msg: any, dry = false) {
     props.map((p: any) => `- id=${p.id} | ${typeAr(p.type)} ${p.listing_purpose === "rent" ? "للإيجار" : "للبيع"} | ${p.area} | ${Number(p.price || 0).toLocaleString("en-US")} | ${p.bedrooms || "?"} غرف | أرض ${p.land_size || "?"}م`).join("\n"),
     "", "مواعيد مسجلة الحين لهذا العميل:", (openR.data || []).map((v: any) => `- ${v.property_id} يوم ${v.viewing_date} الساعة ${String(v.viewing_time || "غير محددة").slice(0, 5)}`).join("\n") || "لا يوجد",
     "", "المحادثة (الأقدم أولاً):",
-    rows.map((h: any) => `[${String(h.message_timestamp).slice(0, 16)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${h.direction === "inbound" && isAdButtonR149(String(h.transcript || h.body || "")) ? `[ضغط زر جاهز في الإعلان: «${short(h.body, 80)}»، مو موعد]` : short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
+    rows.map((h: any) => `[${muscatStamp(h.message_timestamp)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${h.direction === "inbound" && isAdButtonR149(String(h.transcript || h.body || "")) ? `[ضغط زر جاهز في الإعلان: «${short(h.body, 80)}»، مو موعد]` : short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
   const ai = await fetch("https://api.openai.com/v1/responses", {
     method: "POST", headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: VISIT_RULES, input, text: { format: { type: "json_schema", name: "visit_event", strict: true, schema: visitSchema } } }),
@@ -2485,7 +2534,12 @@ async function watchVisit(msg: any, dry = false) {
   const p = await ai.json().catch(() => ({}));
   if (!ai.ok) throw new Error(p?.error?.message || `openai_${ai.status}`);
   const out = JSON.parse(p.output_text || p.output?.flatMap((x: any) => x?.content || []).find((x: any) => x?.type === "output_text")?.text || "{}");
-  if (dry || out.event === "none" || !(out.confidence >= 0.7)) return { ...out, applied: false };
+  const immediate = /(الحين|الان|الآن|طالع|وصلت|وصلنا|(موجود|واقف)\s*(حالياً|حاليا)?\s*(جنب|عند|قدام)|جالس\s*[اأ]شوف|مفتاح|حصلته|حصلناه|دخلت|دخلنا|(احنا|إحنا|نحن|انا|أنا)\s*عند\s*(ال)?(فيلا|فل[ةه]|بيت))/.test(lastIn) && !/بكر|باكر|العصر|الصبح|المغرب|الظهر/.test(lastIn);
+  const nowHM = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+  // R165 (4 Dec 2026, سالم «حصلته المفتاح» at 12:24 Muscat was read as a visit at 07:30): a visit happening now is at the
+  // current Muscat time, whatever hour the classifier guessed
+  const time = out.event === "agreed" && immediate ? nowHM : (/^([01]\d|2[0-3]):[0-5]\d$/.test(out.time || "") ? out.time : null);
+  if (dry || out.event === "none" || !(out.confidence >= 0.7)) return { ...out, time_final: time, applied: false };
   // one saved visit: a change with no clear property is about that visit
   const only = (openR.data || []).length === 1 ? openR.data![0] : null;
   const open = (openR.data || []).find((v: any) => v.property_id === out.property_id) || (!props.some((x: any) => x.id === out.property_id) ? only : null);
@@ -2496,9 +2550,6 @@ async function watchVisit(msg: any, dry = false) {
   // "الحين" / "طالع" / "بروح الحين" (8 Nov, Ahmed): the visit is now, so it is recorded at the current Muscat time, not a guessed 16:00
   // (17 Nov, e06229f1 «أنا موجود جنب الفيلا… إذا تأذن لي إني أدخل»: saved at 16:00 with «الساعة ما تحددت», so the opinion
   // question went 5 minutes later while he was inside. Standing by the property is now too.)
-  const immediate = /(الحين|الان|الآن|طالع|وصلت|وصلنا|(موجود|واقف)\s*(حالياً|حاليا)?\s*(جنب|عند|قدام)|جالس\s*[اأ]شوف)/.test(lastIn) && !/بكر|باكر|العصر|الصبح|المغرب|الظهر/.test(lastIn);
-  const nowHM = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
-  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(out.time || "") ? out.time : (out.event === "agreed" && immediate ? nowHM : null);
   const provenance = { created_via: "whatsapp_ai", source_whatsapp_message_id: msg.id, auto_confidence: out.confidence };
   let w: any = null;
   if (out.event === "agreed") {
@@ -2811,7 +2862,7 @@ Deno.serve(async (req) => {
     }
 
     const [histR, propsR, rulesR, priorR] = await Promise.all([
-      db.from("whatsapp_messages").select("id,direction,message_type,body,transcript,media_id,actor_type,message_timestamp,delivery_status,matched_property_id,property_link_key,property_image_analysis,referral:raw_payload->referral")
+      db.from("whatsapp_messages").select("id,whatsapp_message_id,reply_to_message_id,direction,message_type,body,transcript,media_id,actor_type,message_timestamp,delivery_status,matched_property_id,property_link_key,property_image_analysis,referral:raw_payload->referral")
         .eq("conversation_id", conv.id).lte("message_timestamp", msg.message_timestamp).order("message_timestamp", { ascending: false }).limit(60),
       db.from("properties").select("id,title,internal_name,type,area,wilayat,price,bedrooms,bathrooms,land_size,built_size,listing_purpose,public_details,description,map_url,visit_method,visit_instructions,lockbox_image_url,owner_id,branch_key,rental_terms,rented_units,price_negotiable,electricity_connected,water_connected")
         .eq("company_id", msg.company_id).eq("status", "available").eq("archived", false),
@@ -3091,6 +3142,11 @@ Deno.serve(async (req) => {
       const hits = links.map((l) => mapOwners.find((o) => o.key && mapKey(l) === o.key)).filter(Boolean) as any[];
       return hits.length ? ` {هذا اللوكيشن لعقار: ${hits.map((o) => `${o.label} — ${o.state}`).join(" / ")}}` : "";
     };
+    // R161 (Ahmed 4 Dec 2026: «الشخص يسوي ريبلاي على رسالة محددة … العقل ما يقدر يفهم كذا»): a message that quotes another
+    // (WhatsApp reply on a text, photo or voice note) carries the quoted message, so the model knows what he is answering
+    const quoteIds = [...new Set(history.map((h: any) => String(h.reply_to_message_id || "")).filter((q: string) => q && !history.some((x: any) => x.whatsapp_message_id === q)))];
+    const quoteMore = quoteIds.length ? ((await db.from("whatsapp_messages").select("whatsapp_message_id,direction,message_type,body,transcript,matched_property_id").in("whatsapp_message_id", quoteIds.slice(0, 30))).data || []) : [];
+    const quoteOf = (h: any) => h.reply_to_message_id ? [...history, ...quoteMore].find((x: any) => x.whatsapp_message_id === h.reply_to_message_id) || null : null;
     const transcript = history.map((h: any) => {
       const who = h.direction === "inbound" ? "العميل" : (h.actor_type === "human" ? "المكتب (شخص)" : "المكتب (رد سابق منك)");
       let text = h.transcript ? `[رسالة صوتية: ${h.transcript}]` : (h.body || (h.message_type === "audio" ? "[رسالة صوتية ما انفهمت]" : `[${h.message_type}]`));
@@ -3119,6 +3175,9 @@ Deno.serve(async (req) => {
       const gone = sold ? null : (goneOf(reel?.property_id) || goneOf(h.matched_property_id) || (reel?.propertyIds || []).map(goneOf).find(Boolean));
       if (gone && !props.some((p: any) => p.id === reel?.property_id || p.id === h.matched_property_id)) extra += ` {هذا العقار ما عاد متوفر (مو مباع): ${typeAr(gone.type)} ${gone.area || ""} ${gone.price ? Math.round(Number(gone.price) / 1000) + " الف" : ""}. قول ما متوفر حالياً ولا تقول انباع، واعرض أقرب متاح}`;
       extra += mapNote(h.body);
+      const q161 = quoteOf(h);
+      if (q161) extra += ` {${quoteNote(q161)}}`;
+      else if (h.reply_to_message_id) extra += " {رد على رسالة قديمة ما عندنا نصها}";
       if (h.matched_property_id) extra += ` {عقار مرتبط: ${h.matched_property_id}}`;
       if (h.property_image_analysis) extra += ` {تحليل الصورة: ${short(JSON.stringify(h.property_image_analysis), 300)}}`;
       const when = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(h.message_timestamp));
@@ -3233,6 +3292,7 @@ Deno.serve(async (req) => {
       ...(otherRoute ? [otherRoute, ""] : []),
       "المحادثة (الأقدم أولاً، وآخر سطر هو اللي ترد عليه):",
       transcript,
+      ...(stickerAfterText(history, msg.id) ? ["", `آخر شي أرسله العميل ملصق أو تفاعل بس، وهذا بروحه ما يحتاج رد. بس كلامه اللي قبله ما انرد عليه («${short(stickerAfterText(history, msg.id), 300)}»): رد على كلامه هذا بنفس القواعد (R162).`] : []),
       ...(resume || (inline && body?.resume_preview === true) ? ["", "أحمد رجّع لك هذي المحادثة («كمّل يا عقل»): اقرأ المحادثة كاملة من أولها وافهم وين وصلنا مع العميل وكمّل معه من هالنقطة، بنفس القواعد. إذا لسا ما تعرف كيف ترد، action=handoff وسبب يبدأ بـ«ما عرفنا» يوضح وش الناقص بالضبط."] : []),
       ...(redo ? ["", `أمر من المدير لهذا الرد (نفّذه، وهو أهم من أي قاعدة عن طريقة الرد، بس لا تخالف الممنوعات ولا تكتب معلومة مو مكتوبة قدامك): ${redo.instruction}`] : []),
     ].join("\n");
@@ -3918,6 +3978,16 @@ Deno.serve(async (req) => {
       texts = r145.texts; Object.assign(out, r145.flags);
     } catch (_) { /* optional */ }
     if (texts.length > 3) { const q = texts.find((t) => t.length < 90 && /تزور|تزيد\s*شوي|كم\s*الساع|كاش\s*ولا/.test(t)); texts = q ? [...texts.filter((t) => t !== q).slice(0, 2), q] : texts.slice(0, 3); }
+    // R162: «ما ناسبتني» left unanswered under a sticker gets the reason question (asked once in a chat, R78)
+    if (!redo && !ignored && !texts.length && out.action === "none" && ["buyer", "tenant"].includes(String(out.category))) {
+      const st = stickerAfterText(history, msg.id);
+      if (st && NOT_SUIT_R162.test(st) && !reasonAskedRecently(history)) {
+        const noun = r138Noun(prop?.type);
+        texts = [`اذا ما عليك امر ممكن تذكر لي الاسباب ليش ما ${noun === "البيت" ? "ناسبك البيت" : `ناسبتك ${noun || "الفيلا"}`} ؟`]; out.guard_r162 = true;
+      }
+    }
+    // R163 (4 Dec 2026, له الحمد +20 1212980755: «متى يناسبك تزور ؟» and «متى يناسبك تزور الفيلا بكره ؟» in one reply): one visit question
+    { const vq = texts.filter((t) => t.length < 90 && R156_VISITQ.test(t)); if (vq.length > 1) { const keep = vq[vq.length - 1]; texts = texts.filter((t) => !vq.includes(t) || t === keep); out.guard_r163_one_visit_q = true; } }
     out.reply_messages = texts.slice(0, 3);
     // R146: word-for-word question, and no owner's-number request to a broker offering a property
     if (!redo && !ignored) try {
@@ -4220,6 +4290,23 @@ Deno.serve(async (req) => {
           await db.from("owner_leads").update({ status: "closed", notes: [l.notes, `ما نستلم: ${why} (${day})`].filter(Boolean).join("\n").slice(0, 2000), updated_at: new Date().toISOString() }).eq("id", l.id);
         }
       } catch (e) { console.error("[reply-agent] decline closes the offer", String((e as any)?.message || e)); }
+    }
+    // R160 (4 Dec 2026, Kareem 91963262: «لا خلاص حضرتك» «الارض تم بيعها», and his offer stayed open while the documents reminder
+    // kept going): an owner who says his property is sold or no longer for sale closes his open offers («ما نستلم: انباع عند المالك»).
+    // Ahmed 4 Dec: closing needs no list from him any more. The reply is not changed.
+    if (!review && client?.id) {
+      try {
+        let lo160 = -1; history.forEach((h: any, i: number) => { if (h.direction === "outbound") lo160 = i; });
+        const said160 = history.slice(lo160 + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
+        if (OWNER_SOLD_R160.test(said160) && !/[؟?]/.test(said160)) {
+          const open160 = await db.from("owner_leads").select("id,notes").eq("client_id", client.id).eq("status", "open");
+          const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat" }).format(new Date());
+          for (const l of open160.data || []) {
+            await db.from("owner_leads").update({ status: "closed", notes: [l.notes, `ما نستلم: انباع عند المالك، قال «${short(said160, 80)}» (${day})`].filter(Boolean).join("\n").slice(0, 2000), updated_at: new Date().toISOString() }).eq("id", l.id);
+          }
+          if ((open160.data || []).length) analysis.owner_offer_closed = "انباع عند المالك";
+        }
+      } catch (e) { console.error("[reply-agent] owner sold closes the offer", String((e as any)?.message || e)); }
     }
     if (!review && ownerWithAhmed) {
       await db.from("whatsapp_reply_drafts").update({ analysis, reply_messages: out.reply_messages, status: "skipped", error: "owner_with_ahmed" }).eq("id", draftId);
