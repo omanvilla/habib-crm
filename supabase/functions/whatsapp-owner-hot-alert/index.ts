@@ -39,6 +39,43 @@ async function ownerLine(companyId: string) {
   // 3 minutes of margin before the 24 hours end
   return { to, phoneId, open: !!lastIn && Date.now() < lastIn + 24 * 3600 * 1000 - 3 * 60 * 1000, lastIn };
 }
+// SQL214 / rulebook 1.22 (Ahmed 4 Dec: «دائما لما يوصلني موضوع يكون خلاص انا فاهم ايش موضوعه بالضبط»): every alert that is
+// not already a card (chat alerts from owner_alert_card carry «👉 المطلوب») gets the same shape here, whatever built it:
+// headline first, labelled lines with the same icons (👤 🏠 💬 📝), internal markers removed, one «👉 المطلوب» line, and the
+// wa.me link last. The action comes from the text's own instruction line when it has one, else from the alert type.
+const OWNER_ACTIONS: [RegExp, string][] = [
+  [/^viewing_notice:/, "ما يحتاج منك شي، هذا للعلم بالموعد"],
+  [/^reply_audit_report:/, "ما يحتاج منك شي الحين. اللي يحتاج قرارك يجيك في تقرير الصباح"],
+  [/^reply_audit:/, "رد على العميل بنفسك، أو اكتب «كمّل يا عقل» في محادثته"],
+  [/^price_study_ready:/, "راجع الدراسة ووافق عليها من الرابط"],
+  [/^price_study_reaction:/, "رد على المالك أو اتصل فيه"],
+  [/^price_study_(unpriced_day|requeued):/, "ما يحتاج منك شي، التسعير بيعيد المحاولة لحاله"],
+  [/^land_study:/, "ما يحتاج منك شي الحين، الدراسة توصلك لما تخلص"],
+  [/^missing:/, "كمّل التفاصيل الناقصة من المالك"],
+  [/^agreement_ending:/, "جدد العقد مع المالك أو بلّغه"],
+  [/^missed_call/, "اتصل فيه أو رد عليه"],
+  [/^coming_now:/, "استعد، العميل جاي الحين"],
+  [/^owner_question:/, "رد على سؤال المالك"],
+];
+function shapeOwnerText(text: string, key: string): string {
+  if (!text || /\n👉 المطلوب:/.test(text) || /^📋 /.test(text)) return text;
+  const lines = text.replace(/\[أُغلق تلقائياً:[^\]]*\]\s*/g, "").replace(/\s*\((R|SQL)\d+[^)]*\)/g, "").split("\n").map((l) => l.trim());
+  const links: string[] = []; const body: string[] = []; let todo = ""; let phone = "";
+  for (const l of lines) {
+    if (!l) { if (body.length && body[body.length - 1] !== "") body.push(""); continue; }
+    const wa = l.match(/https:\/\/wa\.me\/\d+/);
+    if (wa && /^(افتح المحادثة|المحادثة|الرابط)?\s*:?\s*https:\/\/wa\.me\/\d+\s*$/.test(l)) { links.push(wa[0]); continue; }
+    if (/^https?:\/\/\S+$/.test(l)) { links.push(l); continue; }
+    const ph = l.match(/^الرقم\s*:\s*\+?([\d\s]{8,})$/); if (ph) { phone = ph[1].replace(/\D/g, ""); continue; }
+    if (!todo && body.length && /^(المطلوب\s*:|رد عليه|رد على|اتصل|جدده|جدد |أرسل له|راجع|كمّل|ترجّعه|افتح )/.test(l)) { todo = l.replace(/^المطلوب\s*:\s*/, ""); continue; }
+    body.push(l.replace(/^(الاسم|العميل|المالك)\s*:\s*/, "👤 ").replace(/^العقار\s*:\s*/, "🏠 ")
+      .replace(/^(كلامه|آخر رسالة منه|آخر رسالة|قال)\s*:\s*/, "💬 ").replace(/^(الموضوع|السبب|الغلط)\s*:\s*/, "📝 $1: "));
+  }
+  while (body.length && body[body.length - 1] === "") body.pop();
+  if (phone && !links.length) links.push(`https://wa.me/${phone.length === 8 ? "968" + phone : phone}`);
+  if (!todo) todo = (OWNER_ACTIONS.find(([re]) => re.test(key)) || [, ""])[1] as string;
+  return [...body, todo ? `👉 المطلوب: ${todo}` : "", ...links].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "")).join("\n").trim();
+}
 const normKey = (k: string) => String(k || "").replace(/:\d{4}-\d{2}-\d{2}( \d{2})?$/, "");
 async function queueOwnerAlert(companyId: string, actionType: string, text: string, eventKey: string, extra: Record<string, unknown> = {}) {
   if (eventKey) {
@@ -396,7 +433,7 @@ Deno.serve(async (req) => {
   if (body?.action === "price_study_tick") return json({ ok: true, tick: await priceStudyTick() });
   if (body?.action === "notify_owner") {
     // Ahmed 8 Nov: plain alert text to his private number from the given branch number (missing property details, new land study).
-    const companyId = String(body?.company_id || ""), routeKey = ALERT_ROUTE, text = short(body?.text, 3800);
+    const companyId = String(body?.company_id || ""), routeKey = ALERT_ROUTE, text = shapeOwnerText(short(body?.text, 3800), String(body?.event_key || ""));
     if (!companyId || !text) return json({ ok: false, error: "company_and_text_required" }, 400);
     const rts = await db.from("company_lead_routes").select("route_key,meta_phone_number_id").eq("company_id", companyId);
     const rt = (rts.data || []).find((r: any) => r.route_key === routeKey);
