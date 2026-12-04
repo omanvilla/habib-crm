@@ -1102,3 +1102,8 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Checker rounds on the golden set (4 Dec night): 26aa7f3 25/32 (7 correct replies stopped) → 5d66502 30/32 → 4c079b1 30/32 → 3e21832 27/32 → e9e9d98 31/32 → 0f40b81 31/32 → a93528a (final). What changed: (1) facts only, office policies listed as allowed; (2) a repeated ask only drops its own line and never stops a reply (`precheckVerdict`); (3) it sees the Muscat time, every listing's full line and, for project talk, the investor knowledge; (4) medium reasoning, 45 s timeout (on error the reply goes as before).
 - Haitham 92288793 chat: direct_contact_kind=owner, mute reason «مالك … مرام تتصل الأحد» (consistency_check had it as chat_muted_by_audit_waiting).
 - Supabase write tools set to «Always allow» by Ahmed 4 Dec 17:47Z.
+
+## 4 Dec 2026 (~10 PM Muscat): PR #200 merged (R167–R169), NOT live; R170 brain line PR #203 waits
+- main f2ab3f6 = agent code of 59feeb5 (golden 31/32; the one fail is an R147 «which property» handoff, model variance). whatsapp-reply-agent-dryrun v216 pinned to f2ab3f6. Live agent still 58f3518 (v143).
+- **Morning button (Ahmed):** (1) deploy whatsapp-reply-agent loader → f2ab3f6 (rollback 58f3518); SQL212 tick is already running (0 calls so far, as expected with the old agent). (2) add RELEASES line R167, R168, R169 (+ R170 if merged) in whatsapp-reply-audit and deploy its loader. (3) merge PR #203 and call agent-prompt-sync (brain line R170).
+- After the publish: watch reply_due_calls (each deferred message must get a draft), and analysis.precheck for a week (stops, trims, and whether they were right).
