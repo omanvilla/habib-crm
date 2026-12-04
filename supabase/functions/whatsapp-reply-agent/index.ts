@@ -11,6 +11,11 @@ const META_APP_SECRET = Deno.env.get("META_APP_SECRET") ?? "";
 const WHATSAPP_ACCESS_TOKEN = Deno.env.get("WHATSAPP_ACCESS_TOKEN") ?? "";
 const GRAPH = Deno.env.get("META_GRAPH_VERSION") || "v25.0";
 const DEBOUNCE_MS = Number(Deno.env.get("REPLY_DEBOUNCE_MS") || 35000); // wait for the customer to finish typing (30 to 60 seconds)
+// R168 (Ahmed 4 Dec 2026: «ما يهمني سرعة الرد … حتى لو يتأخر عليه شوية 3-4 دقائق … كأنه إنسان حقيقي … ياخذ وقته بس يجيب له
+// المعلومات الحقيقية»): a customer message is answered about 3 minutes after his last message. The message trigger returns
+// «deferred» while it is younger; crm_repair_private.reply_due_tick (every minute, SQL206) calls again with due:true.
+// REPLY_DELAY_S=0 brings back the old 35-second wait.
+const REPLY_DELAY_S = Number(Deno.env.get("REPLY_DELAY_S") ?? 180);
 // Only these handoffs keep the agent out of the chat until Ahmed answers (negotiation, serious buyer, owner price study).
 // Any other handoff ("send photos", "call me", "not sure") no longer silences the agent: the next message is answered
 // and the open item stays on Ahmed's list.
@@ -2502,6 +2507,77 @@ property_id: id العقار من القائمة، بس إذا واضح من ا�
 date بصيغة YYYY-MM-DD حسب تاريخ اليوم المكتوب. time بصيغة HH:MM إذا مذكور، وإلا null (العصر=16:00، المغرب=18:00، الصبح=10:00).
 confidence من 0 إلى 1. note سطر قصير بالعربي عن اللي قاله العميل، بدون أسماء.`;
 
+// R169 (Ahmed 4 Dec 2026, card «جرّبه أسبوع على المهم»: «لازم في واحد قبل لا العقل يجي يرسل شيء يوقفه عن حده … ما يجيب شيء
+// من عنده»): a second model reads the risky replies before they go out (a figure, an owner or a property fact) and stops the
+// ones that say something not written in the property data or the chat, or that break a standing rule. A week's trial: every
+// check is saved in analysis.precheck. On an error the reply goes out as before (the code guards above still ran).
+export const PRECHECK_FACT = /[0-9٠-٩]|مكيف|مطبخ|مفتوح|مقفل|مسفلت|كهرب|الماي|تسليم|جاهز|اوراق|أوراق|ملكي|كروكي|خريط|عمول|بنك|تمويل|غرف|حمام|دور|طابق|مساح|سعر|ألف|الف|ريال/;
+export function precheckWanted(out: any, texts: string[]): boolean {
+  if (!texts.length) return false;
+  if (["seller", "owner", "broker"].includes(String(out?.category || "")) || out?.owner_offer) return true;
+  return texts.some((t) => PRECHECK_FACT.test(String(t || "")));
+}
+const PRECHECK_RULES = `أنت مدقق قبل الإرسال لمكتب عقار في عمان (أبناء حبيب). عندك: الوقت الحين، وبيانات العقار اللي شافها العقل، وقائمة كل العقارات المتاحة، وأجوبة أحمد المحفوظة، وآخر المحادثة، والرد اللي العقل بيرسله.
+شغلك نوعين بس:
+أ) غلط معلومة (facts_wrong=true): غلط واضح من هذي:
+1. رقم أو معلومة (سعر، مساحة، غرف، تسليم، كهرباء/ماي، أوراق، مسافة، شي في العقار) مو مكتوبة في بيانات العقار ولا في القائمة ولا في أجوبة أحمد ولا في كلام العميل، أو تخالفها.
+2. تفاوض أو سعر نهائي أو «آخر سعر» أو تخفيض على الواتساب، أو رقم عمولة.
+3. لمالك: ذكر بيعة أو صفقة حقيقية لعقار ثاني (سعرها أو تاريخها أو صاحبها).
+4. يرد على عقار ثاني غير اللي يسأل عنه العميل.
+ب) طلب مكرر (repeat_lines): رسالة تطلب من العميل نفس الشي اللي أرسله أو قاله بالضبط (مستند، صورة، اسم، ميزانية). سؤال الزيارة أو الموعد مب تكرار إلا لو العميل قال يوم وساعة جاية واضحة والرد يسأله «متى» من جديد.
+سياسات المكتب مب شغلك، وهذي كلها صح:
+- «حي عاصم» نكتبه للعميل «الرميس» (نفس المنطقة).
+- الزيارات بالنهار من 8 الصبح لين 5 العصر، واقتراح وقت زيارة، و«الساعة كذا فاتت» لو الوقت الحين بعدها، واسمك الكريم.
+- «شوف العقار أول واذا ناسبك نتكلم في السعر»: هذا مب تفاوض.
+- سؤال الأسباب «ليش ما ناسبتك» بعد ما العميل قال ما ناسبته: هذا مطلوب.
+- عرض أقرب عقار متاح حتى لو مب مطابق طلبه كامل، وسؤال الميزانية أو المنطقة.
+- عقار من القائمة بسعره ومنطقته صح، و«ما متوفر» لنوع مب موجود في القائمة صح.
+- «هذا الإعلان أو الفيديو مب تابع لنا»، والرقم الموحد 92344273.
+- كلام عن شغل المكتب نفسه: «سألنا صاحب العقار ونرد عليك»، «بنرجع لك»، ترتيب اجتماع ومكانه (مثل اجتماع مع المطور الأهلي صبور في مكتبهم بالعذيبة).
+- الخرائط والمستندات ما تنرسل بالواتساب وتنعطى في المكتب، والعزومة للمكتب.
+- جملة مشروطة («إذا تقصد فيديو الفيلا اللي بـ 20 ألف، هذا مب تابع لنا») وكلام عن إعلان أو عقار مب تابع لنا: مب معلومة عن عقاراتنا.
+- سؤال توضيح («تقصد باكر الساعة 4 ؟»، «أي فيلا ؟»)، واللوكيشن اللي ما انرسل (يتعامل معه النظام).
+- العميل ممكن أرسل صورة أو فيديو أو صوتية انت ما تشوفها ([image] أو [video] أو [audio]): اللي يقوله الرد عن محتواها مب اختراع.
+لا تحكم على الأسلوب أو الصياغة أو النقص. لو مو متأكد، facts_wrong=false.
+problems: كل غلط في سطر قصير بالعربي يقول وش الغلط بالضبط.
+remove_lines: لغلط المعلومة، لو الغلط كله في رسالة أو رسالتين وباقي الرد سليم ومفيد بروحه، أرقام هذي الرسايل (أول رسالة 0). لو الغلط في كل الرد، فاضية.
+repeat_lines: أرقام رسايل الطلب المكرر.`;
+// R169 verdict: a wrong fact in one or two lines drops those lines when the rest stands; a wrong fact elsewhere stops the reply;
+// a repeated ask only drops its own line, and if nothing would be left the reply goes as it is
+export function precheckVerdict(reply: string[], pc: { ok: boolean; remove: number[]; repeat: number[] }): { stop: boolean; kept: string[] } {
+  let drop = new Set<number>(pc.repeat);
+  if (!pc.ok) {
+    if (!pc.remove.length) return { stop: true, kept: [] };
+    pc.remove.forEach((i) => drop.add(i));
+    const k = reply.filter((_, i) => !drop.has(i));
+    if (k.length) return { stop: false, kept: k };
+    const k2 = reply.filter((_, i) => !pc.remove.includes(i));
+    return k2.length ? { stop: false, kept: k2 } : { stop: true, kept: [] };
+  }
+  const k = reply.filter((_, i) => !drop.has(i));
+  return { stop: false, kept: k.length ? k : reply };
+}
+// facts_wrong may stop the reply; a repeated ask only drops its own line and never stops the reply (golden 4 Dec: visit
+// questions were taken for repeats and whole replies stopped)
+export async function precheckReply(p: { facts: string; answers: string; chat: string; reply: string[]; now?: string }): Promise<{ ok: boolean; problems: string[]; remove: number[]; repeat: number[] } | null> {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const ai = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST", signal: ctl.signal, headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+      body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "medium" }, instructions: PRECHECK_RULES,
+        input: [`الوقت الحين (مسقط): ${p.now || muscatStamp(Date.now())}`, "", "بيانات العقار اللي شافها العقل:", p.facts || "لا يوجد عقار محدد", "", "أجوبة أحمد المحفوظة:", p.answers || "لا يوجد", "",
+          "آخر المحادثة (الأقدم أولاً):", p.chat, "", "الرد اللي بينرسل (كل رسالة برقمها):", p.reply.map((r, i) => `[${i}] ${r}`).join("\n---\n")].join("\n"),
+        text: { format: { type: "json_schema", name: "precheck", strict: true, schema: { type: "object", additionalProperties: false, required: ["facts_wrong", "problems", "remove_lines", "repeat_lines"],
+          properties: { facts_wrong: { type: "boolean" }, problems: { type: "array", items: { type: "string" } }, remove_lines: { type: "array", items: { type: "integer" } }, repeat_lines: { type: "array", items: { type: "integer" } } } } } } }),
+    });
+    const j = await ai.json().catch(() => ({}));
+    if (!ai.ok) return null;
+    const o = JSON.parse(j.output_text || j.output?.flatMap((x: any) => x?.content || []).find((x: any) => x?.type === "output_text")?.text || "{}");
+    const idx = (a: any) => Array.isArray(a) ? a.map((x: any) => Number(x)).filter((x: number) => Number.isInteger(x) && x >= 0 && x < p.reply.length) : [];
+    return typeof o.facts_wrong === "boolean" ? { ok: !o.facts_wrong, problems: Array.isArray(o.problems) ? o.problems.map((x: any) => String(x).slice(0, 200)).slice(0, 5) : [],
+      remove: idx(o.remove_lines), repeat: idx(o.repeat_lines) } : null;
+  } catch (_) { return null; } finally { clearTimeout(t); }
+}
 // message times in Oman's clock for the visit classifier (UTC stamps made it guess the hour wrong, R165)
 export function muscatStamp(ts: any): string {
   const d = new Date(ts || 0); if (isNaN(d.getTime())) return String(ts || "").slice(0, 16);
@@ -2676,12 +2752,16 @@ Deno.serve(async (req) => {
   const watch = async () => { if (review) return; try { const v = await watchVisit(msg); if (v?.applied) console.log("[reply-agent] visit", v.event); } catch (e) { console.error("[reply-agent] visit", String((e as any)?.message || e)); } };
 
   // let the customer finish typing; only the newest inbound message is answered
-  if (!review && !resume) await sleep(DEBOUNCE_MS);
+  const due = body?.due === true;
+  if (!review && !resume && REPLY_DELAY_S > 0 && !due && Date.now() - new Date(msg.message_timestamp).getTime() < REPLY_DELAY_S * 1000) {
+    return json({ ok: true, deferred: "reply_due_tick" });
+  }
+  if (!review && !resume && !due && REPLY_DELAY_S <= 0) await sleep(DEBOUNCE_MS);
   const latest = await db.from("whatsapp_messages").select("id").eq("conversation_id", msg.conversation_id).eq("direction", "inbound")
     .order("message_timestamp", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (!review && latest.data?.id !== msg.id) return json({ ok: true, ignored: "superseded" });
   // a bare greeting is usually followed by the question: give the customer a little longer
-  if (!review && !resume) {
+  if (!review && !resume && !due) {
     const lo = await db.from("whatsapp_messages").select("message_timestamp").eq("conversation_id", msg.conversation_id).eq("direction", "outbound")
       .order("message_timestamp", { ascending: false }).limit(1).maybeSingle();
     const burst = await db.from("whatsapp_messages").select("body,message_type").eq("conversation_id", msg.conversation_id).eq("direction", "inbound")
@@ -3126,8 +3206,11 @@ Deno.serve(async (req) => {
       const oc = await db.from("whatsapp_conversations").select("id,route_key").eq("company_id", msg.company_id).eq("customer_wa_id", conv.customer_wa_id).neq("id", conv.id).neq("route_key", "owner").limit(1).maybeSingle();
       if (oc.data) {
         otherConvId = oc.data.id;
-        const om = await db.from("whatsapp_messages").select("direction,message_type,body,transcript").eq("conversation_id", oc.data.id).order("message_timestamp", { ascending: false }).limit(8);
-        otherRoute = `محادثة نفس العميل على الرقم الثاني (${oc.data.route_key === "barka" ? "بركاء" : "مسقط"}):\n` + (om.data || []).reverse().map((x: any) => `${x.direction === "inbound" ? "العميل" : "المكتب"}: ${short(x.transcript || x.body || `[${x.message_type}]`, 300)}`).join("\n");
+        const om = await db.from("whatsapp_messages").select("direction,message_type,body,transcript,message_timestamp").eq("conversation_id", oc.data.id).order("message_timestamp", { ascending: false }).limit(20);
+        // R167 (4 Dec 2026, owner هيثم 92288793 sent the deed, sketch and completion certificate on the old Muscat number; on the unified
+        // Barka number he would have been asked for them again): 20 messages with their day, attachments named, and what he sent
+        // there is never asked again.
+        otherRoute = `محادثة نفس العميل على الرقم الثاني (${oc.data.route_key === "barka" ? "بركاء" : "مسقط"}، الأقدم أولاً). هذي نفس المحادثة معه: أي شي أرسله أو قاله هناك (أوراق، صور، سعر، اسم، موعد) معروف، لا تطلبه منه مرة ثانية ولا تسأله عنه، وكمّل من وين وصلنا (R167):\n` + (om.data || []).reverse().map((x: any) => `[${muscatStamp(x.message_timestamp)}] ${x.direction === "inbound" ? "العميل" : "المكتب"}: ${short(x.transcript || x.body || (({ image: "[صورة أرسلها]", document: "[ملف أرسله: مستند/ملكية/كروكي]", video: "[فيديو]", audio: "[صوتية]", location: "[لوكيشن]", sticker: "[ملصق]" } as any)[String(x.message_type || "")] || `[${x.message_type}]`), 300)}`).join("\n");
       }
     } catch (_) { /* optional */ }
     // Dry run 10 Nov: a buyer standing at the location we sent was told «انباعت، الموقع كان لها» although that map belonged to the
@@ -4153,6 +4236,23 @@ Deno.serve(async (req) => {
       rentGuard(out, prop, history.slice(bs150).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" "),
         history.filter((h: any) => h.direction === "outbound").slice(-20).map((h: any) => String(h.body || "")));
     } catch (e) { console.error("[reply-agent] rent guard", String((e as any)?.message || e)); }
+    // R169: the trial pre-send check on risky replies (precheckReply above)
+    if (!redo && precheckWanted(out, out.reply_messages || [])) {
+      const chat = history.slice(-14).map((h: any) => `${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(h.transcript || h.body || `[${h.message_type}]`, 300)}`).join("\n");
+      // the checker sees what the agent saw: every listing's full line (ad text included) and, for project talk, the investor knowledge
+      const listing = props.map((p: any) => short(propLine(p), 1800)).join("\n").slice(0, 40000);
+      const projTalk = /هيثم|صبور|مشروع|تاور|المطور|استثمار|فندقي/.test(out.reply_messages.join("\n")) || out.category === "investor";
+      const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين:\n${listing || "لا يوجد"}${projTalk && INVESTOR_KNOWLEDGE ? `\n\nمعلومات المشاريع (مدينة السلطان هيثم وغيرها):\n${short(INVESTOR_KNOWLEDGE, 12000)}` : ""}`, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
+        chat: `${otherRoute ? otherRoute + "\n\n" : ""}${chat}`, reply: out.reply_messages });
+      out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, repeat: pc.repeat, reply: out.reply_messages } : { error: true };
+      if (pc) {
+        const v = precheckVerdict(out.reply_messages, pc);
+        if (v.stop) {
+          out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true; actionMsgs.length = 0;
+          out.handoff_reason = `فحص المعلومات: (الفاحص قبل الإرسال وقّف الرد) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
+        } else if (v.kept.length < out.reply_messages.length) { out.reply_messages = v.kept; out.guard_precheck_trimmed = true; }
+      }
+    }
     const autoSend = !review && rt.reply_agent_mode === "approval" && !!rule && out.reply_messages.length > 0 && !staleNone
       && ["none", "handoff"].includes(out.action) && (ruleAuto || (rt.auto_send_categories || []).includes(out.category));
     // R134: what the agent was shown about the property it answered on (saved answers and distances included), so the reply

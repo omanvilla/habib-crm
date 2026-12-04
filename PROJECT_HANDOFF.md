@@ -1085,3 +1085,20 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 ## 4 Dec 2026 (9:13 PM Muscat): agent R160–R166 LIVE
 - Ahmed's card «انشر الحين». whatsapp-reply-agent v142 → v143, pinned to 58f3518 (PR #197). Rollback: 2e7e8f1. whatsapp-reply-audit RELEASES line added (R160–R166, R138, R147, R78).
 - Golden: 34/35 on 65e8637, which has the same agent code. Case 17 fails only in the evening.
+
+## 4 Dec 2026 (~9:30 PM Muscat): R167, the agent reads the other-number chat properly (branch, NOT live)
+- Found from owner Haitham 92288793: his papers are on the old Muscat chat. The agent already saw the other-number chat, but only 8 messages, with no dates, and files showed as «[document]». It also never said «don't ask again».
+- Now it reads 20 messages with Muscat stamps, and attachments are named («[ملف أرسله: مستند/ملكية/كروكي]», «[صورة أرسلها]»). It is told that what the customer sent or said there is known and must not be asked again.
+- Dry run on Kareem's Barka chat: it knew from the Muscat chat that the land was sold.
+- Same chat, separate issue: owner_docs_queue sent the docs reminder to broker 96270588 on Barka 4 Dec 05:30Z, after he had said on Muscat «كل اللي معي رسلتله». SQL204 counts asks and replies per client; his «رسلتله» is text, not a file.
+- **R168 / SQL212 (same branch):** replies wait about 3 minutes after the customer's last message, per Ahmed 4 Dec. The agent returns `deferred` while the message is younger than REPLY_DELAY_S (180). `crm_repair_private.reply_due_tick` runs every minute; it calls the agent once with `due:true` for each conversation's newest inbound message that is 3–20 minutes old and has no draft (`reply_due_calls`). Checked: over the last 6 hours the old agent left 0 newest messages without a draft, so the tick does nothing with the old agent. **Order:** apply SQL212 BEFORE the agent deploy, or deferred messages are never answered. Rollback: REPLY_DELAY_S=0 or the agent rollback first, then SQL212 rollback.
+- SQL212 APPLIED 4 Dec ~17:33Z through the Supabase SQL editor in Ahmed's Chrome (route in memory ddl-apply-route), with RLS enabled on reply_due_calls. Thread sessions get an approval prompt on apply_migration and DDL execute_sql that never reaches Ahmed.
+
+## 4 Dec 2026 (night): R169 checker tuned, saved answers aligned (branch, NOT live)
+- Golden on 26aa7f3: the pre-send checker stopped 7 correct replies (Rumais name for Hai Asim (R44), day-visit hours, «شوف العقار أول…», the reason question, nearest-offer, «مب تابع لنا», a clarifying «تقصد باكر؟»). The prompt now says it judges property facts and figures only, and lists the office policies that pass. Attachments it can't see are not «invented».
+- Yousef dry run (c338f7fc) on 26aa7f3: «الخرائط ما نرسلها على الواتساب» + «إذا تحتاجها للبنك المستندات كاملة والخرائط تاخذها من المكتب لما تحجز» + visit line; checker ok.
+- Saved answers updated per Ahmed 4 Dec (documents are handed in the office on booking, for the bank; the 72k villa is not finished, completion certificate later): 0191c68a (papers, 72k), 29ccdfa0 (maps, 72k), 81807e8f (maps, 64k, same wording).
+- brain.ts line «الكروكي نسلمه للمشتري بعدين … تقدر تشوفها وقت الزيارة» still says documents are seen at the visit; the change to «تاخذها من المكتب لما تحجز» is a brain publish, so it waits for Ahmed's morning button.
+- Checker rounds on the golden set (4 Dec night): 26aa7f3 25/32 (7 correct replies stopped) → 5d66502 30/32 → 4c079b1 30/32 → 3e21832 27/32 → e9e9d98 31/32 → 0f40b81 31/32 → a93528a (final). What changed: (1) facts only, office policies listed as allowed; (2) a repeated ask only drops its own line and never stops a reply (`precheckVerdict`); (3) it sees the Muscat time, every listing's full line and, for project talk, the investor knowledge; (4) medium reasoning, 45 s timeout (on error the reply goes as before).
+- Haitham 92288793 chat: direct_contact_kind=owner, mute reason «مالك … مرام تتصل الأحد» (consistency_check had it as chat_muted_by_audit_waiting).
+- Supabase write tools set to «Always allow» by Ahmed 4 Dec 17:47Z.

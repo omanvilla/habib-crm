@@ -81,3 +81,35 @@ test('R165: a visit happening now is saved at the current Muscat hour; the class
   assert(/const time = out\.event === "agreed" && immediate \? nowHM/.test(idx));
   assert(idx.indexOf('const immediate = /(الحين')<idx.indexOf('return { ...out, time_final: time, applied: false }'));
 });
+test('R167: the other number chat is read with 20 messages, days and named attachments',()=>{
+  assert(idx.includes('.eq("conversation_id", oc.data.id).order("message_timestamp", { ascending: false }).limit(20)'));
+  assert(idx.includes('لا تطلبه منه مرة ثانية') && idx.includes('[ملف أرسله: مستند/ملكية/كروكي]') && idx.includes('(R167)'));
+});
+test('R168: replies wait about 3 minutes; the due tick answers, REPLY_DELAY_S=0 is the old wait',()=>{
+  assert(/const REPLY_DELAY_S = Number\(Deno\.env\.get\("REPLY_DELAY_S"\) \?\? 180\)/.test(idx));
+  assert(idx.includes('return json({ ok: true, deferred: "reply_due_tick" })'));
+  assert(idx.includes('if (!review && !resume && !due && REPLY_DELAY_S <= 0) await sleep(DEBOUNCE_MS);'));
+  const sql=fs.readFileSync('db/changes/212-reply-due-tick.forward.sql','utf8');
+  assert(sql.includes("'due', true") && sql.includes("interval '180 seconds'") && sql.includes('reply_due_calls'));
+});
+test('R169: risky replies (a figure, an owner, a property fact) go through the pre-send check; plain ones do not',()=>{
+  const {precheckWanted}=new Function(strip(grab('export const PRECHECK_FACT','const PRECHECK_RULES')).replace(/: string\[\]/g,'').replace(/\): boolean \{/g,'){')+';return {precheckWanted};')();
+  assert.equal(precheckWanted({category:'buyer'},['الفيلا بـ 64 الف']),true);
+  assert.equal(precheckWanted({category:'seller'},['تمام']),true);
+  assert.equal(precheckWanted({category:'buyer'},['حياك الله']),false);
+  assert.equal(precheckWanted({category:'buyer'},[]),false);
+  assert(idx.includes('(الفاحص قبل الإرسال وقّف الرد)') && idx.includes('out.precheck = pc ?'));
+});
+test('R169 verdict: a wrong fact stops or trims; a repeated ask only drops its line and never stops the reply',()=>{
+  const src=grab('export function precheckVerdict','// facts_wrong may stop the reply;').replace(/export /g,'')
+    .replace(/\(reply: string\[\], pc: \{[^}]*\}\): \{[^}]*\} \{/,'(reply, pc) {').replace(/new Set<number>/g,'new Set');
+  const {precheckVerdict}=new Function(src+';return {precheckVerdict};')();
+  const r=['a','b','c'];
+  assert.deepStrictEqual(precheckVerdict(r,{ok:false,remove:[],repeat:[]}),{stop:true,kept:[]});
+  assert.deepStrictEqual(precheckVerdict(r,{ok:false,remove:[1],repeat:[]}),{stop:false,kept:['a','c']});
+  assert.deepStrictEqual(precheckVerdict(r,{ok:false,remove:[0,1,2],repeat:[]}),{stop:true,kept:[]});
+  assert.deepStrictEqual(precheckVerdict(r,{ok:true,remove:[],repeat:[2]}),{stop:false,kept:['a','b']});
+  // a reply that is only the repeated question goes as it is (no handoff for a question)
+  assert.deepStrictEqual(precheckVerdict(['متى يناسبك تزور ؟'],{ok:true,remove:[],repeat:[0]}),{stop:false,kept:['متى يناسبك تزور ؟']});
+  assert(idx.includes('reasoning: { effort: "medium" }, instructions: PRECHECK_RULES'));
+});
