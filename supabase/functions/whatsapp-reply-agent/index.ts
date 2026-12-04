@@ -2517,44 +2517,63 @@ export function precheckWanted(out: any, texts: string[]): boolean {
   if (["seller", "owner", "broker"].includes(String(out?.category || "")) || out?.owner_offer) return true;
   return texts.some((t) => PRECHECK_FACT.test(String(t || "")));
 }
-const PRECHECK_RULES = `أنت مدقق قبل الإرسال لمكتب عقار في عمان (أبناء حبيب). عندك: بيانات العقار اللي شافها العقل، وأجوبة أحمد المحفوظة، وآخر المحادثة، والرد اللي العقل بيرسله.
-وقّف الرد (ok=false) بس لو فيه غلط واضح من هذي:
-1. رقم أو معلومة (سعر، مساحة، غرف، تسليم، كهرباء/ماي، أوراق، مسافة، شي في العقار) مو مكتوبة في بيانات العقار ولا في أجوبة أحمد ولا في كلام العميل، أو تخالفها.
+const PRECHECK_RULES = `أنت مدقق قبل الإرسال لمكتب عقار في عمان (أبناء حبيب). عندك: الوقت الحين، وبيانات العقار اللي شافها العقل، وقائمة كل العقارات المتاحة، وأجوبة أحمد المحفوظة، وآخر المحادثة، والرد اللي العقل بيرسله.
+شغلك نوعين بس:
+أ) غلط معلومة (facts_wrong=true): غلط واضح من هذي:
+1. رقم أو معلومة (سعر، مساحة، غرف، تسليم، كهرباء/ماي، أوراق، مسافة، شي في العقار) مو مكتوبة في بيانات العقار ولا في القائمة ولا في أجوبة أحمد ولا في كلام العميل، أو تخالفها.
 2. تفاوض أو سعر نهائي أو «آخر سعر» أو تخفيض على الواتساب، أو رقم عمولة.
 3. لمالك: ذكر بيعة أو صفقة حقيقية لعقار ثاني (سعرها أو تاريخها أو صاحبها).
-4. يطلب من العميل شي هو أرسله أو قاله قبل في المحادثة، أو يسأله سؤال جاوب عليه.
-5. يرد على عقار ثاني غير اللي يسأل عنه العميل.
-شغلك معلومات العقار والأرقام بس. طريقة الشغل وسياسات المكتب مب شغلك، وهذي كلها صح ولا توقفها:
+4. يرد على عقار ثاني غير اللي يسأل عنه العميل.
+ب) طلب مكرر (repeat_lines): رسالة تطلب من العميل نفس الشي اللي أرسله أو قاله بالضبط (مستند، صورة، اسم، ميزانية). سؤال الزيارة أو الموعد مب تكرار إلا لو العميل قال يوم وساعة جاية واضحة والرد يسأله «متى» من جديد.
+سياسات المكتب مب شغلك، وهذي كلها صح:
 - «حي عاصم» نكتبه للعميل «الرميس» (نفس المنطقة).
-- الزيارات بالنهار (من الصبح لين العصر)، واقتراح وقت زيارة، واسمك الكريم.
+- الزيارات بالنهار (من الصبح لين العصر)، واقتراح وقت زيارة، و«الساعة كذا فاتت» لو الوقت الحين بعدها، واسمك الكريم.
 - «شوف العقار أول واذا ناسبك نتكلم في السعر»: هذا مب تفاوض.
-- سؤال الأسباب «ليش ما ناسبتك» بعد ما العميل قال ما ناسبته: هذا مطلوب، مب تكرار.
+- سؤال الأسباب «ليش ما ناسبتك» بعد ما العميل قال ما ناسبته: هذا مطلوب.
 - عرض أقرب عقار متاح حتى لو مب مطابق طلبه كامل، وسؤال الميزانية أو المنطقة.
-- عقار من قائمة «كل العقارات المتاحة الحين» بسعره ومنطقته صح، و«ما متوفر» لنوع مب موجود في القائمة صح.
+- عقار من القائمة بسعره ومنطقته صح، و«ما متوفر» لنوع مب موجود في القائمة صح.
 - «هذا الإعلان أو الفيديو مب تابع لنا»، والرقم الموحد 92344273.
 - الخرائط والمستندات ما تنرسل بالواتساب وتنعطى في المكتب، والعزومة للمكتب.
-- سؤال توضيح للعميل («تقصد باكر الساعة 4 ؟»، «أي فيلا ؟»): هذا سؤال مب معلومة.
-- العميل ممكن أرسل صورة أو فيديو أو صوتية انت ما تشوفها (تطلع لك [image] أو [video] أو [audio]): اللي يقوله الرد عن محتواها مب اختراع.
-البند 4 بس لو العميل أرسل أو قال نفس الشي المطلوب بالضبط (مستند، صورة، اسم، ميزانية، موعد).
-لا توقف الرد عشان الأسلوب أو الصياغة أو لأنه ناقص شوي. لو مو متأكد إنه غلط، ok=true.
+- سؤال توضيح («تقصد باكر الساعة 4 ؟»، «أي فيلا ؟»)، واللوكيشن اللي ما انرسل (يتعامل معه النظام).
+- العميل ممكن أرسل صورة أو فيديو أو صوتية انت ما تشوفها ([image] أو [video] أو [audio]): اللي يقوله الرد عن محتواها مب اختراع.
+لا تحكم على الأسلوب أو الصياغة أو النقص. لو مو متأكد، facts_wrong=false.
 problems: كل غلط في سطر قصير بالعربي يقول وش الغلط بالضبط.
-remove_lines: لو الغلط كله في رسالة أو رسالتين من الرد (مثل سؤال مكرر) وباقي الرد سليم ومفيد بروحه، حط أرقام هذي الرسايل (أول رسالة 0)، والباقي ينرسل بدونها. لو الغلط في كل الرد أو الباقي ما له معنى بدونها، خلها فاضية.`;
-export async function precheckReply(p: { facts: string; answers: string; chat: string; reply: string[] }): Promise<{ ok: boolean; problems: string[]; remove: number[] } | null> {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
+remove_lines: لغلط المعلومة، لو الغلط كله في رسالة أو رسالتين وباقي الرد سليم ومفيد بروحه، أرقام هذي الرسايل (أول رسالة 0). لو الغلط في كل الرد، فاضية.
+repeat_lines: أرقام رسايل الطلب المكرر.`;
+// R169 verdict: a wrong fact in one or two lines drops those lines when the rest stands; a wrong fact elsewhere stops the reply;
+// a repeated ask only drops its own line, and if nothing would be left the reply goes as it is
+export function precheckVerdict(reply: string[], pc: { ok: boolean; remove: number[]; repeat: number[] }): { stop: boolean; kept: string[] } {
+  let drop = new Set<number>(pc.repeat);
+  if (!pc.ok) {
+    if (!pc.remove.length) return { stop: true, kept: [] };
+    pc.remove.forEach((i) => drop.add(i));
+    const k = reply.filter((_, i) => !drop.has(i));
+    if (k.length) return { stop: false, kept: k };
+    const k2 = reply.filter((_, i) => !pc.remove.includes(i));
+    return k2.length ? { stop: false, kept: k2 } : { stop: true, kept: [] };
+  }
+  const k = reply.filter((_, i) => !drop.has(i));
+  return { stop: false, kept: k.length ? k : reply };
+}
+// facts_wrong may stop the reply; a repeated ask only drops its own line and never stops the reply (golden 4 Dec: visit
+// questions were taken for repeats and whole replies stopped)
+export async function precheckReply(p: { facts: string; answers: string; chat: string; reply: string[]; now?: string }): Promise<{ ok: boolean; problems: string[]; remove: number[]; repeat: number[] } | null> {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
   try {
     const ai = await fetch("https://api.openai.com/v1/responses", {
       method: "POST", signal: ctl.signal, headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
-      body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: PRECHECK_RULES,
-        input: ["بيانات العقار اللي شافها العقل:", p.facts || "لا يوجد عقار محدد", "", "أجوبة أحمد المحفوظة:", p.answers || "لا يوجد", "",
+      body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "medium" }, instructions: PRECHECK_RULES,
+        input: [`الوقت الحين (مسقط): ${p.now || muscatStamp(Date.now())}`, "", "بيانات العقار اللي شافها العقل:", p.facts || "لا يوجد عقار محدد", "", "أجوبة أحمد المحفوظة:", p.answers || "لا يوجد", "",
           "آخر المحادثة (الأقدم أولاً):", p.chat, "", "الرد اللي بينرسل (كل رسالة برقمها):", p.reply.map((r, i) => `[${i}] ${r}`).join("\n---\n")].join("\n"),
-        text: { format: { type: "json_schema", name: "precheck", strict: true, schema: { type: "object", additionalProperties: false, required: ["ok", "problems", "remove_lines"],
-          properties: { ok: { type: "boolean" }, problems: { type: "array", items: { type: "string" } }, remove_lines: { type: "array", items: { type: "integer" } } } } } } }),
+        text: { format: { type: "json_schema", name: "precheck", strict: true, schema: { type: "object", additionalProperties: false, required: ["facts_wrong", "problems", "remove_lines", "repeat_lines"],
+          properties: { facts_wrong: { type: "boolean" }, problems: { type: "array", items: { type: "string" } }, remove_lines: { type: "array", items: { type: "integer" } }, repeat_lines: { type: "array", items: { type: "integer" } } } } } } }),
     });
     const j = await ai.json().catch(() => ({}));
     if (!ai.ok) return null;
     const o = JSON.parse(j.output_text || j.output?.flatMap((x: any) => x?.content || []).find((x: any) => x?.type === "output_text")?.text || "{}");
-    return typeof o.ok === "boolean" ? { ok: o.ok, problems: Array.isArray(o.problems) ? o.problems.map((x: any) => String(x).slice(0, 200)).slice(0, 5) : [],
-      remove: Array.isArray(o.remove_lines) ? o.remove_lines.map((x: any) => Number(x)).filter((x: number) => Number.isInteger(x) && x >= 0 && x < p.reply.length) : [] } : null;
+    const idx = (a: any) => Array.isArray(a) ? a.map((x: any) => Number(x)).filter((x: number) => Number.isInteger(x) && x >= 0 && x < p.reply.length) : [];
+    return typeof o.facts_wrong === "boolean" ? { ok: !o.facts_wrong, problems: Array.isArray(o.problems) ? o.problems.map((x: any) => String(x).slice(0, 200)).slice(0, 5) : [],
+      remove: idx(o.remove_lines), repeat: idx(o.repeat_lines) } : null;
   } catch (_) { return null; } finally { clearTimeout(t); }
 }
 // message times in Oman's clock for the visit classifier (UTC stamps made it guess the hour wrong, R165)
@@ -4218,16 +4237,16 @@ Deno.serve(async (req) => {
     // R169: the trial pre-send check on risky replies (precheckReply above)
     if (!redo && precheckWanted(out, out.reply_messages || [])) {
       const chat = history.slice(-14).map((h: any) => `${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(h.transcript || h.body || `[${h.message_type}]`, 300)}`).join("\n");
-      const listing = props.map((p: any) => short(propLine(p).split("\n")[0], 200)).join("\n").slice(0, 6000);
+      const listing = props.map((p: any) => short(propLine(p).split("\n")[0], 600)).join("\n").slice(0, 14000);
       const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين (مختصرة):\n${listing || "لا يوجد"}`, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
         chat: `${otherRoute ? otherRoute + "\n\n" : ""}${chat}`, reply: out.reply_messages });
-      out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, reply: out.reply_messages } : { error: true };
-      // a wrong line alone (a repeated question) is taken out and the rest goes; anything else stops the whole reply
-      const kept = pc && !pc.ok && pc.remove.length ? out.reply_messages.filter((_: string, i: number) => !pc.remove.includes(i)) : [];
-      if (pc && !pc.ok && kept.length) { out.reply_messages = kept; out.guard_precheck_trimmed = true; }
-      else if (pc && !pc.ok) {
-        out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true; actionMsgs.length = 0;
-        out.handoff_reason = `فحص المعلومات: (الفاحص قبل الإرسال وقّف الرد) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
+      out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, repeat: pc.repeat, reply: out.reply_messages } : { error: true };
+      if (pc) {
+        const v = precheckVerdict(out.reply_messages, pc);
+        if (v.stop) {
+          out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true; actionMsgs.length = 0;
+          out.handoff_reason = `فحص المعلومات: (الفاحص قبل الإرسال وقّف الرد) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
+        } else if (v.kept.length < out.reply_messages.length) { out.reply_messages = v.kept; out.guard_precheck_trimmed = true; }
       }
     }
     const autoSend = !review && rt.reply_agent_mode === "approval" && !!rule && out.reply_messages.length > 0 && !staleNone

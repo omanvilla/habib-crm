@@ -100,3 +100,16 @@ test('R169: risky replies (a figure, an owner, a property fact) go through the p
   assert.equal(precheckWanted({category:'buyer'},[]),false);
   assert(idx.includes('(الفاحص قبل الإرسال وقّف الرد)') && idx.includes('out.precheck = pc ?'));
 });
+test('R169 verdict: a wrong fact stops or trims; a repeated ask only drops its line and never stops the reply',()=>{
+  const src=grab('export function precheckVerdict','// facts_wrong may stop the reply;').replace(/export /g,'')
+    .replace(/\(reply: string\[\], pc: \{[^}]*\}\): \{[^}]*\} \{/,'(reply, pc) {').replace(/new Set<number>/g,'new Set');
+  const {precheckVerdict}=new Function(src+';return {precheckVerdict};')();
+  const r=['a','b','c'];
+  assert.deepStrictEqual(precheckVerdict(r,{ok:false,remove:[],repeat:[]}),{stop:true,kept:[]});
+  assert.deepStrictEqual(precheckVerdict(r,{ok:false,remove:[1],repeat:[]}),{stop:false,kept:['a','c']});
+  assert.deepStrictEqual(precheckVerdict(r,{ok:false,remove:[0,1,2],repeat:[]}),{stop:true,kept:[]});
+  assert.deepStrictEqual(precheckVerdict(r,{ok:true,remove:[],repeat:[2]}),{stop:false,kept:['a','b']});
+  // a reply that is only the repeated question goes as it is (no handoff for a question)
+  assert.deepStrictEqual(precheckVerdict(['متى يناسبك تزور ؟'],{ok:true,remove:[],repeat:[0]}),{stop:false,kept:['متى يناسبك تزور ؟']});
+  assert(idx.includes('reasoning: { effort: "medium" }, instructions: PRECHECK_RULES'));
+});
