@@ -112,6 +112,13 @@ const OUR_HOUR = /الساع[ةه]\s*[0-9٠-٩]|[0-9٠-٩]\s*(العصر|الص�
 const HOUR_SAID = /((ال)?ساع[ةه]|على|حدود|حوالي|حوالى|تقريبا|تقريباً)\s*[0-9٠-٩]|(^|\s)س\s*[0-9٠-٩]|[0-9٠-٩]\s*(ونص|العصر|الصبح|الصباح|المغرب|المسا|الظهر|الليل|م(\s|$)|ص(\s|$)|pm|am)|(^|\n)\s*[0-9٠-٩]{1,2}([:.][0-9٠-٩]{2})?\s*(\n|$)|العصر|الصبح|الصباح|الفجر|الضحى|المغرب|العشا|الظهر|الليل|المسا|الحين|ال[اآ]ن|ذلحين|هالحين|(^|\s)تو(\s|$)|طالع|في\s*الطريق|جاي/;
 const OWNER_TIME_LINE ="تواصل مع صاحب العقار مباشرة ونسق معه وقت الزيارة";
 const REASON_Q = /الاسباب|ليش\s*ما\s*ناسب/;
+// R78 is about one property and one visit: «once» counts the last 21 days only (R162, 4 Dec 2026: محسن was asked on 8 Oct about
+// another villa, so his «ما واجد تناسبني» of 2 Dec about the 72k villa got nothing). Ahmed 3 Dec: a refusal gets its reason asked.
+export function reasonAskedRecently(history: any[]): boolean {
+  const since = Date.now() - 21 * 864e5;
+  return (history || []).some((h: any) => h.direction === "outbound" && REASON_Q.test(String(h.body || ""))
+    && new Date(h.message_timestamp || h.created_at || Date.now()).getTime() >= since);
+}
 const VISIT_Q = /(تزور|تزورون|تزورين)\s*؟/;
 // c: { history, burstSaid, prop, visitedProp, visitedAny, saidVisited, handoffOpen, hardHandoff }. Returns the reply lines; marks out.
 // R115 (18 Nov audit): a client who never visited answers our «… انحجزت» + «تحب تشوف خيارات ثانية ؟» with «نعم» / «صورة
@@ -1099,7 +1106,7 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     out.guard_nothing_said = true; return [];
   }
   // R78 (Ahmed: «يسأل مره اخيره عن السبب واذا ما جاوب ما يضغط عليه»): why the property did not suit is asked once in a chat
-  if (texts.some((t) => REASON_Q.test(t)) && c.history.some((h: any) => h.direction === "outbound" && REASON_Q.test(String(h.body || "")))) {
+  if (texts.some((t) => REASON_Q.test(t)) && reasonAskedRecently(c.history)) {
     texts = texts.filter((t) => !REASON_Q.test(t)); out.guard_reason_once = true;
   }
   // R11 day words (used by R74 below and by R11 further down; declared here so both read the same ones)
@@ -2495,6 +2502,11 @@ property_id: id العقار من القائمة، بس إذا واضح من ا�
 date بصيغة YYYY-MM-DD حسب تاريخ اليوم المكتوب. time بصيغة HH:MM إذا مذكور، وإلا null (العصر=16:00، المغرب=18:00، الصبح=10:00).
 confidence من 0 إلى 1. note سطر قصير بالعربي عن اللي قاله العميل، بدون أسماء.`;
 
+// message times in Oman's clock for the visit classifier (UTC stamps made it guess the hour wrong, R165)
+export function muscatStamp(ts: any): string {
+  const d = new Date(ts || 0); if (isNaN(d.getTime())) return String(ts || "").slice(0, 16);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Muscat", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(d).replace(",", "");
+}
 async function watchVisit(msg: any, dry = false) {
   const hist = await db.from("whatsapp_messages").select("direction,actor_type,message_type,body,transcript,message_timestamp")
     .eq("conversation_id", msg.conversation_id).lte("message_timestamp", msg.message_timestamp).order("message_timestamp", { ascending: false }).limit(16);
@@ -2514,7 +2526,7 @@ async function watchVisit(msg: any, dry = false) {
     props.map((p: any) => `- id=${p.id} | ${typeAr(p.type)} ${p.listing_purpose === "rent" ? "للإيجار" : "للبيع"} | ${p.area} | ${Number(p.price || 0).toLocaleString("en-US")} | ${p.bedrooms || "?"} غرف | أرض ${p.land_size || "?"}م`).join("\n"),
     "", "مواعيد مسجلة الحين لهذا العميل:", (openR.data || []).map((v: any) => `- ${v.property_id} يوم ${v.viewing_date} الساعة ${String(v.viewing_time || "غير محددة").slice(0, 5)}`).join("\n") || "لا يوجد",
     "", "المحادثة (الأقدم أولاً):",
-    rows.map((h: any) => `[${String(h.message_timestamp).slice(0, 16)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${h.direction === "inbound" && isAdButtonR149(String(h.transcript || h.body || "")) ? `[ضغط زر جاهز في الإعلان: «${short(h.body, 80)}»، مو موعد]` : short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
+    rows.map((h: any) => `[${muscatStamp(h.message_timestamp)}] ${h.direction === "inbound" ? "العميل" : "المكتب"}: ${h.direction === "inbound" && isAdButtonR149(String(h.transcript || h.body || "")) ? `[ضغط زر جاهز في الإعلان: «${short(h.body, 80)}»، مو موعد]` : short(h.transcript || h.body || `[${h.message_type}]`, 400)}`).join("\n")].join("\n");
   const ai = await fetch("https://api.openai.com/v1/responses", {
     method: "POST", headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
     body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: VISIT_RULES, input, text: { format: { type: "json_schema", name: "visit_event", strict: true, schema: visitSchema } } }),
@@ -2522,7 +2534,12 @@ async function watchVisit(msg: any, dry = false) {
   const p = await ai.json().catch(() => ({}));
   if (!ai.ok) throw new Error(p?.error?.message || `openai_${ai.status}`);
   const out = JSON.parse(p.output_text || p.output?.flatMap((x: any) => x?.content || []).find((x: any) => x?.type === "output_text")?.text || "{}");
-  if (dry || out.event === "none" || !(out.confidence >= 0.7)) return { ...out, applied: false };
+  const immediate = /(الحين|الان|الآن|طالع|وصلت|وصلنا|(موجود|واقف)\s*(حالياً|حاليا)?\s*(جنب|عند|قدام)|جالس\s*[اأ]شوف|مفتاح|حصلته|حصلناه|دخلت|دخلنا|(احنا|إحنا|نحن|انا|أنا)\s*عند\s*(ال)?(فيلا|فل[ةه]|بيت))/.test(lastIn) && !/بكر|باكر|العصر|الصبح|المغرب|الظهر/.test(lastIn);
+  const nowHM = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+  // R165 (4 Dec 2026, سالم «حصلته المفتاح» at 12:24 Muscat was read as a visit at 07:30): a visit happening now is at the
+  // current Muscat time, whatever hour the classifier guessed
+  const time = out.event === "agreed" && immediate ? nowHM : (/^([01]\d|2[0-3]):[0-5]\d$/.test(out.time || "") ? out.time : null);
+  if (dry || out.event === "none" || !(out.confidence >= 0.7)) return { ...out, time_final: time, applied: false };
   // one saved visit: a change with no clear property is about that visit
   const only = (openR.data || []).length === 1 ? openR.data![0] : null;
   const open = (openR.data || []).find((v: any) => v.property_id === out.property_id) || (!props.some((x: any) => x.id === out.property_id) ? only : null);
@@ -2533,9 +2550,6 @@ async function watchVisit(msg: any, dry = false) {
   // "الحين" / "طالع" / "بروح الحين" (8 Nov, Ahmed): the visit is now, so it is recorded at the current Muscat time, not a guessed 16:00
   // (17 Nov, e06229f1 «أنا موجود جنب الفيلا… إذا تأذن لي إني أدخل»: saved at 16:00 with «الساعة ما تحددت», so the opinion
   // question went 5 minutes later while he was inside. Standing by the property is now too.)
-  const immediate = /(الحين|الان|الآن|طالع|وصلت|وصلنا|(موجود|واقف)\s*(حالياً|حاليا)?\s*(جنب|عند|قدام)|جالس\s*[اأ]شوف|مفتاح|حصلته|حصلناه|دخلت|دخلنا|(احنا|إحنا|نحن|انا|أنا)\s*عند\s*(ال)?(فيلا|فل[ةه]|بيت))/.test(lastIn) && !/بكر|باكر|العصر|الصبح|المغرب|الظهر/.test(lastIn);
-  const nowHM = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Muscat", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
-  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(out.time || "") ? out.time : (out.event === "agreed" && immediate ? nowHM : null);
   const provenance = { created_via: "whatsapp_ai", source_whatsapp_message_id: msg.id, auto_confidence: out.confidence };
   let w: any = null;
   if (out.event === "agreed") {
@@ -3967,7 +3981,7 @@ Deno.serve(async (req) => {
     // R162: «ما ناسبتني» left unanswered under a sticker gets the reason question (asked once in a chat, R78)
     if (!redo && !ignored && !texts.length && out.action === "none" && ["buyer", "tenant"].includes(String(out.category))) {
       const st = stickerAfterText(history, msg.id);
-      if (st && NOT_SUIT_R162.test(st) && !history.some((h: any) => h.direction === "outbound" && REASON_Q.test(String(h.body || "")))) {
+      if (st && NOT_SUIT_R162.test(st) && !reasonAskedRecently(history)) {
         const noun = r138Noun(prop?.type);
         texts = [`اذا ما عليك امر ممكن تذكر لي الاسباب ليش ما ${noun === "البيت" ? "ناسبك البيت" : `ناسبتك ${noun || "الفيلا"}`} ؟`]; out.guard_r162 = true;
       }

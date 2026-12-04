@@ -67,3 +67,17 @@ test('R161 screen: quoted messages older than the page come with it and are draw
   const inbox=fs.readFileSync('supabase/functions/whatsapp-inbox/index.ts','utf8'),chat=fs.readFileSync('crm-whatsapp-chat.js','utf8'),base=fs.readFileSync('app-base-v15.html','utf8');
   assert(inbox.includes('quoted,automation_events')); assert(chat.includes('waInboxQuoted')); assert(base.includes('waInboxQuoted=data.quoted||[]'));
 });
+test('R78/R162: the reason question counts once per 21 days, not forever (Mohsen asked 8 Oct about another villa)',()=>{
+  const {reasonAskedRecently}=new Function(strip(grab('const REASON_Q','const VISIT_Q'))+';return {reasonAskedRecently};')();
+  const old=[{direction:'outbound',body:'ممكن تذكريلي الاسباب اذا ما عليك امر',message_timestamp:new Date(Date.now()-57*864e5).toISOString()}];
+  assert.equal(reasonAskedRecently(old),false);
+  const recent=[{direction:'outbound',body:'ممكن تذكر لي الاسباب ليش ما ناسبتك الفيلا ؟',message_timestamp:new Date(Date.now()-3*864e5).toISOString()}];
+  assert.equal(reasonAskedRecently(recent),true);
+  assert(idx.includes('&& reasonAskedRecently(c.history)')); assert(idx.includes('!reasonAskedRecently(history)'));
+});
+test('R165: a visit happening now is saved at the current Muscat hour; the classifier sees Muscat times',()=>{
+  const {muscatStamp}=new Function(strip(grab('export function muscatStamp(','async function watchVisit('))+';return {muscatStamp};')();
+  assert.equal(muscatStamp('2026-12-02T08:47:09Z'),'2026-12-02 12:47');
+  assert(/const time = out\.event === "agreed" && immediate \? nowHM/.test(idx));
+  assert(idx.indexOf('const immediate = /(الحين')<idx.indexOf('return { ...out, time_final: time, applied: false }'));
+});
