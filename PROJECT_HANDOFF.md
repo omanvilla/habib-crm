@@ -14,12 +14,13 @@
 ---
 
 ## 4 Dec 2026 (night) — Clear alerts for Ahmed (SQL214, rulebook 1.22, order 18)
+- Sent to Ahmed on the Muscat line 18:15 UTC: one message with the 12 clients waiting >12h (event backlog_12h:2026-12-04).
 - Ahmed 10:03 PM: «وصلني بس واحد تنبيه … الرسالة … تكون اوضح … انا فاهم ايش موضوعه بالضبط». The one alert he got was the only one queued (17:37 UTC digest, Hussein Khamis). Earlier alerts today were sent before the Muscat route switch, from Barka.
 - **SQL213:** already live (trigger `owner_alert_line_flush` = 1, reply_watch owner guard present).
 - **SQL214 (live):** `crm_repair_private.owner_alert_card(conv, kind, mins, note)` builds every chat alert in one shape: headline (who + what), 📝 topic (handoff text without «[…]» markers or «(R…)»), 🏠 property (latest `property_inquiries` → `properties.title`; owners: owned property), 💬 last inbound message, ⏱ waiting time (`ar_duration`, Arabic plurals) · branch, 👉 exact action, wa.me link. Used by `reply_watch` (waiting / owner_wait / audit_wait / loc_promise + SQL208 digest, now numbered with separators, 6 cards max) and `manual_hold_takeover_tick` ('takeover'). Service-only wrapper `public.owner_alert_card_service` (granted to service_role only) for the edge function. Helpers `ar_cut` (word-boundary cut with …).
 - **whatsapp-owner-hot-alert:** hot alert text from the same card (legacy text as fallback if the RPC fails); `notify_owner` text limit 900 → 3800 (the digest was being cut); the queued-alert release: one alert goes out as is + «🕒 هذا التنبيه من 9:37 المسا، وتأخر لأن الخط كان مسكر», several go under «📬 N تنبيهات تأخرت …» oldest first with separators.
 - **Not yet on the card (generic text, not per-chat):** viewing_notice, reply_audit_report, price_study_*, hot_notification_to_whatsapp, day_task_alert_send, missed_call_notify, agreement_ending_whatsapp, locked_visit_tick, owner_question_tick, property_alerts_run. Next step if Ahmed wants: same headline/👉 shape for those.
-- Morning report trig_01MvGE5PtESCPJ1D8LuvtB3V: line every 14 days from 4 Dec (16 Dec, 30 Dec…): open Muscat WhatsApp Business on the Realme phone (Meta coexistence condition).
+- Morning report **recreated as trig_01Ckc9SQtHWmimSGZin7uXTR** (old trig_01MvGE5PtESCPJ1D8LuvtB3V disabled, not deleted; fresh-session routines can't be edited in place): line every 14 days from 4 Dec (16 Dec, 30 Dec…): open Muscat WhatsApp Business on the Realme phone (Meta coexistence condition).
 
 ## 4 Dec 2026 — Audit items executed (Ahmed «مبدئيا أنا موافق على كل شيء» 16:41) + Muscat alert line (SQL206–213; SQL212 belongs to another thread)
 - **Renumbered:** another thread took SQL204/205 the same hour; ours are SQL206 (instagram discovery hourly) and SQL207 (branch_monthly_targets to Jun 2027, single source for targets). Applied live under the names sql204_/sql205_ (noted in the files). Learning log row + rule: check `supabase_migrations.schema_migrations` and `origin/main` before taking a number.
