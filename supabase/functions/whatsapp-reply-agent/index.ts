@@ -2525,22 +2525,24 @@ const PRECHECK_RULES = `أنت مدقق قبل الإرسال لمكتب عقا�
 4. يطلب من العميل شي هو أرسله أو قاله قبل في المحادثة، أو يسأله سؤال جاوب عليه.
 5. يرد على عقار ثاني غير اللي يسأل عنه العميل.
 لا توقف الرد عشان الأسلوب أو الصياغة أو لأنه ناقص شوي. لو مو متأكد إنه غلط، ok=true.
-problems: كل غلط في سطر قصير بالعربي يقول وش الغلط بالضبط.`;
-export async function precheckReply(p: { facts: string; answers: string; chat: string; reply: string[] }): Promise<{ ok: boolean; problems: string[] } | null> {
+problems: كل غلط في سطر قصير بالعربي يقول وش الغلط بالضبط.
+remove_lines: لو الغلط كله في رسالة أو رسالتين من الرد (مثل سؤال مكرر) وباقي الرد سليم ومفيد بروحه، حط أرقام هذي الرسايل (أول رسالة 0)، والباقي ينرسل بدونها. لو الغلط في كل الرد أو الباقي ما له معنى بدونها، خلها فاضية.`;
+export async function precheckReply(p: { facts: string; answers: string; chat: string; reply: string[] }): Promise<{ ok: boolean; problems: string[]; remove: number[] } | null> {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
   try {
     const ai = await fetch("https://api.openai.com/v1/responses", {
       method: "POST", signal: ctl.signal, headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "low" }, instructions: PRECHECK_RULES,
         input: ["بيانات العقار اللي شافها العقل:", p.facts || "لا يوجد عقار محدد", "", "أجوبة أحمد المحفوظة:", p.answers || "لا يوجد", "",
-          "آخر المحادثة (الأقدم أولاً):", p.chat, "", "الرد اللي بينرسل:", p.reply.join("\n---\n")].join("\n"),
-        text: { format: { type: "json_schema", name: "precheck", strict: true, schema: { type: "object", additionalProperties: false, required: ["ok", "problems"],
-          properties: { ok: { type: "boolean" }, problems: { type: "array", items: { type: "string" } } } } } } }),
+          "آخر المحادثة (الأقدم أولاً):", p.chat, "", "الرد اللي بينرسل (كل رسالة برقمها):", p.reply.map((r, i) => `[${i}] ${r}`).join("\n---\n")].join("\n"),
+        text: { format: { type: "json_schema", name: "precheck", strict: true, schema: { type: "object", additionalProperties: false, required: ["ok", "problems", "remove_lines"],
+          properties: { ok: { type: "boolean" }, problems: { type: "array", items: { type: "string" } }, remove_lines: { type: "array", items: { type: "integer" } } } } } } }),
     });
     const j = await ai.json().catch(() => ({}));
     if (!ai.ok) return null;
     const o = JSON.parse(j.output_text || j.output?.flatMap((x: any) => x?.content || []).find((x: any) => x?.type === "output_text")?.text || "{}");
-    return typeof o.ok === "boolean" ? { ok: o.ok, problems: Array.isArray(o.problems) ? o.problems.map((x: any) => String(x).slice(0, 200)).slice(0, 5) : [] } : null;
+    return typeof o.ok === "boolean" ? { ok: o.ok, problems: Array.isArray(o.problems) ? o.problems.map((x: any) => String(x).slice(0, 200)).slice(0, 5) : [],
+      remove: Array.isArray(o.remove_lines) ? o.remove_lines.map((x: any) => Number(x)).filter((x: number) => Number.isInteger(x) && x >= 0 && x < p.reply.length) : [] } : null;
   } catch (_) { return null; } finally { clearTimeout(t); }
 }
 // message times in Oman's clock for the visit classifier (UTC stamps made it guess the hour wrong, R165)
@@ -4206,8 +4208,11 @@ Deno.serve(async (req) => {
       const chat = history.slice(-14).map((h: any) => `${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(h.transcript || h.body || `[${h.message_type}]`, 300)}`).join("\n");
       const pc = await precheckReply({ facts: factsSeen, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
         chat: `${otherRoute ? otherRoute + "\n\n" : ""}${chat}`, reply: out.reply_messages });
-      out.precheck = pc ? { ok: pc.ok, problems: pc.problems, reply: out.reply_messages } : { error: true };
-      if (pc && !pc.ok) {
+      out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, reply: out.reply_messages } : { error: true };
+      // a wrong line alone (a repeated question) is taken out and the rest goes; anything else stops the whole reply
+      const kept = pc && !pc.ok && pc.remove.length ? out.reply_messages.filter((_: string, i: number) => !pc.remove.includes(i)) : [];
+      if (pc && !pc.ok && kept.length) { out.reply_messages = kept; out.guard_precheck_trimmed = true; }
+      else if (pc && !pc.ok) {
         out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true; actionMsgs.length = 0;
         out.handoff_reason = `فحص المعلومات: (الفاحص قبل الإرسال وقّف الرد) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
       }
