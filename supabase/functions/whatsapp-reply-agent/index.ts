@@ -2530,6 +2530,7 @@ const PRECHECK_RULES = `أنت مدقق قبل الإرسال لمكتب عقا�
 - «شوف العقار أول واذا ناسبك نتكلم في السعر»: هذا مب تفاوض.
 - سؤال الأسباب «ليش ما ناسبتك» بعد ما العميل قال ما ناسبته: هذا مطلوب، مب تكرار.
 - عرض أقرب عقار متاح حتى لو مب مطابق طلبه كامل، وسؤال الميزانية أو المنطقة.
+- عقار من قائمة «كل العقارات المتاحة الحين» بسعره ومنطقته صح، و«ما متوفر» لنوع مب موجود في القائمة صح.
 - «هذا الإعلان أو الفيديو مب تابع لنا»، والرقم الموحد 92344273.
 - الخرائط والمستندات ما تنرسل بالواتساب وتنعطى في المكتب، والعزومة للمكتب.
 - سؤال توضيح للعميل («تقصد باكر الساعة 4 ؟»، «أي فيلا ؟»): هذا سؤال مب معلومة.
@@ -4217,7 +4218,8 @@ Deno.serve(async (req) => {
     // R169: the trial pre-send check on risky replies (precheckReply above)
     if (!redo && precheckWanted(out, out.reply_messages || [])) {
       const chat = history.slice(-14).map((h: any) => `${h.direction === "inbound" ? "العميل" : "المكتب"}: ${short(h.transcript || h.body || `[${h.message_type}]`, 300)}`).join("\n");
-      const pc = await precheckReply({ facts: factsSeen, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
+      const listing = props.map((p: any) => short(propLine(p).split("\n")[0], 200)).join("\n").slice(0, 6000);
+      const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين (مختصرة):\n${listing || "لا يوجد"}`, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
         chat: `${otherRoute ? otherRoute + "\n\n" : ""}${chat}`, reply: out.reply_messages });
       out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, reply: out.reply_messages } : { error: true };
       // a wrong line alone (a repeated question) is taken out and the rest goes; anything else stops the whole reply
