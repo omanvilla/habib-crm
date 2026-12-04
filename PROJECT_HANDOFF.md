@@ -1048,3 +1048,7 @@ Ahmed decided not to link +96890944469 (Meta holds the number in a portfolio we 
 - **SQL204** (`db/changes/204-owner-docs-unified.*`, applied): counts by client_id across chats; the reminder's own text is not «our ask»; any muted/handoff/ignored chat of the client blocks; an owner who wrote sold/gone (R160 regex) is never reminded. Test in a rolled-back DO block with Kareem un-paused: 0 rows. Only Kareem was affected (checked all outreach kinds >2 sends/3 days).
 - Kareem's client set `followup_suppressed=true` (reversible). His owner lead 8113b999 is still `open`: closing it waits for Ahmed's OK (rule: no closing without the list).
 - Other notes of this thread: Hamza 98272287 chat unmuted and returned to the agent (agent_returned_at 4 Dec 16:37Z) on Ahmed's order «خلي العقل يتابع معه»; template request_followup_ar_v2 sent 16:38Z.
+
+## 4 Dec 2026 (~9 PM Muscat) — SQL205: reminder for chats the reply audit muted
+- Owner Haitham Al-Balushi 92288793 (villa المعبيلة حلة النصر) waited 2 days unanswered (3 Dec 10:36 «إذا تريد تشوف الفيلا ونلتقي», 14:46 «هل يوجد رسوم … العمولة», 4 Dec 13:33 voice): the reply audit muted his chat («فحص الردود: سعر أو معلومة غلط»), and reply_watch's owner_wait (SQL195) only covered muted owner/office_call chats.
+- **SQL205** (`db/changes/205-reply-watch-audit-muted.*`, applied): new kind `audit_wait` = muted with reason «فحص الردود:%», same caps (60 min, ~3 h later, max 2/day, 8–21). Text «⏰ <name> ينتظر ردك … (العقل موقوف عنده من فحص الردود) … رد عليه أو اكتب «كمّل يا عقل»». Rolled-back test: only Haitham matched.
