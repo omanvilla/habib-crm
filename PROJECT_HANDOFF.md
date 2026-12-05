@@ -1212,3 +1212,7 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Hot-alert ack text (owner_reply): «ما برسل للعميل شي الحين: براجع ردك … قائمة وحدة … (1.27)». Hot-alert loader redeployed on the merge sha.
 - Rollback: db/changes/222-alerts-decisions-only.rollback.sql (checked: removes exactly the SQL222 block).
 - Open: a worker that goes through `chats_waiting_us()` on Barka WA Web (laptop Chrome scheduled job or a thread) — coordinator to set up.
+
+## 5 ديسمبر 2026: SQL223 دراسة السعر ما تحط اللي اشتروا من عندنا
+- `crm_price_study_buyers` يتخطى الطلب لو العميل عنده صفقة commission_collected انسكرت بعد (تاريخ الطلب - 30 يوم). حالة زبيدة خالة معن (أرض الحرادي فبراير 2026). 11 طلب نشط كانوا يطلعون غلط.
+- مفتوح: القائمة فيها «اختبار واتساب» و«Ahmed Habib» (حسابات داخلية) في دراسة 63291608.
