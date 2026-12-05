@@ -221,7 +221,7 @@ async function ownerReply(replyId: string) {
     : isClip && (x.conversation_id || x.property_id)
     ? `✅ انحفظ الفيديو${mb} على ${[prop, who].filter(Boolean).join(" · ")}، وجاهز للنشر.`
     : x.conversation_id || x.property_id
-    ? `✅ انحفظ ردك على ${[who, prop].filter(Boolean).join(" · ")}. العقل يشوفه قبل ما يرد عليه، ويبين في صفحته في الـ CRM.${x.message_type === "image" || x.message_type === "video" ? " والصور اللي ترسلها بعدها خلال 10 دقايق تنحفظ معه." : ""}`
+    ? `✅ انحفظ ردك على ${[who, prop].filter(Boolean).join(" · ")}.${x.conversation_id && (x.message_type === "text" || x.message_type === "audio") ? " بعد دقيقة ونص من آخر رسالة منك أنفّذ كلامك مع العميل وأقول لك وش أرسلت (R174)." : " العقل يشوفه قبل ما يرد عليه، ويبين في صفحته في الـ CRM."}${x.message_type === "image" || x.message_type === "video" ? " والصور اللي ترسلها بعدها خلال 10 دقايق تنحفظ معه." : ""}`
     : "⚠️ ما عرفت ردك عن أي عميل: هذي الرسالة فيها أكثر من عميل أو ما تخص عميل. سوّ Reply على رسالة العميل نفسه.";
   const line = await ownerLine(x.company_id);
   if (line.open && line.to && line.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), line.phoneId, line.to, ack + heardLine);

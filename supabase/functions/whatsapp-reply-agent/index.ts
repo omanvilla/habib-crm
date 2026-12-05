@@ -2723,17 +2723,21 @@ Deno.serve(async (req) => {
   // answered an alert about this client with a WhatsApp Reply (owner_alert_replies). The SQL220 tick calls this resume with
   // alert_reply_id once he stops writing; the agent carries out what he said now instead of waiting for the client's next
   // message. An inline dry run may pass alert_reply_id with resume_preview to test it.
-  let alertResume: { id: string; eventId: string; alertText: string; said: string[] } | null = null;
+  let alertResume: { id: string; eventId: string; evAt: string; alertText: string; said: string[]; hard?: boolean } | null = null;
   const loadAlertResume = async (replyId: string, convId: string) => {
     const r0 = await db.from("owner_alert_replies").select("id,alert_event_id,conversation_id").eq("id", replyId).maybeSingle();
     if (!r0.data?.alert_event_id || String(r0.data.conversation_id) !== convId) return null;
-    const [ev, all] = await Promise.all([
-      db.from("whatsapp_automation_events").select("payload").eq("id", r0.data.alert_event_id).maybeSingle(),
-      db.from("owner_alert_replies").select("created_at,message_type,body").eq("alert_event_id", r0.data.alert_event_id).order("created_at", { ascending: true }).limit(12),
+    // (review 5 Dec) only this round: the rows the SQL220 tick marked «called» just before calling (an earlier round was
+    // already carried out); an inline dry run has none marked and reads the newest rows. Newest 12, oldest first.
+    const [ev, cur, any] = await Promise.all([
+      db.from("whatsapp_automation_events").select("payload,created_at").eq("id", r0.data.alert_event_id).maybeSingle(),
+      db.from("owner_alert_replies").select("created_at,message_type,body").eq("alert_event_id", r0.data.alert_event_id).eq("resume_status", "called").order("created_at", { ascending: false }).limit(12),
+      db.from("owner_alert_replies").select("created_at,message_type,body").eq("alert_event_id", r0.data.alert_event_id).order("created_at", { ascending: false }).limit(12),
     ]);
-    const said = ((all.data || []) as any[]).map((x: any) => String(x.body || "").trim() ? short(String(x.body).replace(/\s+/g, " "), 900)
+    const rowsR = (((cur.data || []) as any[]).length ? cur.data : any.data || []) as any[];
+    const said = rowsR.slice().reverse().map((x: any) => String(x.body || "").trim() ? short(String(x.body).replace(/\s+/g, " "), 900)
       : x.message_type === "image" ? "(صورة)" : x.message_type === "audio" ? "(صوتية ما انفهمت)" : `(${x.message_type})`);
-    return { id: replyId, eventId: String(r0.data.alert_event_id), alertText: short(String((ev.data as any)?.payload?.text || ""), 2500), said };
+    return { id: replyId, eventId: String(r0.data.alert_event_id), evAt: String((ev.data as any)?.created_at || ""), alertText: short(String((ev.data as any)?.payload?.text || ""), 2500), said };
   };
   if (ok && !ok.error && ok.data === true && body?.resume === true && body?.conversation_id && !dry) {
     resume = true; message_id = await resumeTarget(null, String(body.conversation_id));
@@ -2878,6 +2882,11 @@ Deno.serve(async (req) => {
     if (body?.alert_reply_id && inline && body?.resume_preview === true && !alertResume) alertResume = await loadAlertResume(String(body.alert_reply_id), String(conv.id));
     // R174: Ahmed's own answer on the alert is his word on this chat: an open handoff (even a hard one) does not stop this run.
     // The handoff itself is only closed below when he answered the agent's own question and a reply went out.
+    if (alertResume) {
+      alertResume.hard = hardHandoff && /^\s*(تفاوض|مشتري جاد|دراسة سعر|اجتماع)\s*:/.test(String(conv.handoff_reason || ""));
+      // (review 5 Dec) the client wrote after the alert (between the tick's check and this run): his new words come first
+      if (alertResume.evAt && new Date(msg.message_timestamp).getTime() > new Date(alertResume.evAt).getTime()) return fail("client_wrote_after");
+    }
     if (!review && hardHandoff && !alertResume) { await watch(); return (await meetingAlert("human_handoff_open")) || fail("human_handoff_open"); }
     if (!review && client.followup_suppressed) { await watch(); return fail("client_paused"); }
 
@@ -3444,9 +3453,9 @@ Deno.serve(async (req) => {
       ...(alertResume ? ["", "أحمد (صاحب المكتب) رد الحين على تنبيه وصله عن هذا العميل (R174). هذا التنبيه اللي وصله، وفيه «💡 رد مقترح» و«👉 المطلوب»:", alertResume.alertText || "(نص التنبيه مب موجود)", "", `وهذا رده (الأقدم أول): ${alertResume.said.map((x) => `«${x}»`).join(" ثم ")}`, "",
         "نفّذ كلامه الحين على آخر رسالة من العميل، وهو أهم من أي قاعدة عن طريقة الرد، بس لا تخالف الممنوعات (لا سعر بيعة ولا صفقة حقيقية ثانية، لا مستندات ولا خرائط بالواتساب، لا تفاوض، لا رقم أو سعر مب مكتوب قدامك):",
         "- لو وافق على الرد المقترح أو قال «سوّه / أرسله / سوي انت»: أرسل الرد المقترح بمعناه، ومعه أي تعديل أو إضافة قالها هو. كلامه معلومة مثبتة: قل إضافته مثل ما قالها بدون ما تضعفها (لو قال «بتتوفر فلل قرب الشخاخيط والرميس» قل «قريب بتتوفر عندنا فلل قريبة من الشخاخيط ومن الرميس»، مب «إذا توفر»)، بصياغتك العادية وبدون «أحمد قال».",
-        "- لو أعطاك معلومة أو جواب: رد على العميل بها بنفس القواعد.",
+        "- لو أعطاك معلومة أو جواب عن سؤال العميل: رد على العميل بها بنفس القواعد. بس رأيه في العميل (جاد، مب جاد…) وأرقام التفاوض وصافي المالك والعمولة داخلية: لا تنقلها أبداً (R171).",
         "- لو قال إنه بيتواصل مع العميل بنفسه، أو لا ترد، أو كلامه مب واضح ولا تعرف إيش يبي: reply_messages فاضية و action=none.",
-        "- لو التنبيه عن تفاوض أو مشتري جاد أو اجتماع أو دراسة سعر: ترسل بس اللي قاله هو بالضبط، وما تفتح تفاوض ولا تكمل الموضوع من عندك."] : []),
+        ...(alertResume.hard ? ["- هذي المحادثة عند أحمد (تفاوض أو مشتري جاد أو اجتماع أو دراسة سعر): ترسل بس لو كلامه أمر واضح بالإرسال («قل له / أرسل له / سوّه / رد عليه بـ…»)، وترسل اللي قاله بس بدون أرقام تفاوض، وما تفتح تفاوض ولا تكمل الموضوع من عندك. غير كذا: reply_messages فاضية و action=none (لا handoff)."] : [])] : []),
       ...(!alertResume && (resume || (inline && body?.resume_preview === true)) ? ["", "أحمد رجّع لك هذي المحادثة («كمّل يا عقل»): اقرأ المحادثة كاملة من أولها وافهم وين وصلنا مع العميل وكمّل معه من هالنقطة، بنفس القواعد. إذا لسا ما تعرف كيف ترد، action=handoff وسبب يبدأ بـ«ما عرفنا» يوضح وش الناقص بالضبط."] : []),
       ...(redo ? ["", `أمر من المدير لهذا الرد (نفّذه، وهو أهم من أي قاعدة عن طريقة الرد، بس لا تخالف الممنوعات ولا تكتب معلومة مو مكتوبة قدامك): ${redo.instruction}`] : []),
     ].join("\n");
@@ -4718,7 +4727,8 @@ Deno.serve(async (req) => {
     const convPatch: any = { ai_summary: short(out.crm_note, 1500), last_automation_action: { scenario: "reply_agent_v1", action: out.action, at: now, category: out.category, source: out.source }, updated_at: now };
     // R45: a meeting request is a hard handoff «اجتماع: …» (Ahmed is alerted and answers; the agent stays out of the chat)
     const meetingBooked = out.action === "book_meeting" && /^\s*اجتماع\s*:/.test(String(out.handoff_reason || ""));
-    if (out.action === "handoff" || meetingBooked) Object.assign(convPatch, { human_handoff_required: true, handoff_reason: short(out.handoff_reason || out.intent, 500), handoff_updated_at: now });
+    // R174 (review 5 Dec): a run on Ahmed's alert reply never replaces a negotiation / serious buyer / meeting / price study hold
+    if ((out.action === "handoff" || meetingBooked) && !alertResume?.hard) Object.assign(convPatch, { human_handoff_required: true, handoff_reason: short(out.handoff_reason || out.intent, 500), handoff_updated_at: now });
     if (ignored) Object.assign(convPatch, { agent_muted: true, agent_muted_reason: `متجاهل: ${IGNORE_LABEL[out.ignore_kind]}`, ignored_at: now, ignore_kind: ["contest", "stranger", "not_real_estate"].includes(out.ignore_kind) ? "other" : out.ignore_kind,
       human_handoff_required: false, handoff_reason: null, handoff_updated_at: now });
     // a handoff that only said "which property ?" is closed by the agent itself once it answers normally (8 Nov, Ahmed: it must not wait for him)
@@ -4734,7 +4744,7 @@ Deno.serve(async (req) => {
     }
     await db.from("whatsapp_conversations").update(convPatch).eq("id", conv.id);
     // an open handoff already on Ahmed's list does not alert him again unless it turned into negotiation / serious buyer / price study
-    if (out.action === "handoff" && (!conv.human_handoff_required || HARD_HANDOFF.test(String(out.handoff_reason || "")))) await notifyHandoff(msg.company_id, conv, client, out.handoff_reason || out.crm_note || out.intent);
+    if (out.action === "handoff" && !alertResume?.hard && (!conv.human_handoff_required || HARD_HANDOFF.test(String(out.handoff_reason || "")))) await notifyHandoff(msg.company_id, conv, client, out.handoff_reason || out.crm_note || out.intent);
     // R156: a client who says he is there now and no property is known reaches Ahmed on WhatsApp at once (not after 20 minutes)
     if (out.r156_here_alert && out.action === "handoff" && !review) {
       try {

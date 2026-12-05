@@ -36,3 +36,12 @@ test('SQL220 tick: no send on a clash, Ahmed told the outcome', () => {
   assert.match(sql, /✅ نفّذت ردك على تنبيه/);
   assert.match(sql, /⚠️ ما رسلت شي لـ/);
 });
+test('review 5 Dec: hard handoffs kept, rounds, client wrote after', () => {
+  assert.match(idx, /&& !alertResume\?\.hard\) Object\.assign\(convPatch, \{ human_handoff_required: true,/);
+  assert.match(idx, /out\.action === "handoff" && !alertResume\?\.hard && \(!conv\.human_handoff_required/);
+  assert.match(idx, /return fail\("client_wrote_after"\)/);
+  assert.match(idx, /\.eq\("resume_status", "called"\)/);
+  assert.match(sql, /x\.linked_by = 'quote' OR x\.created_at <= g\.quote_at \+ interval '3 minutes'/);
+  assert.match(sql, /ينتظر موافقتك في «ردود تنتظر موافقتك»/);
+  assert.match(hot, /أنفّذ كلامك مع العميل وأقول لك وش أرسلت \(R174\)/);
+});
