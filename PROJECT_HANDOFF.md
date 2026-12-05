@@ -13,6 +13,14 @@
 
 ---
 
+## 5 Dec 2026 — Owner study on cost, paid study kept apart (rulebook 5.14–5.17, order 20)
+- Ahmed 6:30 Muscat: owner studies stop comparing with current listings; they are a cost sheet (land + build per m² + fees + owner margin) to win the owner and discuss price in the office. A paid study for the public (land or house, market-based) is a separate product.
+- Owner report = cost sheet: template `docs/templates/owner-cost-study.html` (example: Naif, Rumais corner villa, `/mnt/project-files/price-studies/مثال-دراسة-ملاك-نايف-20261205.pdf`). Our estimate as a range + an empty «أرقامكم الفعلية» column filled with the owner in the office; profit-at-each-price table; bank-valuation and holding-cost reasons. No listings, no sales, no «أعلى من السوق». Internal report unchanged (market ceiling, «sells within a month»).
+- `docs/ربط-التسعير-الآلي.md` new section overrides the scheduled prompts' «تقرير المالك: مبني على دراسة السوق». Cost rate warning: the sheet's villa tiers (180/235/360) are retail contractor turnkey; developer builds in Barka are cheaper (Rumais example 150–165/m²); unchecked they put cost above market and hand the owner an argument to raise his price.
+- price-study guard (SQL203 model check) now also returns an owner report with a table of competing listings (`owner_report_mentions_sales`, message tells the run to keep the cost sheet). Outreach owners (5.1): still nothing sent on WhatsApp; Ahmed shows the cost sheet face to face. Maram guide updated.
+- Paid study (5.17): not launched. Legal: the real-estate regulation law bars valuation (تثمين) without a ministry licence (prison/fine up to 10,000); we hold a brokerage licence → ask the ministry first. Proposal (price 15/25/50, refundable against commission, WhatsApp flow, no paid ads): `/mnt/project-files/price-studies/فكرة-الدراسة-المدفوعة.md`. Payment method = Ahmed.
+- Open: Ahmed's OK on the Naif example and the 61k net (offer 64 = his own figure); confirm developer cost per m² in Barka from a real contract (Naif's in the office).
+
 ## 4 Dec 2026 (night) — Brain reads Ahmed's alert replies (R171/R172, PR #209) + CRM panel
 - Brain on branch commit 0daf86b (dryrun v217): R171 profile line «كلام أحمد…» from `owner_alert_replies` (conversation or client, last 8) + 140 older condensed messages when the chat has ≥60; R172 R130 promise guard skips owners (seller/landlord/owner_offer) — fixes «متى يناسبك تزور ؟» to a warehouse owner (aa25aa86). **Live 5 Dec 00:33Z (Ahmed card «انشر الحين»): agent v145 → 1849d01, audit v32, dryrun v218 same sha. Rollback f2ab3f6.**
 - CRM: `crm-owner-alert-replies.js` (owner only) wraps loadClientActivities with «📩 ردودك على التنبيهات», signed URLs from bucket owner-replies. RLS checked: staff 0 rows / 0 media.

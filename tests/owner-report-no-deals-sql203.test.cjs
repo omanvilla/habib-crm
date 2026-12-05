@@ -47,3 +47,13 @@ test('the column, the pricing instructions and the rulebook say the same',()=>{
   assert(doc.includes('5.13')&&doc.includes('owner_report_mentions_sales'));
   assert(book.includes('| 5.13 |'));
 });
+test('5 Dec 2026 (rulebook 5.15): the owner report is a cost sheet, a table of competing listings is caught too',()=>{
+  const rules=fn.slice(fn.indexOf('const DEALS_RULES'),fn.indexOf('async function reportDeals'));
+  assert(rules.includes('5.15')&&rules.includes('معروضة للبيع'),'the model check flags competing listings');
+  assert(fn.includes('وأي جدول عقارات منافسة معروضة'),'the files_failed note tells the pricing run what to fix');
+  assert(doc.includes('تقرير المالك صار على التكلفة')&&doc.includes('docs/templates/owner-cost-study.html'));
+  assert(book.includes('| 5.15 |')&&book.includes('| 5.17 |'));
+  const tpl=fs.readFileSync('docs/templates/owner-cost-study.html','utf8');
+  assert(tpl.includes('أرقامكم الفعلية')&&tpl.includes('ليست تثميناً عقارياً معتمداً'));
+  assert(!/انباع|صفق|معروض حالياً/.test(tpl),'the template itself names no sale and no listing');
+});
