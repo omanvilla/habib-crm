@@ -594,7 +594,7 @@ export function seriousEligible(out: any, fixedPrice: boolean, said = "") {
 }
 function r136Invite(out: any, note: string, slot: any = null) {
   out.reply_messages = [R136_PRICE, slot?.text || R136_INVITE];
-  if (slot?.text) { out.guard_r175_slot = `${slot.date} ${slot.time}`; }
+  if (slot?.text) { out.guard_r175_slot = true; out.r175_slot_at = `${slot.date} ${slot.time}`; }
   out.action = "none";
   out.crm_note = `مشتري جاد (R136): العقل عزمه المكتب عشان السعر. ${note}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1500);
   out.handoff_reason = null; out.fact_handoff = false; out.serious_invite = true;
