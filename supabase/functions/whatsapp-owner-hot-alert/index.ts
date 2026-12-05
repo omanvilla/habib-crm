@@ -150,25 +150,42 @@ async function ownerReply(replyId: string) {
   const r = await db.from("owner_alert_replies").select("*").eq("id", replyId).maybeSingle();
   const x: any = r.data; if (!x) return { ok: false, error: "reply_not_found" };
   const upd: Record<string, unknown> = {};
+  // Shoot day 5 Dec 2026 (Ahmed: «كل ما اصور عقار … ارسله حالك، ويكون انت تحتفظ فيه وتخليه جاهز»): a property video he
+  // sends as a Reply must really be kept, and he is told the truth. Storage takes one file up to 50 MB (free plan limit):
+  // a bigger one is not downloaded (memory), its Meta media id stays on the row, and the ack says to send it again.
+  let mediaBytes = 0, mediaTooBig = false, mediaFailed = false;
   if (x.media_id && !x.media_path) {
+    mediaFailed = true;
     for (const t of await routeTokens(x.company_id, ALERT_ROUTE)) {
       try {
         const meta = await fetch(`https://graph.facebook.com/${GRAPH}/${x.media_id}`, { headers: { Authorization: `Bearer ${t}` } }).then((q) => q.json());
         if (!meta?.url) continue;
+        mediaBytes = Number(meta.file_size || 0);
+        if (mediaBytes > MAX_STORE_BYTES) { mediaTooBig = true; mediaFailed = false; upd.media_type = String(meta.mime_type || ""); break; }
         const bin = await fetch(meta.url, { headers: { Authorization: `Bearer ${t}` } });
         if (!bin.ok) continue;
         const type = String(meta.mime_type || bin.headers.get("content-type") || "application/octet-stream");
         const ext = (type.split("/")[1] || "bin").split(";")[0].replace("jpeg", "jpg");
         const path = `${x.company_id}/${x.property_id || x.client_id || "other"}/${x.id}.${ext}`;
         const up = await db.storage.from("owner-replies").upload(path, new Uint8Array(await bin.arrayBuffer()), { contentType: type, upsert: true });
-        if (!up.error) { upd.media_path = path; upd.media_type = type; }
+        if (!up.error) { upd.media_path = path; upd.media_type = type; mediaFailed = false; }
+        else { console.error("[owner-hot-alert] media upload", up.error.message); if (/size|large|413/i.test(up.error.message)) { mediaTooBig = true; mediaFailed = false; } }
         break;
       } catch (e) { console.error("[owner-hot-alert] media", String((e as any)?.message || e)); }
     }
   }
   if (Object.keys(upd).length) await db.from("owner_alert_replies").update(upd).eq("id", x.id);
   // one confirmation per reply burst: on the quoted message, not on every photo after it
-  if (x.linked_by === "follow_on") return { ok: true, media: upd.media_path || null };
+  const isClip = x.message_type === "video" || (x.message_type === "document" && /^video\//.test(String(upd.media_type || "")));
+  const mb = mediaBytes ? ` (${(mediaBytes / 1048576).toFixed(0)} MB)` : "";
+  const mediaWarn = mediaTooBig
+    ? `⚠️ ${isClip ? "الفيديو" : "الملف"} كبير${mb} وما انحفظ عندنا (الحد 50 MB). أرسله مرة ثانية Reply على نفس الرسالة ${x.message_type === "document" ? "كفيديو عادي (مب ملف)" : "بدون HD"}.`
+    : mediaFailed ? `⚠️ ${isClip ? "الفيديو" : "الملف"} ما انحفظ (ما قدرت أنزله من واتساب). أرسله مرة ثانية Reply على نفس الرسالة.` : "";
+  if (x.linked_by === "follow_on") {
+    // a video that joins a shoot message: he hears about it too, because a video is the whole point of that message
+    if (isClip || mediaWarn) { const l = await ownerLine(x.company_id); if (l.open && l.to && l.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), l.phoneId, l.to, mediaWarn || `✅ انحفظ الفيديو${mb}.`); }
+    return { ok: true, media: upd.media_path || null, too_big: mediaTooBig };
+  }
   let who = "";
   if (x.conversation_id) {
     const c = await db.from("whatsapp_conversations").select("customer_name,client_id").eq("id", x.conversation_id).maybeSingle();
@@ -177,13 +194,17 @@ async function ownerReply(replyId: string) {
   }
   let prop = "";
   if (x.property_id) { const p = await db.from("properties").select("title").eq("id", x.property_id).maybeSingle(); prop = String(p.data?.title || ""); }
-  const ack = x.conversation_id || x.property_id
+  const ack = mediaWarn ? `${mediaWarn}${prop || who ? `\n(${[who, prop].filter(Boolean).join(" · ")})` : ""}`
+    : isClip && (x.conversation_id || x.property_id)
+    ? `✅ انحفظ الفيديو${mb} على ${[prop, who].filter(Boolean).join(" · ")}، وجاهز للنشر.`
+    : x.conversation_id || x.property_id
     ? `✅ انحفظ ردك على ${[who, prop].filter(Boolean).join(" · ")}. العقل يشوفه قبل ما يرد عليه، ويبين في صفحته في الـ CRM.${x.message_type === "image" || x.message_type === "video" ? " والصور اللي ترسلها بعدها خلال 10 دقايق تنحفظ معه." : ""}`
     : "⚠️ ما عرفت ردك عن أي عميل: هذي الرسالة فيها أكثر من عميل أو ما تخص عميل. سوّ Reply على رسالة العميل نفسه.";
   const line = await ownerLine(x.company_id);
   if (line.open && line.to && line.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), line.phoneId, line.to, ack);
-  return { ok: true, media: upd.media_path || null, ack };
+  return { ok: true, media: upd.media_path || null, too_big: mediaTooBig, ack };
 }
+const MAX_STORE_BYTES = 50 * 1024 * 1024;
 const normKey = (k: string) => String(k || "").replace(/:\d{4}-\d{2}-\d{2}( \d{2})?$/, "");
 async function queueOwnerAlert(companyId: string, actionType: string, text: string, eventKey: string, extra: Record<string, unknown> = {}) {
   if (eventKey) {
