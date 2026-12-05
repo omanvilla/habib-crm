@@ -1199,3 +1199,9 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Scheduled: Sunday 7:30 Muscat self-reminder to send confirmations 1–2h before each slot.
 
 - 5 Dec 12:45 (Ahmed): rule 4.2هـ replaces the 4.2د wording: brokers are only invited to the office («زرنا العقار … تعال المكتب نتناقش»); never «حقك محفوظ»/share promises on WhatsApp. Maram guide + CLAUDE.md + ت6 note updated. Brain/automations never said it (grep). Messages already sent today with «حقك محفوظ»: 97820146, Talal 97919693, 99599705 (not recalled).
+
+## 5 ديسمبر 2026: واتساب بركاء (أسماء + ليبلز) وقاعدة 1.27
+- واتساب ويب بركاء: 62 رقم جديد محفوظين باسم الـCRM، و55 رقم محفوظ باسم ثاني صاروا باسم الـCRM الحقيقي (الأسماء القديمة في /mnt/project-files/whatsapp/old-contact-names-20261205.md). 100 محادثة عليها ليبلز (صورة للوضع، ما تتحدّث لحالها).
+- bayenayari (99318494): العقل موقوف (agent_muted) + reply_watch_snooze لين 19 ديسمبر، بأمر أحمد.
+- كتاب التعليمات 1.27: العقل موقوف/محوّل والعميل ينتظر ← Claude يرد من واتساب ويب بركاء، أحمد بس للقرار. ناقص: تنبيهات reply_watch/hot-alert لين الحين تطلب من أحمد يرد.
+- ملاحظة: دراسة السعر حطت «زبيدة خالة معن» (اشترت أرض الحرادي فبراير 2026) في المشترين المناسبين؛ لازم تستثني اللي عندهم صفقة commission_collected.
