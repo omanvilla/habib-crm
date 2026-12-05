@@ -529,6 +529,15 @@ export const R136_INVITE = "نرتب لك اجتماع في المكتب، مت�
 // the hour is 11 in the morning, or 10 / 9 when a pending office meeting already holds it. His yes books that slot (R45 still
 // sends Ahmed the «اجتماع:» alert to confirm). R136_INVITE stays as the fallback when no slot can be worked out.
 const R175_EARLY_STAGES = new Set(["new", "viewing_scheduled", "viewing_no_show", "viewing_cancelled", "viewing_postponed", "visit"]);
+// R177: office call hours, Sunday to Thursday 8 AM to 4 PM Muscat. Returns "weekend", "after_hours" or "" (open).
+export function r177OffHours(nowMs: number) {
+  const m = new Date(nowMs + 4 * 3600 * 1000); const wd = m.getUTCDay(); const h = m.getUTCHours();
+  if (wd === 5 || wd === 6) return "weekend";
+  return h >= 8 && h < 16 ? "" : "after_hours";
+}
+export function r177Line(kind: string) {
+  return `السموحة ${kind === "weekend" ? "اليوم إجازة" : "الحين بعد الدوام"} والتواصل في الإجازات وبعد الدوام على الواتساب بس والاتصال متاح من الأحد للخميس من 8 الصبح لين 4 العصر`;
+}
 export const R175_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const R175_HOURS = [["11:00", "11 الصبح"], ["10:00", "10 الصبح"], ["09:00", "9 الصبح"]];
 // next office day after Muscat «today» (YYYY-MM-DD): Friday and Saturday are skipped
@@ -2507,7 +2516,7 @@ function propLine(p: any) {
   const nego = p.listing_purpose === "rent" ? "" : p.price_negotiable === "fixed" ? " | السعر: ثابت" : p.price_negotiable === "negotiable" ? " | السعر: قابل للتفاوض" : " | السعر: ما حدده أحمد";
   // SQL101 / R52 (Ahmed 14 Nov): electricity and water, said only when the office or the owner recorded them
   const util = `${p.electricity_connected === "yes" ? " | الكهرباء: موصلة" : p.electricity_connected === "no" ? " | الكهرباء: غير موصلة" : ""}${p.water_connected === "yes" ? " | الماء: موصل" : p.water_connected === "no" ? " | الماء: غير موصل" : ""}${p.utilities_note ? ` | الماي والكهرباء (جواب أحمد): ${String(p.utilities_note).replace(/\s+/g, " ").slice(0, 200)}` : ""}`;
-  return `- id=${p.id} | ${name} | ${bits}${terms}${rented}${nego}${util} | الزيارة: ${visit}${p.visit_instructions ? ` (${p.visit_instructions})` : ""}${p.map_url ? " | اللوكيشن متوفر (action=send_location)" : " | اللوكيشن غير متوفر"} | الفرع: ${p.branch_key === "muscat" ? "مسقط (رقم 71770030)" : p.branch_key === "barka" ? "بركاء (رقم 92344273)" : "غير محدد"}${p.video ? ` | رابط الفيديو (ترسله إذا طلب فيديو): ${p.video}` : ""}${p.public_details ? `\n  تفاصيل: ${short(p.public_details, 500).replace(/\n+/g, " / ")}` : ""}${p.marketing ? `\n  وصف الإعلان: ${short(p.marketing, 1600)}` : ""}${savedAnswersText(p)}${distanceText(p)}`;
+  return `- id=${p.id} | ${name} | ${bits}${terms}${rented}${nego}${util} | الزيارة: ${visit}${p.visit_instructions ? ` (${p.visit_instructions})` : ""}${p.map_url ? " | اللوكيشن متوفر (action=send_location)" : " | اللوكيشن غير متوفر"} | الفرع: ${p.branch_key === "muscat" ? "مسقط (التواصل على رقم 92344273)" : p.branch_key === "barka" ? "بركاء (رقم 92344273)" : "غير محدد"}${p.video ? ` | رابط الفيديو (ترسله إذا طلب فيديو): ${p.video}` : ""}${p.public_details ? `\n  تفاصيل: ${short(p.public_details, 500).replace(/\n+/g, " / ")}` : ""}${p.marketing ? `\n  وصف الإعلان: ${short(p.marketing, 1600)}` : ""}${savedAnswersText(p)}${distanceText(p)}`;
 }
 // The same neutral label (type, area, price) for visits, deals and properties no longer available: never the office title
 function neutralLabel(p: any) {
@@ -4030,6 +4039,28 @@ Deno.serve(async (req) => {
         history.filter((h: any) => h.direction === "inbound").map((h: any) => `${String(h.transcript || h.body || "")} ${h.referral || ["image", "video", "document", "location"].includes(String(h.message_type || "")) ? "http" : ""}`).join(" "),
         history.filter((h: any) => h.direction === "outbound" && (!h.created_at || new Date(h.created_at).getTime() >= since151)).slice(-12).map((h: any) => String(h.body || "")));
       if (o151.guard_r151_call_topic && !ignored) { texts = o151.reply_messages; out.action = "none"; out.handoff_reason = null; out.crm_note = o151.crm_note; out.guard_r151_call_topic = o151.guard_r151_call_topic; }
+    }
+    // R177 (Ahmed 5 Dec 2026, Rania called from a Bahraini number on Saturday: «في الاجازات وبعد ساعات العمل يكون فقط واتساب»;
+    // changes R12 by his card): calls are Sunday to Thursday 8 AM to 4 PM Muscat. Outside that, a call request or «اتصلت وما رديتوا»
+    // gets the hours line once (no promise, no hour of a call) and still goes to Ahmed as «طلب اتصال:» for the next office day.
+    {
+      // «اتصل عليكم من رقم بحريني ما تردون» (golden 39): a call word, then «ما تردون/ما ترد/محد يرد» within 40 characters
+      const R177_MISSED = /(اتصل|اتصلت|اتصلنا|دقيت|رنيت|اكلمكم|أكلمكم)[^\n]{0,40}(ما|محد|ماحد|ولا)\s*(تردون|تردو|ترد|يرد|يردون|رديتوا|رديتو|رديت|ردو)(\s|$|[.!،,؟?])/;
+      const offH = r177OffHours(Date.parse(String(msg.message_timestamp || "")) || Date.now()); // the answered message's time (dry runs replay old ones)
+      const aboutUs = CALL_ASK.test(burstSaid) || CALL_TRIED.test(burstSaid) || R177_MISSED.test(burstSaid) || texts.some((t: string) => /(اول|أول)\s*ما\s*يفض/.test(String(t || ""))) || (out.guard_no_answer && /(اتصل|دقيت|رنيت|حاولت)/.test(burstSaid) && !/(المالك|الرقم اللي|رقمه|صاحب)/.test(burstSaid));
+      if (offH && aboutUs && !ignored && out.action !== "book_meeting" && !/^\s*(تفاوض|مشتري جاد|دراسة سعر|اجتماع)\s*:/.test(String(out.handoff_reason || ""))) {
+        const saidIt = history.slice(-8).some((h: any) => h.direction === "outbound" && String(h.body || "").includes("الاتصال متاح من الأحد للخميس"));
+        if (out.guard_r151_call_topic) {
+          // R151 asked the subject (no subject known): it stays a question and does not reach Ahmed; the hours line goes first once
+          if (!saidIt) texts = [r177Line(offH), ...texts];
+          out.guard_r177_after_hours = offH;
+        } else {
+        texts = saidIt ? [] : [r177Line(offH), "خبرنا وش الموضوع ونقدر نساعدك هنا في الواتساب"];
+        out.action = "handoff";
+        if (!/^\s*(طلب اتصال|ما يردون)\s*:/.test(String(out.handoff_reason || ""))) out.handoff_reason = short(`طلب اتصال: ${out.intent || burstSaid.replace(/\s+/g, " ").trim() || "العميل طلب اتصال"}`, 300);
+        out.guard_r177_after_hours = offH;
+        }
+      }
     }
     let lastOutBody = "";
     for (const h of history) if (h.direction === "outbound") lastOutBody = String(h.body || "");
