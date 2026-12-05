@@ -102,7 +102,9 @@ BEGIN
                AND ((p_property IS NOT NULL AND o.matched_property_id = p_property) OR btrim(coalesce(o.body, '')) = btrim(p_text))) THEN
     RETURN jsonb_build_object('skip', 'already_had_it');
   END IF;
-  v_text := btrim(p_text);
+  -- maps and links are given in the office, never by WhatsApp (rulebook 3): lines with a link are dropped
+  v_text := btrim(regexp_replace(p_text, '[^\n]*https?://[^\n]*(\n|$)', '', 'g'));
+  IF v_text = '' THEN RETURN jsonb_build_object('skip', 'only_links'); END IF;
   IF v_text !~ '^\s*(السلام|مرحب|هلا)' THEN v_text := 'السلام عليكم، معك مكتب أبناء حبيب للعقارات' || chr(10) || v_text; END IF;
   -- an open task of ours for this person: add the text to it
   SELECT t.id, t.wa_text, t.say_text INTO v_open FROM public.crm_day_tasks t
