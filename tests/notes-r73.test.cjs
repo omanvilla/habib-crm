@@ -70,7 +70,7 @@ test('R73 is wired after the review and the prompt no longer tells it to ask Â«Ù
 test('a handoff with no reply never waits for approval: the chat goes to Ahmed at once',()=>{
  const a=agent.indexOf('const silentHandoff = !dry && !review && !out.reply_messages.length && out.action === "handoff";');
  const hold=agent.indexOf('if (dry || holdForOwner || (rt.reply_agent_mode === "approval" && !autoSend)) {');
- const mark=agent.indexOf('if (out.action === "handoff" || meetingBooked) Object.assign(convPatch, { human_handoff_required: true');
+ const mark=agent.indexOf('if ((out.action === "handoff" || meetingBooked) && !alertResume?.hard) Object.assign(convPatch, { human_handoff_required: true');
  assert(a>0&&a<hold&&hold<mark);
  const block=agent.slice(hold,agent.indexOf('// the customer wrote again while this reply was being prepared'));
  assert(block.includes('if (silentHandoff) analysis.silent_handoff_direct = true;\n      else {'),'only a draft with something to approve is kept pending');
