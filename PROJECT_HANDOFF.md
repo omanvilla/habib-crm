@@ -1223,3 +1223,12 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 ## 5 ديسمبر 2026: SQL223 دراسة السعر ما تحط اللي اشتروا من عندنا
 - `crm_price_study_buyers` يتخطى الطلب لو العميل عنده صفقة commission_collected انسكرت بعد (تاريخ الطلب - 30 يوم). حالة زبيدة خالة معن (أرض الحرادي فبراير 2026). 11 طلب نشط كانوا يطلعون غلط.
 - مفتوح: القائمة فيها «اختبار واتساب» و«Ahmed Habib» (حسابات داخلية) في دراسة 63291608.
+
+## 5 Dec 2026 — SQL224: buyer questions go to Ahmed first, the owner only about his own property (rulebook 3.41)
+- Bug: Rumais resthouse owner got «في زبون يسأل عن يوجد دبل هايت في استراحة الرميس أو فلل الصومحان الجنوبية / لو تجاوبنا (كتابة او فويس)». The brain put the client's second wish (Sohman) into analysis.owner_question.question; owner_question_tick (SQL180) sent it verbatim.
+- owner_question_tick now: batch → Ahmed alert (event owner_question/ask_ahmed, event_key owner_question_ask:<prop>:<epoch>, ahmed_draft_ids) → waits for his Reply (owner_alert_replies via owner_notify event_key). «اسأل المالك/ما اعرف» → owner asked (questions cleaned by owner_q_clean(q, area); none left → not_own_property + Ahmed told). Any other reply → ahmed_answered (closes batch, buyers in chats_waiting_us kind ahmed_answer). No reply → owner never asked.
+- Owner text: no comma after السلام عليكم, no «(كتابة او فويس)», «في زبون يسأل يوجد … ؟». Template owner_buyer_question_ar_v2 (submitted via whatsapp-visit-templates); tick uses v2 only.
+- Hot-alert ack for this alert: «بنسأل المالك عن عقاره بس» / «انحفظ جوابك … بنرد على الزبون».
+- Tested in rolled-back transactions: ask_ahmed → waiting_ahmed → ask_owner (cleaned «يوجد سخان مركزي في الاستراحة ؟») → ahmed_answered.
+- Not changed: the brain (it still writes the merged question; the SQL guard cuts it). Optional brain fix later (needs dry run + Ahmed's card).
+- Rollback: db/changes/224-owner-question-ahmed-first.rollback.sql.

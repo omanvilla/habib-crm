@@ -217,7 +217,13 @@ async function ownerReply(replyId: string) {
   }
   let prop = "";
   if (x.property_id) { const p = await db.from("properties").select("title").eq("id", x.property_id).maybeSingle(); prop = String(p.data?.title || ""); }
-  const ack = mediaWarn ? `${mediaWarn}${prop || who ? `\n(${[who, prop].filter(Boolean).join(" · ")})` : ""}`
+  // SQL224: Ahmed's answer to «❓ زبون يسأل عن … وجوابه مب مكتوب عندنا» (owner_question_ask:…)
+  let askKey = "";
+  if (x.alert_event_id) { const ev = await db.from("whatsapp_automation_events").select("payload").eq("id", x.alert_event_id).maybeSingle(); askKey = String((ev.data as any)?.payload?.event_key || ""); }
+  const askOwner = /((اسأل|اسال|إسأل|سأل|سال)\s*(ه|المالك|صاحب)|ما ?(ا|أ)عرف|ما ?(ا|أ)دري|لا (ا|أ)عرف|ما عندي (جواب|فكر|علم))/.test(String(heard || x.body || ""));
+  const ack = askKey.startsWith("owner_question_ask:") && !mediaWarn
+    ? (askOwner ? `✅ تمام، بنسأل المالك عن عقاره بس (${prop || "العقار"}) خلال 10 دقايق، وجوابه يوصلك.` : `✅ انحفظ جوابك عن ${prop || "العقار"}. ما بنسأل المالك، وبنرد على الزبون بجوابك من واتساب بركاء.`)
+    : mediaWarn ? `${mediaWarn}${prop || who ? `\n(${[who, prop].filter(Boolean).join(" · ")})` : ""}`
     : isClip && (x.conversation_id || x.property_id)
     ? `✅ انحفظ الفيديو${mb} على ${[prop, who].filter(Boolean).join(" · ")}، وجاهز للنشر.`
     : x.conversation_id || x.property_id
