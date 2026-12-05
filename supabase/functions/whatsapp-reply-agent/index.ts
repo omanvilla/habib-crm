@@ -528,6 +528,7 @@ export const R136_INVITE = "نرتب لك اجتماع في المكتب، مت�
 // ايوه كذا ممتاز»): the invitation names a day and an hour. The day is the next office day (Sunday to Thursday, never today);
 // the hour is 11 in the morning, or 10 / 9 when a pending office meeting already holds it. His yes books that slot (R45 still
 // sends Ahmed the «اجتماع:» alert to confirm). R136_INVITE stays as the fallback when no slot can be worked out.
+const R175_EARLY_STAGES = new Set(["new", "viewing_scheduled", "viewing_no_show", "viewing_cancelled", "viewing_postponed", "visit"]);
 export const R175_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const R175_HOURS = [["11:00", "11 الصبح"], ["10:00", "10 الصبح"], ["09:00", "9 الصبح"]];
 // next office day after Muscat «today» (YYYY-MM-DD): Friday and Saturday are skipped
@@ -583,7 +584,9 @@ export function seriousEligible(out: any, fixedPrice: boolean, said = "") {
   const why = String(out.handoff_reason || "");
   if (out.action !== "handoff" || !/^\s*مشتري جاد\s*:/.test(why)) return false;
   if (out.guard_deposit_serious || out.guard_booking_serious) return false; // R79 / R81: money stays with Ahmed
-  if (out.category && out.category !== "buyer") return false; // active deal, investor, owner…
+  // active deal, investor, owner… R175c (Sa 5 Dec dry run): a deal row still at a visit stage («زار العقار») is no real deal, so
+  // «active_deal» there is read as a buyer (only a deal in negotiation, deposit, finance… keeps money talk with Ahmed)
+  if (out.category && out.category !== "buyer" && !(out.category === "active_deal" && out.no_hot_deal === true)) return false;
   const s = String(said || "");
   if (R136_MONEY.test(s) || R136_MONEY.test(why)) return false;
   if (!R136_ASK.test(s)) return false; // the label alone is not a price question
@@ -3428,6 +3431,7 @@ Deno.serve(async (req) => {
       // off the Muscat number a deal on a request we could not read stays out (it may be an investment one)
       const openDeals = ((dr.data || []) as any[]).filter((d: any) => !d.merged_into_deal_id && !hiddenReqIds.has(d.request_id)
         && (investorRoute(conv.route_key) || ((reqsRead || !d.request_id) && d.properties?.branch_key !== "investment")));
+      (conv as any)._noHotDeal = !openDeals.some((d: any) => !R175_EARLY_STAGES.has(String(d.stage || "")));
       profile.push(openDeals.length
         ? `- صفقاته المفتوحة: ${openDeals.map((d: any) => `${neutralLabel(d.properties)} (المرحلة: ${DEAL_STAGE_AR[d.stage] || d.stage}) property_id=${d.property_id || ""}`).join(" / ")}`
         : "- صفقاته المفتوحة: ما في");
@@ -4328,6 +4332,7 @@ Deno.serve(async (req) => {
       const newestSaid = history.slice(lo136 + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
       const lastOurs136 = lo136 >= 0 ? String(history[lo136].body || "") : "";
       const fitAsked = R136_FIT_RE.test(lastOurs136.trim());
+      if ((conv as any)._noHotDeal === true) out.no_hot_deal = true; // R175c
       if (!redo && (fitAsked || seriousEligible(out, prop?.price_negotiable === "fixed", newestSaid))) {
         const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
         const ours = await db.from("whatsapp_messages").select("body").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since7).lte("message_timestamp", msg.message_timestamp).limit(200); // up to the message answered (dry runs replay old messages)
