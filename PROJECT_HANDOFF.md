@@ -14,7 +14,7 @@
 ---
 
 ## 5 Dec 2026 (afternoon) — Saturday review thread: v147 live, R177 call hours (PR #229, waiting publish card), Rania, full audit
-- Live: whatsapp-reply-agent v147 → 8499164 (R174–R176; rollback 97c663e). Dryrun v233 → 0d0f7f7 (branch claude/project-thread-dlf7ik).
+- **LIVE 5 Dec 13:02Z (Ahmed card «انشر الحين»):** whatsapp-reply-agent v148 → c8b289d (PR #229 R177; rollback 8499164). Dryrun v233 0d0f7f7 (same agent code). Audit RELEASES line R177 + loader at this PR's sha.
 - **R177 (Ahmed card «نعم طبقها على العقل», rulebook 1.28, changes R12):** calls Sun–Thu 8–4 Muscat only; off hours a call request / «اتصلت وما رديتوا» gets the hours line once + handoff «طلب اتصال:». Golden r9b7e6df 32/36: Rania «اتصل عليكم … ما تردون» was missed → `R177_MISSED` regex + the model's R12 line «أول ما يفضى» swapped off hours. Property list line for Muscat no longer prints 71770030. Golden case 39 `call_after_hours_weekend`.
 - Rania (rent 340): Sunday 4 PM Khoudh office confirmed; no price on WhatsApp; fallback Hussein 320 + 6 months cash. Sent by hand: correction (Khoudh, not «مكتب بركاء»), 4 PM confirmation, call-hours message.
 - Sunday schedule = confirmed only: 4:00 Rania, 4:30 Saud. Sa (11:15), owner 96117505 (9:30), broker 97820146 (3:00) not confirmed. Maram task 389e6ad3 calls Sa 8:15. The «Radwan 2:30 / Ahmed talks to him himself» line had no source (owners thread invention); Radwan's 27 Nov voice note (transcribed) asks for residential land in Barka, only «Hi» was sent → passed to the WhatsApp chats thread.
