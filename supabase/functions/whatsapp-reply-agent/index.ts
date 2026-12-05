@@ -78,6 +78,8 @@ const YOUTUBE_LINES = ["الافضل تشوف العقار على الطبيعة
 const UNKNOWN_Q = /^\s*سؤال ما عندي جوابه\s*:/;
 // R74 to R79: Ahmed's six decisions of 15 Nov 2026 after the dry run on 124 chats, held by code (brain.ts has no room left)
 const LOCATION_ASK = /موقع|لوكيشن|لوكشن|location|الخريط|المكان\s*بالضبط/i;
+// R175b: a request for our office location (not a property)
+const OFFICE_LOC_ASK = /(موقع|لوكيشن|لوكشن|location|عنوان)\s*(ال)?مكتب|(وين|فين)\s*(ال)?مكتب|مكتب(كم)?\s*(وين|فين)/i;
 // (review of the live replies after v101, 18 Nov: «اهم شي الموقع … بس رسلي الموقع اول واشوف البيت», «ما اريد إذا ما موقع
 // أشوفه قبل … ما ادور شي ما مقتنعه بموقعه», «اريد اشوفه بعد بينه وبين الخوض»: the place decides, so R74 sends it; the last
 // six alternatives of AREA_REASON)
@@ -3846,6 +3848,19 @@ Deno.serve(async (req) => {
         // R132: no «برسلك الموقع» promise here; the question tells him the location comes as soon as he says when
         texts = texts.filter((t) => !(t.length <= 200 && FG_LOC_PROMISE.test(t)));
         if (!texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t))) texts = [...texts.slice(0, 1), LOCATION_ASK.test(recentIn) ? FG_LOC_WHEN : "متى يناسبك تزور ؟"];
+      }
+    }
+    // R175b (Rania 5 Dec 2026, «ابعت لوكيشن المكتب» after her office appointment: the reply became «متى بتروح ؟ عشان ارسلك
+    // اللوكيشن» as if she asked for the villa): the office location is not a property location. Nothing about the property goes;
+    // the question goes to Ahmed (no office pin is written in the system for every office yet).
+    {
+      let lo = -1; history.forEach((h: any, i: number) => { if (h.direction === "outbound") lo = i; });
+      const newestIn = history.slice(lo + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
+      if (OFFICE_LOC_ASK.test(newestIn)) {
+        if (["send_location", "send_owner_number", "send_lockbox"].includes(out.action)) out.action = "none";
+        texts = texts.filter((t) => !(t.length <= 200 && (t.includes(FG_LOC_WHEN) || FG_LOC_PROMISE.test(t) || /(تزور|تزورون|تزورين)\s*؟/.test(t))));
+        if (!texts.length && out.action !== "handoff" && out.action !== "book_meeting") { out.action = "handoff"; out.handoff_reason = "سؤال ما عندي جوابه: لوكيشن المكتب"; }
+        out.guard_r175_office_location = true;
       }
     }
     // R45: the agent never asks for or proposes a day or an hour for a meeting, and never confirms one; the invitation ends with «يناسبك ؟»

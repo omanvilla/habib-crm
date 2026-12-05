@@ -43,3 +43,9 @@ test('meetingYes still reads a yes to the new invitation', () => {
   const h = [{ direction: 'inbound', body: 'كم اخر سعر' }, { direction: 'outbound', body: F.R136_PRICE }, { direction: 'outbound', body: F.r175Slot('2026-12-05').text }, { direction: 'inbound', body: 'تمام ان شاء الله' }];
   assert.strictEqual(meetingYes(h), 'office');
 });
+test('R175b: office location asks are told apart from property ones', () => {
+  const re = new Function(idx.match(/const OFFICE_LOC_ASK = [^\n]+/)[0] + '; return OFFICE_LOC_ASK;')();
+  for (const t of ['ابعت لوكيشن المكتب', 'وين المكتب ؟', 'ممكن موقع المكتب', 'مكتبكم وين']) assert.ok(re.test(t), t);
+  for (const t of ['ابعت اللوكيشن', 'وين الفيلا', 'موقع البيت']) assert.ok(!re.test(t), t);
+  assert.match(idx, /OFFICE_LOC_ASK\.test\(newestIn\)/);
+});
