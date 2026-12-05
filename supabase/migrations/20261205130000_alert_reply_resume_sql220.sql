@@ -128,6 +128,8 @@ BEGIN
                      WHEN coalesce(d.error, '') = 'client_wrote_after' THEN 'العميل كتب رسالة جديدة بعد التنبيه'
                      WHEN coalesce(d.error, '') = 'agent_muted' THEN 'العقل موقوف في هذي المحادثة'
                      WHEN coalesce(d.error, '') IN ('staff_active', 'already_answered') THEN 'المحادثة انرد عليها من المكتب'
+                     WHEN d.analysis->>'alert_precheck_stop' IS NOT NULL THEN 'الفاحص قبل الإرسال شك في: ' || (d.analysis->>'alert_precheck_stop')
+                          || chr(10) || 'الرد اللي كنت بأرسله: «' || left(coalesce((SELECT string_agg(t, chr(10)) FROM jsonb_array_elements_text(d.analysis->'alert_held_reply') t), ''), 600) || '»'
                      WHEN coalesce(d.error, '') = 'no_reply_needed' THEN 'فهمت من كلامك إنه ما يحتاج رد مني الحين'
                      WHEN d.analysis->>'action' = 'handoff' THEN 'العقل ما عرف: ' || left(coalesce(d.analysis->>'handoff_reason', ''), 300)
                      ELSE 'السبب: ' || coalesce(d.error, d.status) END

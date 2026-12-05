@@ -4332,7 +4332,12 @@ Deno.serve(async (req) => {
       out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, repeat: pc.repeat, reply: out.reply_messages } : { error: true };
       if (pc) {
         const v = precheckVerdict(out.reply_messages, pc);
-        if (v.stop) {
+        // R174: on Ahmed's alert answer a cut reply is worse than none (a dry run left only «أفهمك اخوي يوسف»): nothing is sent,
+        // the chat keeps its hold, and the SQL220 report shows him the reply and the doubt so he can say it again plainly.
+        if (alertResume && (v.stop || v.kept.length < out.reply_messages.length)) {
+          out.alert_precheck_stop = pc.problems.slice(0, 2).join(" / ").slice(0, 400); out.alert_held_reply = out.reply_messages.slice(0, 6);
+          out.reply_messages = []; out.action = "none"; actionMsgs.length = 0;
+        } else if (v.stop) {
           out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true; actionMsgs.length = 0;
           out.handoff_reason = `فحص المعلومات: (الفاحص قبل الإرسال وقّف الرد) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
         } else if (v.kept.length < out.reply_messages.length) { out.reply_messages = v.kept; out.guard_precheck_trimmed = true; }
