@@ -13,6 +13,13 @@
 
 ---
 
+## 5 Dec 2026 (afternoon) — Saturday review thread: v147 live, R177 call hours (PR #229, waiting publish card), Rania, full audit
+- Live: whatsapp-reply-agent v147 → 8499164 (R174–R176; rollback 97c663e). Dryrun v233 → 0d0f7f7 (branch claude/project-thread-dlf7ik).
+- **R177 (Ahmed card «نعم طبقها على العقل», rulebook 1.28, changes R12):** calls Sun–Thu 8–4 Muscat only; off hours a call request / «اتصلت وما رديتوا» gets the hours line once + handoff «طلب اتصال:». Golden r9b7e6df 32/36: Rania «اتصل عليكم … ما تردون» was missed → `R177_MISSED` regex + the model's R12 line «أول ما يفضى» swapped off hours. Property list line for Muscat no longer prints 71770030. Golden case 39 `call_after_hours_weekend`.
+- Rania (rent 340): Sunday 4 PM Khoudh office confirmed; no price on WhatsApp; fallback Hussein 320 + 6 months cash. Sent by hand: correction (Khoudh, not «مكتب بركاء»), 4 PM confirmation, call-hours message.
+- Sunday schedule = confirmed only: 4:00 Rania, 4:30 Saud. Sa (11:15), owner 96117505 (9:30), broker 97820146 (3:00) not confirmed. Maram task 389e6ad3 calls Sa 8:15. The «Radwan 2:30 / Ahmed talks to him himself» line had no source (owners thread invention); Radwan's 27 Nov voice note (transcribed) asks for residential land in Barka, only «Hi» was sent → passed to the WhatsApp chats thread.
+- Full audit page for Ahmed: https://claude.ai/artifact/4kuH38vfSWuWxyMweKAdWa (source /mnt/project-files/weekly-review/audit-20261205.html). Open on our side: ~50 wa_undelivered Maram tasks (should be sent by us from WA Web, rule 1.25; asked the chats thread), 12 owners >24h, 6 price studies awaiting approval (show Ahmed here, he doesn't use the CRM), 34 stale day tasks, 11 orders not verified, 54 audit findings, SQL199 still not applied.
+
 ## 5 Dec 2026 — Ahmed's Reply on an alert is carried out at once (R174, SQL221, order 24)
 - Cause: Yousef Al-Nabhani alert (event 62d39e82): Ahmed replied «سوي انت كل هذا» + a voice note («send the suggested reply, plus villas near Shakhakheet/Rumais coming»). Saved in owner_alert_replies but the voice note was never transcribed and nothing reached the client (the agent only reads R171 replies when the client writes again; the chat stayed in a hard handoff «سؤال ما عندي جوابه»). Sent by hand after Ahmed's card (draft 80cdd7b1, delivered 07:51Z) and the handoff cleared.
 - hot-alert owner_reply: voice reply transcribed (_shared/voice.ts) into owner_alert_replies.body + whatsapp_messages.transcript; ack adds «🎙 فهمت من الصوتية».
