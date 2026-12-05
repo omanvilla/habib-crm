@@ -56,3 +56,15 @@ test('R175b: the office answer is the Al Khoudh location message, never «مكت
   assert.match(idx, /texts = \[\.\.\.texts\.filter\([^\n]+OFFICE_LOC_TEXT\]/);
   assert.doesNotMatch(F.r175Slot('2026-12-05').text, /[،,.]/);
 });
+
+test('R175c: «active_deal» with only a visit-stage deal is still invited; a real deal is not', () => {
+  const sa = 'كم ممكن تخفض عشان التعديلات'; const liked = 'جميله الاستراحه لكن تحتاج تعديلات كثير';
+  const slot = F.r175Slot('2026-12-05');
+  const a = { ...hand('مشتري جاد: زار الاستراحة ويسأل عن التخفيض'), category: 'active_deal', no_hot_deal: true };
+  F.seriousInvite(a, [], false, sa, 'استراحة', `${liked} ${sa}`, slot);
+  assert.strictEqual(a.action, 'none'); assert.strictEqual(a.guard_r175_slot, true);
+  const b = { ...hand('مشتري جاد: زار الاستراحة ويسأل عن التخفيض'), category: 'active_deal' };
+  F.seriousInvite(b, [], false, sa, 'استراحة', `${liked} ${sa}`, slot);
+  assert.strictEqual(b.action, 'handoff');
+  assert.match(idx, /\(conv as any\)\._noHotDeal = !openDeals\.some/);
+});
