@@ -4330,7 +4330,7 @@ Deno.serve(async (req) => {
       const fitAsked = R136_FIT_RE.test(lastOurs136.trim());
       if (!redo && (fitAsked || seriousEligible(out, prop?.price_negotiable === "fixed", newestSaid))) {
         const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
-        const ours = await db.from("whatsapp_messages").select("body").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since7).limit(200);
+        const ours = await db.from("whatsapp_messages").select("body").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since7).lte("message_timestamp", msg.message_timestamp).limit(200); // up to the message answered (dry runs replay old messages)
         const oursT = (ours.data || []).map((r: any) => r.body);
         // R175: the office slot (next office day, an hour no pending meeting holds)
         let slot174: any = null;
