@@ -192,6 +192,8 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
       t[i] = cut; fixes.push("insha_twice");
     }
   }
+  // R176 (Ahmed 5 Dec 2026 «نحن نكتب السموحة على التأخير، ما العفو على التأخير»): the apology for a late reply is «السموحة»
+  t = t.map((x) => { const y = x.replace(/(?:العفو|نعتذر(?:\s*منك)?)\s*(?:على|عن|ع)\s*(?:ال)?تا?[أا]?خير/g, "السموحة على التأخير"); if (y !== x) fixes.push("samooha"); return y; });
   t = t.map((x) => x.trim()).filter((x) => x.replace(/[^ء-يA-Za-z0-9٠-٩]/g, "").length > 0);
   // 2. the same line twice, or a line (20+ letters) we sent in the last 15 minutes
   const recentOut = (recent || []).filter((h: any) => h.direction === "outbound" && nowMs - new Date(h.message_timestamp || h.created_at || 0).getTime() <= 15 * 60 * 1000)

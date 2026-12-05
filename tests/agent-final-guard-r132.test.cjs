@@ -87,3 +87,9 @@ test('R132 a sold notice already said in the chat is not said again (Hamza 98272
   assert.match(idx, /select\("id,property_id,messages,created_at"\)/);
   assert.match(idx, /!history\.some\(\(h: any\) => h\.direction === "outbound" && \/انحجز\|انباع\|ابتاع\/\.test/);
 });
+
+test('R176: «العفو على التأخير» becomes «السموحة على التأخير»', () => {
+  assert.deepStrictEqual(run(['العفو على التأخير', 'متوفره']), ['السموحة على التأخير', 'متوفره']);
+  assert.deepStrictEqual(run(['هلا العفو عالتاخير الفيلا متوفره']), ['هلا السموحة على التأخير الفيلا متوفره']);
+  assert.deepStrictEqual(run(['العفو']), ['العفو']);
+});
