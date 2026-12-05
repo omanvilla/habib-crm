@@ -13,6 +13,12 @@
 
 ---
 
+## 5 Dec 2026 — Ahmed's Reply on an alert is carried out at once (R174, SQL220, order 24)
+- Cause: Yousef Al-Nabhani alert (event 62d39e82): Ahmed replied «سوي انت كل هذا» + a voice note («send the suggested reply, plus villas near Shakhakheet/Rumais coming»). Saved in owner_alert_replies but the voice note was never transcribed and nothing reached the client (the agent only reads R171 replies when the client writes again; the chat stayed in a hard handoff «سؤال ما عندي جوابه»). Sent by hand after Ahmed's card (draft 80cdd7b1, delivered 07:51Z) and the handoff cleared.
+- hot-alert owner_reply: voice reply transcribed (_shared/voice.ts) into owner_alert_replies.body + whatsapp_messages.transcript; ack adds «🎙 فهمت من الصوتية».
+- SQL220 (function live, cron only at the brain publish = SQL220b): `crm_repair_private.alert_reply_resume_tick()` → after 90 s of silence on an alert, calls whatsapp-reply-agent {resume, conversation_id, alert_reply_id}; skips + tells Ahmed when the client wrote after the alert / chat already answered (silent) / >23 h / muted; then reports «✅ نفّذت … أرسلت له» or «⚠️ ما رسلت شي». Columns owner_alert_replies.resume_status/resume_at/resume_message_id.
+- Brain R174 (needs Ahmed's publish card): alertResume loads alert text + all his words; bypasses open handoff/negotiation hold (not mute); closes only non-R3 handoffs after a sent reply.
+
 ## 5 Dec 2026 — System works 7 days (SQL219, rulebook 1.24)
 - Ahmed 5 Dec: brain/system send and reply every day incl. Fri/Sat; what needs us alerts Ahmed on the weekend and, if still unanswered, becomes a Sunday task.
 - SQL219 live: liked_visitor_tick + bank_followup_tick no longer skip Friday (Maram part unchanged); reply_watch owner reminders no longer skip Friday; new `crm_repair_private.weekend_leftover_tasks(p_dry)` + cron `weekend_leftover_tasks` (Sat 23:25 UTC = Sun 3:25 Muscat) inserts one Ahmed task (source weekend_leftover) per chat that wrote after Thursday 4 PM and still waits (owner chats, owner-opener chats, handed-off client chats). Dry run 5 Dec: 8 rows. Staff task crons (Sun–Thu) unchanged on purpose. Old memory rule «no talking to clients/owners on the weekend» cancelled.
