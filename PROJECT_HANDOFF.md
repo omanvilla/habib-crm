@@ -16,6 +16,7 @@
 ## 5 Dec 2026 — Owner never forgotten after 12h (SQL217) + broker without POA rule (rulebook 4.2د, orders 22/23)
 - Cause found: owner 96117505 answered Maram Wed 2 Dec 15:46; reply_watch sent Ahmed one reminder 16:52, then the chat left the 12-hour window and nothing showed it again. The morning task «ملاك ينتظرون ردك» had no names.
 - SQL217 (live): reply_watch owner_wait window 12h → 7 days (after 12h only at 8 AM and 2 PM Muscat, not Friday; still 2/day, digest). consistency_check gets `owner_waiting_over_24h` (fix) listing each owner by name: 16 on 5 Dec.
+- SQL218 (live): the same reminder + check also cover any chat where we sent the owner opener («شفنا إعلانك» / «العقار باسمك ولا تعرضه», 30 days) even if marked buyer/null or unmuted (e.g. 96270588). Check now 17.
 - Rulebook 4.2د (Ahmed 5 Dec): broker without POA → reach the owner, broker's share kept, signs with us in the office; share amount is Ahmed's. Conflict ت6 with R146 (brain never asks broker for owner number) waits for Ahmed. Maram guide line added. 4.18 updated.
 - Sunday 6 Dec owner office schedule + drafts prepared in thread «رتّب مواعيد الملاك في المكتب الأحد»; sending is manual Sunday morning after Ahmed's OK.
 
