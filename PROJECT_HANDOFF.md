@@ -1199,3 +1199,16 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Scheduled: Sunday 7:30 Muscat self-reminder to send confirmations 1–2h before each slot.
 
 - 5 Dec 12:45 (Ahmed): rule 4.2هـ replaces the 4.2د wording: brokers are only invited to the office («زرنا العقار … تعال المكتب نتناقش»); never «حقك محفوظ»/share promises on WhatsApp. Maram guide + CLAUDE.md + ت6 note updated. Brain/automations never said it (grep). Messages already sent today with «حقك محفوظ»: 97820146, Talal 97919693, 99599705 (not recalled).
+
+## 5 ديسمبر 2026: واتساب بركاء (أسماء + ليبلز) وقاعدة 1.27
+- واتساب ويب بركاء: 62 رقم جديد محفوظين باسم الـCRM، و55 رقم محفوظ باسم ثاني صاروا باسم الـCRM الحقيقي (الأسماء القديمة في /mnt/project-files/whatsapp/old-contact-names-20261205.md). 100 محادثة عليها ليبلز (صورة للوضع، ما تتحدّث لحالها).
+- bayenayari (99318494): العقل موقوف (agent_muted) + reply_watch_snooze لين 19 ديسمبر، بأمر أحمد.
+- كتاب التعليمات 1.27: العقل موقوف/محوّل والعميل ينتظر ← Claude يرد من واتساب ويب بركاء، أحمد بس للقرار. ناقص: تنبيهات reply_watch/hot-alert لين الحين تطلب من أحمد يرد.
+- ملاحظة: دراسة السعر حطت «زبيدة خالة معن» (اشترت أرض الحرادي فبراير 2026) في المشترين المناسبين؛ لازم تستثني اللي عندهم صفقة commission_collected.
+
+## 5 Dec 2026 — SQL222: Ahmed gets only decision alerts; routine chats are ours (rulebook 1.27)
+- Ahmed 12:21Z: when the brain is muted/handed off and a client needs a reply, Claude answers from Barka WhatsApp Web; Ahmed only for decisions. And his Replies on alerts are not executed at once: we send him one list (understood / proposed reply / unclear) and send to clients only after he confirms, all together.
+- SQL222 (applied): cron `alert_reply_resume_tick` (job 67) OFF (R174 auto-run stopped; transcription stays). `crm_repair_private.needs_ahmed_decision(reason,last)` and `crm_repair_private.chats_waiting_us(days)` (our queue: handed-off/muted chats with an unanswered inbound, needs_ahmed flag). `reply_watch` skips routine items for 4h (`queued_for_claude` in its output); decisions (تفاوض/مشتري جاد/دراسة سعر/اجتماع/طلب اتصال/عمولة/سعر نهائي/خصم/قانوني/رسوم/عربون/البنك) still alert. After 4h unanswered a routine item reaches Ahmed as a safety net.
+- Hot-alert ack text (owner_reply): «ما برسل للعميل شي الحين: براجع ردك … قائمة وحدة … (1.27)». Hot-alert loader redeployed on the merge sha.
+- Rollback: db/changes/222-alerts-decisions-only.rollback.sql (checked: removes exactly the SQL222 block).
+- Open: a worker that goes through `chats_waiting_us()` on Barka WA Web (laptop Chrome scheduled job or a thread) — coordinator to set up.
