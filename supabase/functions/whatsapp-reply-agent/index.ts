@@ -1131,7 +1131,18 @@ function ownerDecisions(out: any, lines: string[], c: any) {
     const fits = ((c.available || []) as any[]).filter((p: any) => p.map_url && p.area && recentOut.includes(String(p.area)));
     if (fits.length && new Set(fits.map((p: any) => String(p.map_url).split("?")[0])).size === 1) areaProp = fits[0];
   }
-  if (locationForArea(recentIn) && (out.action === "none" || distanceUnknown) && areaProp?.map_url && ["buyer", "tenant"].includes(out.category) && !sentBefore(String(areaProp.map_url))
+  // R173 (Ahmed 5 Dec 2026, card «لا، بس للبيوت الفاضية»; chat c1d827d6: a buyer who refused a visit got the location of a
+  // house its owner lives in): R74 is for empty properties only. A house the owner lives in (owner_lives) or one we coordinate
+  // (office) keeps R11: the location comes when he says when he is coming.
+  const occupiedArea = ["owner_lives", "office"].includes(String(areaProp?.visit_method || ""));
+  if (occupiedArea && locationForArea(recentIn) && out.action === "none" && areaProp?.map_url && ["buyer", "tenant"].includes(out.category)
+    && !sentBefore(String(areaProp.map_url)) && !c.hardHandoff && (!areaProp.status || areaProp.status === "available")) {
+    if (!c.prop) { out.property_id = areaProp.id; c.prop = areaProp; }
+    out.guard_r173_occupied_location = true;
+    texts = texts.filter((t) => !(t.length <= 200 && (LOCATION_HELD.test(t) || FG_LOC_PROMISE.test(t) || VISIT_Q.test(t) || /ساكن|مسكون|متى\s*بتروح/.test(t)))).slice(0, 1);
+    texts.push(...(areaProp.visit_method === "owner_lives" ? ["البيت صاحبه ساكن فيه"] : []), FG_LOC_WHEN);
+  }
+  if (!occupiedArea && locationForArea(recentIn) && (out.action === "none" || distanceUnknown) && areaProp?.map_url && ["buyer", "tenant"].includes(out.category) && !sentBefore(String(areaProp.map_url))
     && !texts.some((t) => t.length <= 200 && /ما\s*متوفر|انباع|انحجز(ت)?\s*(ال|$)/.test(t)) && (!areaProp.status || areaProp.status === "available")) {
     if (distanceUnknown) { out.handoff_reason = null; delete out.soft_handoff_no_reply; }
     if (!c.prop) { out.property_id = areaProp.id; c.prop = areaProp; }
