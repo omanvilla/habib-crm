@@ -3443,7 +3443,7 @@ Deno.serve(async (req) => {
       ...(stickerAfterText(history, msg.id) ? ["", `آخر شي أرسله العميل ملصق أو تفاعل بس، وهذا بروحه ما يحتاج رد. بس كلامه اللي قبله ما انرد عليه («${short(stickerAfterText(history, msg.id), 300)}»): رد على كلامه هذا بنفس القواعد (R162).`] : []),
       ...(alertResume ? ["", "أحمد (صاحب المكتب) رد الحين على تنبيه وصله عن هذا العميل (R174). هذا التنبيه اللي وصله، وفيه «💡 رد مقترح» و«👉 المطلوب»:", alertResume.alertText || "(نص التنبيه مب موجود)", "", `وهذا رده (الأقدم أول): ${alertResume.said.map((x) => `«${x}»`).join(" ثم ")}`, "",
         "نفّذ كلامه الحين على آخر رسالة من العميل، وهو أهم من أي قاعدة عن طريقة الرد، بس لا تخالف الممنوعات (لا سعر بيعة ولا صفقة حقيقية ثانية، لا مستندات ولا خرائط بالواتساب، لا تفاوض، لا رقم أو سعر مب مكتوب قدامك):",
-        "- لو وافق على الرد المقترح أو قال «سوّه / أرسله / سوي انت»: أرسل الرد المقترح بمعناه، ومعه أي تعديل أو إضافة قالها هو (مثلاً «قريب بتتوفر فلل قرب الشخاخيط والرميس»)، بصياغتك العادية وبدون «أحمد قال».",
+        "- لو وافق على الرد المقترح أو قال «سوّه / أرسله / سوي انت»: أرسل الرد المقترح بمعناه، ومعه أي تعديل أو إضافة قالها هو. كلامه معلومة مثبتة: قل إضافته مثل ما قالها بدون ما تضعفها (لو قال «بتتوفر فلل قرب الشخاخيط والرميس» قل «قريب بتتوفر عندنا فلل قريبة من الشخاخيط ومن الرميس»، مب «إذا توفر»)، بصياغتك العادية وبدون «أحمد قال».",
         "- لو أعطاك معلومة أو جواب: رد على العميل بها بنفس القواعد.",
         "- لو قال إنه بيتواصل مع العميل بنفسه، أو لا ترد، أو كلامه مب واضح ولا تعرف إيش يبي: reply_messages فاضية و action=none.",
         "- لو التنبيه عن تفاوض أو مشتري جاد أو اجتماع أو دراسة سعر: ترسل بس اللي قاله هو بالضبط، وما تفتح تفاوض ولا تكمل الموضوع من عندك."] : []),
@@ -4313,7 +4313,7 @@ Deno.serve(async (req) => {
       // the checker sees what the agent saw: every listing's full line (ad text included) and, for project talk, the investor knowledge
       const listing = props.map((p: any) => short(propLine(p), 1800)).join("\n").slice(0, 40000);
       const projTalk = /هيثم|صبور|مشروع|تاور|المطور|استثمار|فندقي/.test(out.reply_messages.join("\n")) || out.category === "investor";
-      const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين:\n${listing || "لا يوجد"}${projTalk && INVESTOR_KNOWLEDGE ? `\n\nمعلومات المشاريع (مدينة السلطان هيثم وغيرها):\n${short(INVESTOR_KNOWLEDGE, 12000)}` : ""}`, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
+      const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين:\n${listing || "لا يوجد"}${projTalk && INVESTOR_KNOWLEDGE ? `\n\nمعلومات المشاريع (مدينة السلطان هيثم وغيرها):\n${short(INVESTOR_KNOWLEDGE, 12000)}` : ""}`, answers: `${alertResume ? `كلام أحمد صاحب المكتب الحين عن هذا العميل (R174، معلومة مثبتة منه، والرد ينفذها): ${alertResume.said.join(" / ").slice(0, 1500)}${/رد مقترح/.test(alertResume.alertText) ? `\nالرد المقترح اللي وافق عليه أو علّق عليه: ${short(alertResume.alertText.split("💡 رد مقترح:")[1]?.split("\n")[0] || "", 600)}` : ""}\n` : ""}${generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n")}`.slice(0, 4500),
         chat: `${otherRoute ? otherRoute + "\n\n" : ""}${chat}`, reply: out.reply_messages });
       out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, repeat: pc.repeat, reply: out.reply_messages } : { error: true };
       if (pc) {
