@@ -1,0 +1,5 @@
+-- Rollback SQL224: owner questions go straight to the owner again (SQL180 behaviour).
+-- 1. Re-run the CREATE OR REPLACE FUNCTION crm_repair_private.owner_question_tick block of
+--    supabase/migrations/20261130090000_owner_question_batch.sql (the live function was that body before SQL224).
+-- 2. Re-run the chats_waiting_us block of supabase/migrations/20261205160000_alerts_decisions_only_sql222.sql.
+-- 3. Optional: DROP FUNCTION crm_repair_private.owner_q_clean(text, text);
