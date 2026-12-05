@@ -169,3 +169,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   ) z ORDER BY 6 DESC
 $$;
 REVOKE ALL ON FUNCTION crm_repair_private.chats_waiting_us(integer) FROM PUBLIC, anon, authenticated;
+
+-- template without «كتابة او فويس» (owner_buyer_question_ar_v2, submitted 5 Dec from whatsapp-visit-templates); until Meta
+-- approves it an owner outside the 24 hours is not messaged (Ahmed is told, as for any unreachable owner)
+DO $mig2$
+DECLARE f text;
+BEGIN
+  f := pg_get_functiondef('crm_repair_private.owner_question_tick(boolean)'::regprocedure);
+  IF position('owner_buyer_question_ar_v1' IN f) = 0 THEN RETURN; END IF;
+  EXECUTE replace(f, 'owner_buyer_question_ar_v1', 'owner_buyer_question_ar_v2');
+END $mig2$;
