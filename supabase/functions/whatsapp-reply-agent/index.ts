@@ -518,33 +518,33 @@ export function factGuard(out: any, own: string, all: string, said = "") {
 export const R136_PRICE = "بالنسبة للسعر نتكلم فيه في المكتب";
 // the invitation names the office only: a meeting «عند العقار» is read as a visit by R121 and meetingYes books «office"
 export const R136_INVITE = "نرتب لك اجتماع في المكتب، متى يناسبك ؟";
-// R174 (Ahmed 5 Dec 2026, Saturday review: «كل زائر يقول عجبني ينعزم المكتب في نفس الاسبوع بموعد محدد، يوم وساعة بدل متى يناسبك.
+// R175 (Ahmed 5 Dec 2026, Saturday review: «كل زائر يقول عجبني ينعزم المكتب في نفس الاسبوع بموعد محدد، يوم وساعة بدل متى يناسبك.
 // ايوه كذا ممتاز»): the invitation names a day and an hour. The day is the next office day (Sunday to Thursday, never today);
 // the hour is 11 in the morning, or 10 / 9 when a pending office meeting already holds it. His yes books that slot (R45 still
 // sends Ahmed the «اجتماع:» alert to confirm). R136_INVITE stays as the fallback when no slot can be worked out.
-export const R174_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-const R174_HOURS = [["11:00", "11 الصبح"], ["10:00", "10 الصبح"], ["09:00", "9 الصبح"]];
+export const R175_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const R175_HOURS = [["11:00", "11 الصبح"], ["10:00", "10 الصبح"], ["09:00", "9 الصبح"]];
 // next office day after Muscat «today» (YYYY-MM-DD): Friday and Saturday are skipped
-export function r174Day(todayM: string) {
+export function r175Day(todayM: string) {
   const d = new Date(`${todayM}T00:00:00Z`);
   for (let i = 1; i <= 7; i++) {
     const n = new Date(d.getTime() + i * 86400000), wd = n.getUTCDay(); // 0 Sunday … 6 Saturday
-    if (wd >= 0 && wd <= 4) return { date: n.toISOString().slice(0, 10), name: R174_DAYS[wd] };
+    if (wd >= 0 && wd <= 4) return { date: n.toISOString().slice(0, 10), name: R175_DAYS[wd] };
   }
   return null;
 }
 // busy = «YYYY-MM-DD HH:MM» slots already held by pending meetings
-export function r174Slot(todayM: string, busy: string[] = []) {
-  const day = r174Day(todayM);
+export function r175Slot(todayM: string, busy: string[] = []) {
+  const day = r175Day(todayM);
   if (!day) return null;
-  const h = R174_HOURS.find(([t]) => !busy.some((b) => String(b).includes(`${day.date} ${t}`))) || R174_HOURS[0];
+  const h = R175_HOURS.find(([t]) => !busy.some((b) => String(b).includes(`${day.date} ${t}`))) || R175_HOURS[0];
   return { date: day.date, time: h[0], text: `نرتب لك اجتماع في المكتب يوم ${day.name} الساعة ${h[1]}، يناسبك ؟` };
 }
 // the slot our last invitation named, for the booking when he says yes («يوم الأحد الساعة 11 الصبح» → next Sunday 11:00)
-export function r174InviteSlot(invite: string, sentAtIso: string) {
+export function r175InviteSlot(invite: string, sentAtIso: string) {
   const m = String(invite || "").match(/نرتب لك اجتماع في المكتب يوم (\S+) الساعة (\d{1,2}) الصبح/);
   if (!m) return null;
-  const wd = R174_DAYS.indexOf(m[1]);
+  const wd = R175_DAYS.indexOf(m[1]);
   if (wd < 0) return null;
   const sent = new Date(new Date(sentAtIso).getTime() + 4 * 3600000); // Muscat
   for (let i = 1; i <= 7; i++) {
@@ -588,7 +588,7 @@ export function seriousEligible(out: any, fixedPrice: boolean, said = "") {
 }
 function r136Invite(out: any, note: string, slot: any = null) {
   out.reply_messages = [R136_PRICE, slot?.text || R136_INVITE];
-  if (slot?.text) { out.guard_r174_slot = `${slot.date} ${slot.time}`; }
+  if (slot?.text) { out.guard_r175_slot = `${slot.date} ${slot.time}`; }
   out.action = "none";
   out.crm_note = `مشتري جاد (R136): العقل عزمه المكتب عشان السعر. ${note}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1500);
   out.handoff_reason = null; out.fact_handoff = false; out.serious_invite = true;
@@ -3563,11 +3563,11 @@ Deno.serve(async (req) => {
       const place = meetingYes(history);
       if (place) {
         out.action = "book_meeting"; out.meeting = { place, date: out.meeting?.date ?? null, time: out.meeting?.time ?? null };
-        // R174: a plain yes to «يوم الأحد الساعة 11 الصبح» books that day and hour
+        // R175: a plain yes to «يوم الأحد الساعة 11 الصبح» books that day and hour
         if (!out.meeting.date && !out.meeting.time) {
           const lastOut = [...history].reverse().find((h: any) => h.direction === "outbound" && /نرتب لك اجتماع في المكتب يوم/.test(String(h.body || "")));
-          const sl = lastOut ? r174InviteSlot(String(lastOut.body || ""), String(lastOut.message_timestamp || lastOut.created_at || new Date().toISOString())) : null;
-          if (sl) { out.meeting.date = sl.date; out.meeting.time = sl.time; out.guard_r174_booked = true; }
+          const sl = lastOut ? r175InviteSlot(String(lastOut.body || ""), String(lastOut.message_timestamp || lastOut.created_at || new Date().toISOString())) : null;
+          if (sl) { out.meeting.date = sl.date; out.meeting.time = sl.time; out.guard_r175_booked = true; }
         }
         if (!/^\s*(اجتماع|طلب اجتماع|طلب موعد)\s*:/.test(String(out.handoff_reason || ""))) out.handoff_reason = null;
         out.guard_meeting_yes = true;
@@ -4273,13 +4273,13 @@ Deno.serve(async (req) => {
         const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
         const ours = await db.from("whatsapp_messages").select("body").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since7).limit(200);
         const oursT = (ours.data || []).map((r: any) => r.body);
-        // R174: the office slot (next office day, an hour no pending meeting holds)
+        // R175: the office slot (next office day, an hour no pending meeting holds)
         let slot174: any = null;
         try {
-          const nd = r174Day(dayM);
+          const nd = r175Day(dayM);
           const busy = nd ? await db.from("whatsapp_conversations").select("handoff_reason").eq("human_handoff_required", true).like("handoff_reason", `اجتماع:%${nd.date}%`).limit(50) : { data: [] };
-          slot174 = r174Slot(dayM, (busy.data || []).map((r: any) => String(r.handoff_reason || "")));
-        } catch (_) { slot174 = r174Slot(dayM, []); }
+          slot174 = r175Slot(dayM, (busy.data || []).map((r: any) => String(r.handoff_reason || "")));
+        } catch (_) { slot174 = r175Slot(dayM, []); }
         if (fitAsked) fitAnswerInvite(out, lastOurs136, oursT, newestSaid, slot174);
         if (!out.serious_invite) seriousInvite(out, oursT, prop?.price_negotiable === "fixed", newestSaid, prop?.type || null, saidRecent, slot174);
       }
