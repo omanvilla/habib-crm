@@ -14,7 +14,7 @@
 ---
 
 ## 4 Dec 2026 (night) — Brain reads Ahmed's alert replies (R171/R172, PR #209) + CRM panel
-- Brain on branch commit 0daf86b (dryrun v217): R171 profile line «كلام أحمد…» from `owner_alert_replies` (conversation or client, last 8) + 140 older condensed messages when the chat has ≥60; R172 R130 promise guard skips owners (seller/landlord/owner_offer) — fixes «متى يناسبك تزور ؟» to a warehouse owner (aa25aa86). **Not live: needs Ahmed's button.** Live stays f2ab3f6.
+- Brain on branch commit 0daf86b (dryrun v217): R171 profile line «كلام أحمد…» from `owner_alert_replies` (conversation or client, last 8) + 140 older condensed messages when the chat has ≥60; R172 R130 promise guard skips owners (seller/landlord/owner_offer) — fixes «متى يناسبك تزور ؟» to a warehouse owner (aa25aa86). **Live 5 Dec 00:33Z (Ahmed card «انشر الحين»): agent v145 → 1849d01, audit v32, dryrun v218 same sha. Rollback f2ab3f6.**
 - CRM: `crm-owner-alert-replies.js` (owner only) wraps loadClientActivities with «📩 ردودك على التنبيهات», signed URLs from bucket owner-replies. RLS checked: staff 0 rows / 0 media.
 - A dry-run test row in owner_alert_replies was neutralized by UPDATE (body «(تجربة ملغاة)», no links) because DELETE needs a tool approval; id 62ccf408… can be deleted later.
 
