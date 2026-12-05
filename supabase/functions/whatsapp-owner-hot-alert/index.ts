@@ -5,6 +5,7 @@
 // the 24-hour window Ahmed opens every day by writing «هلا» to both company numbers; outside it Meta refuses and the
 // failure is recorded (whatsapp_automation_events action_type=owner_hot_alert) so it is visible, never silent.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { transcribeVoice } from "../_shared/voice.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -174,7 +175,29 @@ async function ownerReply(replyId: string) {
       } catch (e) { console.error("[owner-hot-alert] media", String((e as any)?.message || e)); }
     }
   }
+  // SQL221 / R174 (Ahmed 5 Dec 2026, Yousef Al-Nabhani alert: «سوي انت كل هذا» then a voice note «هذا الرد المقترح … هو اللي
+  // تسويه»): a voice note he sends on an alert was kept but never turned into text, so neither the agent nor anyone could read
+  // it. It is transcribed here (same voice helper as the clients' notes, with the alert as context) into the reply's body and
+  // the message's transcript, before the confirmation, which repeats what was understood so he can correct it.
+  let heard = "";
+  if (x.message_type === "audio" && x.media_id && !String(x.body || "").trim()) {
+    try {
+      let ctx = "";
+      if (x.alert_event_id) {
+        const ev = await db.from("whatsapp_automation_events").select("payload").eq("id", x.alert_event_id).maybeSingle();
+        const t = String((ev.data as any)?.payload?.text || "");
+        if (t) ctx = `المكتب: ${t.replace(/\s+/g, " ").slice(0, 600)}`;
+      }
+      const v = await transcribeVoice(await routeTokens(x.company_id, ALERT_ROUTE), String(x.media_id), GRAPH, ctx);
+      if (v?.text) {
+        heard = v.unclear ? `${v.text} (الصوت مب واضح كامل)` : v.text;
+        upd.body = heard;
+        await db.from("whatsapp_messages").update({ transcript: heard, transcription_status: "completed" }).eq("id", x.message_id);
+      } else console.warn("[owner-hot-alert] voice reply not transcribed", x.id);
+    } catch (e) { console.error("[owner-hot-alert] voice", String((e as any)?.message || e)); }
+  }
   if (Object.keys(upd).length) await db.from("owner_alert_replies").update(upd).eq("id", x.id);
+  const heardLine = heard ? `\n🎙 فهمت من الصوتية: «${heard.length > 400 ? heard.slice(0, 400) + "…" : heard}»` : "";
   // one confirmation per reply burst: on the quoted message, not on every photo after it
   const isClip = x.message_type === "video" || (x.message_type === "document" && /^video\//.test(String(upd.media_type || "")));
   const mb = mediaBytes ? ` (${(mediaBytes / 1048576).toFixed(0)} MB)` : "";
@@ -183,8 +206,8 @@ async function ownerReply(replyId: string) {
     : mediaFailed ? `⚠️ ${isClip ? "الفيديو" : "الملف"} ما انحفظ (ما قدرت أنزله من واتساب). أرسله مرة ثانية Reply على نفس الرسالة.` : "";
   if (x.linked_by === "follow_on") {
     // a video that joins a shoot message: he hears about it too, because a video is the whole point of that message
-    if (isClip || mediaWarn) { const l = await ownerLine(x.company_id); if (l.open && l.to && l.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), l.phoneId, l.to, mediaWarn || `✅ انحفظ الفيديو${mb}.`); }
-    return { ok: true, media: upd.media_path || null, too_big: mediaTooBig };
+    if (isClip || mediaWarn || heard) { const l = await ownerLine(x.company_id); if (l.open && l.to && l.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), l.phoneId, l.to, mediaWarn || (isClip ? `✅ انحفظ الفيديو${mb}.` : heardLine.trim())); }
+    return { ok: true, media: upd.media_path || null, too_big: mediaTooBig, heard: heard || null };
   }
   let who = "";
   if (x.conversation_id) {
@@ -198,11 +221,11 @@ async function ownerReply(replyId: string) {
     : isClip && (x.conversation_id || x.property_id)
     ? `✅ انحفظ الفيديو${mb} على ${[prop, who].filter(Boolean).join(" · ")}، وجاهز للنشر.`
     : x.conversation_id || x.property_id
-    ? `✅ انحفظ ردك على ${[who, prop].filter(Boolean).join(" · ")}. العقل يشوفه قبل ما يرد عليه، ويبين في صفحته في الـ CRM.${x.message_type === "image" || x.message_type === "video" ? " والصور اللي ترسلها بعدها خلال 10 دقايق تنحفظ معه." : ""}`
+    ? `✅ انحفظ ردك على ${[who, prop].filter(Boolean).join(" · ")}.${x.conversation_id && (x.message_type === "text" || x.message_type === "audio") ? " بعد دقيقة ونص من آخر رسالة منك أنفّذ كلامك مع العميل وأقول لك وش أرسلت (R174)." : " العقل يشوفه قبل ما يرد عليه، ويبين في صفحته في الـ CRM."}${x.message_type === "image" || x.message_type === "video" ? " والصور اللي ترسلها بعدها خلال 10 دقايق تنحفظ معه." : ""}`
     : "⚠️ ما عرفت ردك عن أي عميل: هذي الرسالة فيها أكثر من عميل أو ما تخص عميل. سوّ Reply على رسالة العميل نفسه.";
   const line = await ownerLine(x.company_id);
-  if (line.open && line.to && line.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), line.phoneId, line.to, ack);
-  return { ok: true, media: upd.media_path || null, too_big: mediaTooBig, ack };
+  if (line.open && line.to && line.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), line.phoneId, line.to, ack + heardLine);
+  return { ok: true, media: upd.media_path || null, too_big: mediaTooBig, ack: ack + heardLine };
 }
 const MAX_STORE_BYTES = 50 * 1024 * 1024;
 const normKey = (k: string) => String(k || "").replace(/:\d{4}-\d{2}-\d{2}( \d{2})?$/, "");

@@ -443,7 +443,7 @@ test('5 + R45: any meeting request is a silent «اجتماع:» handoff with wh
  assert(re('HARD_HANDOFF').test(o.handoff_reason),'R45: a meeting request silences the agent');
  // after the send: soft handoff, Ahmed alerted once with a task on the meeting day
  assert(agent.includes('const meetingBooked = out.action === "book_meeting" && /^\\s*اجتماع\\s*:/.test(String(out.handoff_reason || ""));'));
- assert(agent.includes('if (out.action === "handoff" || meetingBooked) Object.assign(convPatch, { human_handoff_required: true'));
+ assert(agent.includes('if ((out.action === "handoff" || meetingBooked) && !alertResume?.hard) Object.assign(convPatch, { human_handoff_required: true'));
  const mt=agent.slice(at('if (meetingBooked && !out.meeting_already_booked) {'),at('const flags: any = {};'));
  assert(mt.includes('await notifyHandoff(msg.company_id, conv, client, out.handoff_reason, true);'),'the meeting alert goes to the owner himself');
  // R30: the task is to confirm the slot, due today, with the meeting day in its title
