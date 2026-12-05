@@ -1182,3 +1182,11 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - main f2ab3f6 = agent code of 59feeb5 (golden 31/32; the one fail is an R147 «which property» handoff, model variance). whatsapp-reply-agent-dryrun v216 pinned to f2ab3f6. Live agent still 58f3518 (v143).
 - **Morning button (Ahmed):** (1) deploy whatsapp-reply-agent loader → f2ab3f6 (rollback 58f3518); SQL212 tick is already running (0 calls so far, as expected with the old agent). (2) add RELEASES line R167, R168, R169 (+ R170 if merged) in whatsapp-reply-audit and deploy its loader. (3) merge PR #203 and call agent-prompt-sync (brain line R170).
 - After the publish: watch reply_due_calls (each deferred message must get a draft), and analysis.precheck for a week (stops, trims, and whether they were right).
+
+
+## 5 Dec 2026 – Barka WhatsApp Web linked; owner office invites sent Saturday (thread «رتّب مواعيد الملاك»)
+- Barka WhatsApp Business (92344273) linked as a companion device in Ahmed's Chrome (web.whatsapp.com, phone-number link code). Messages sent there are mirrored into whatsapp_messages (checked).
+- Sent Sat 5 Dec ~12:26–12:39 Muscat (Ahmed: send today, not Sunday): office invites for Sunday at the Al Khoudh office (9:30 Rumais 2-villa owner 96117505, 10:30 Jasim 92350451, 11:15 Sa 92129396 resthouse, 3:00 broker 97820146 + owner, 4:30 Saud 92421161 + key/kitchen), plus Abdullah 99793897, Talal 97919693, 97202112, 99599705, Diyaa 77330834 (first message deleted for everyone and resent per Ahmed), Somhan offer to Abdulrahman 94449955 and Jaafar 95869590. Nasser «وصلت المستندات» via whatsapp-reply-send. crm_day_tasks source owner_meetings_20261206 all done.
+- Manual-send gotcha: whatsapp_reply_drafts needs company_id and client_id, else 409 context_missing.
+- Rulebook: 1.25 (we send past-24h/refused messages ourselves from WhatsApp Web; human style, no commas, «السموحة»), 1.26 (office = Al Khoudh only), 4.19 (Diyaa takes his cut from the owner; Radwan villas already filmed; Radwan net 65), 7.10 («عجبتني» → office invite same week with set day+hour). CLAUDE.md + Maram guide 4ج updated.
+- Scheduled: Sunday 7:30 Muscat self-reminder to send confirmations 1–2h before each slot.
