@@ -4162,7 +4162,8 @@ Deno.serve(async (req) => {
     } catch (_) { /* optional */ }
     // R147: the client named an area and the property picked is in another one: ask Ahmed, never guess. Only his words since
     // the office last wrote by hand (an answer from Ahmed settles it), and only the last 6 (photos and voice notes count).
-    if (!redo && !ignored) try {
+    // R174: a run on Ahmed's own answer to the alert is that answer: the «which property» question is not asked again.
+    if (!redo && !ignored && !alertResume) try {
       let fromIdx = 0; history.forEach((h: any, i: number) => { if (h.direction === "outbound" && h.actor_type === "human") fromIdx = i + 1; });
       r147Guard(out, history.slice(fromIdx).filter((h: any) => h.direction === "inbound").slice(-6).map((h: any) => String(h.transcript || h.body || "")).join("\n"), props, goneRows);
     } catch (_) { /* optional */ }

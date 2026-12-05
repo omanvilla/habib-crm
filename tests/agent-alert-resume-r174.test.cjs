@@ -45,3 +45,4 @@ test('review 5 Dec: hard handoffs kept, rounds, client wrote after', () => {
   assert.match(sql, /ينتظر موافقتك في «ردود تنتظر موافقتك»/);
   assert.match(hot, /أنفّذ كلامك مع العميل وأقول لك وش أرسلت \(R174\)/);
 });
+test('R147 skipped on an alert run', () => { assert.match(idx, /if \(!redo && !ignored && !alertResume\) try \{\n      let fromIdx = 0;[\s\S]{0,300}r147Guard/); });
