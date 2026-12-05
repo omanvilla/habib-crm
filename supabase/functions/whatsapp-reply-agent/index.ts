@@ -2573,13 +2573,16 @@ export function precheckVerdict(reply: string[], pc: { ok: boolean; remove: numb
 }
 // facts_wrong may stop the reply; a repeated ask only drops its own line and never stops the reply (golden 4 Dec: visit
 // questions were taken for repeats and whole replies stopped)
-export async function precheckReply(p: { facts: string; answers: string; chat: string; reply: string[]; now?: string }): Promise<{ ok: boolean; problems: string[]; remove: number[]; repeat: number[] } | null> {
+export async function precheckReply(p: { facts: string; answers: string; chat: string; reply: string[]; now?: string; ownerSaid?: string }): Promise<{ ok: boolean; problems: string[]; remove: number[]; repeat: number[] } | null> {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 45000);
   try {
     const ai = await fetch("https://api.openai.com/v1/responses", {
       method: "POST", signal: ctl.signal, headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
       body: wfJson({ model: OPENAI_MODEL, store: false, reasoning: { effort: "medium" }, instructions: PRECHECK_RULES,
         input: [`الوقت الحين (مسقط): ${p.now || muscatStamp(Date.now())}`, "", "بيانات العقار اللي شافها العقل:", p.facts || "لا يوجد عقار محدد", "", "أجوبة أحمد المحفوظة:", p.answers || "لا يوجد", "",
+          // R174: Ahmed's own answer on an alert about this client, given just now. What it says is a confirmed fact (the agent
+          // is carrying it out): a reply line with the same meaning is right and is never removed for it.
+          ...(p.ownerSaid ? ["كلام أحمد صاحب المكتب الحين عن هذا العميل (معلومة مثبتة منه والرد ينفذها: أي سطر بنفس معنى كلامه أو الرد المقترح اللي وافق عليه صحيح، لا تحسبه غلط ولا تشيله):", p.ownerSaid, ""] : []),
           "آخر المحادثة (الأقدم أولاً):", p.chat, "", "الرد اللي بينرسل (كل رسالة برقمها):", p.reply.map((r, i) => `[${i}] ${r}`).join("\n---\n")].join("\n"),
         text: { format: { type: "json_schema", name: "precheck", strict: true, schema: { type: "object", additionalProperties: false, required: ["facts_wrong", "problems", "remove_lines", "repeat_lines"],
           properties: { facts_wrong: { type: "boolean" }, problems: { type: "array", items: { type: "string" } }, remove_lines: { type: "array", items: { type: "integer" } }, repeat_lines: { type: "array", items: { type: "integer" } } } } } } }),
@@ -4322,7 +4325,8 @@ Deno.serve(async (req) => {
       // the checker sees what the agent saw: every listing's full line (ad text included) and, for project talk, the investor knowledge
       const listing = props.map((p: any) => short(propLine(p), 1800)).join("\n").slice(0, 40000);
       const projTalk = /هيثم|صبور|مشروع|تاور|المطور|استثمار|فندقي/.test(out.reply_messages.join("\n")) || out.category === "investor";
-      const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين:\n${listing || "لا يوجد"}${projTalk && INVESTOR_KNOWLEDGE ? `\n\nمعلومات المشاريع (مدينة السلطان هيثم وغيرها):\n${short(INVESTOR_KNOWLEDGE, 12000)}` : ""}`, answers: `${alertResume ? `كلام أحمد صاحب المكتب الحين عن هذا العميل (R174، معلومة مثبتة منه، والرد ينفذها): ${alertResume.said.join(" / ").slice(0, 1500)}${/رد مقترح/.test(alertResume.alertText) ? `\nالرد المقترح اللي وافق عليه أو علّق عليه: ${short(alertResume.alertText.split("💡 رد مقترح:")[1]?.split("\n")[0] || "", 600)}` : ""}\n` : ""}${generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n")}`.slice(0, 4500),
+      const pc = await precheckReply({ facts: `${factsSeen || "لا يوجد عقار محدد"}\n\nكل العقارات المتاحة الحين:\n${listing || "لا يوجد"}${projTalk && INVESTOR_KNOWLEDGE ? `\n\nمعلومات المشاريع (مدينة السلطان هيثم وغيرها):\n${short(INVESTOR_KNOWLEDGE, 12000)}` : ""}`, answers: generalAnswers.map((a: any) => `س: ${a.question} ج: ${a.answer}`).join("\n").slice(0, 3000),
+        ownerSaid: alertResume ? `${alertResume.said.join(" / ").slice(0, 1500)}${/رد مقترح/.test(alertResume.alertText) ? `\nالرد المقترح في التنبيه: ${short(alertResume.alertText.split("💡 رد مقترح:")[1]?.split("\n")[0] || "", 600)}` : ""}` : undefined,
         chat: `${otherRoute ? otherRoute + "\n\n" : ""}${chat}`, reply: out.reply_messages });
       out.precheck = pc ? { ok: pc.ok, problems: pc.problems, removed: pc.remove, repeat: pc.repeat, reply: out.reply_messages } : { error: true };
       if (pc) {
