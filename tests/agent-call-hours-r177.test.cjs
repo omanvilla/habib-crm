@@ -25,3 +25,15 @@ test('the line names the hours, no promise, no commas', () => {
   assert.match(F.r177Line('weekend'), /اليوم إجازة/);
   assert.match(idx, /out\.guard_r177_after_hours = offH/);
 });
+
+test('«اتصل عليكم ما تردون» counts as a call about us; the model\'s R12 line is replaced off hours', () => {
+  const m = idx.match(/const R177_MISSED = (\/.+\/);/);
+  assert.ok(m, 'R177_MISSED defined');
+  const re = eval(m[1]);
+  assert.ok(re.test('لو سمحت اتصل عليكم من رقم بحريني ما تردون؟!!!'));
+  assert.ok(re.test('دقيت عليكم محد يرد'));
+  assert.ok(!re.test('ما ترد على سؤالي ليش'));
+  assert.ok(!re.test('اتصل بالمالك وخبرني'));
+  assert.match(idx, /texts\.some\(\(t: string\) => \/\(اول\|أول\)\\s\*ما\\s\*يفض\//);
+  assert.doesNotMatch(idx, /مسقط \(رقم 71770030\)/);
+});
