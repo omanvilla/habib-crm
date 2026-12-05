@@ -175,7 +175,7 @@ async function ownerReply(replyId: string) {
       } catch (e) { console.error("[owner-hot-alert] media", String((e as any)?.message || e)); }
     }
   }
-  // SQL220 / R174 (Ahmed 5 Dec 2026, Yousef Al-Nabhani alert: «سوي انت كل هذا» then a voice note «هذا الرد المقترح … هو اللي
+  // SQL221 / R174 (Ahmed 5 Dec 2026, Yousef Al-Nabhani alert: «سوي انت كل هذا» then a voice note «هذا الرد المقترح … هو اللي
   // تسويه»): a voice note he sends on an alert was kept but never turned into text, so neither the agent nor anyone could read
   // it. It is transcribed here (same voice helper as the clients' notes, with the alert as context) into the reply's body and
   // the message's transcript, before the confirmation, which repeats what was understood so he can correct it.

@@ -2723,14 +2723,14 @@ Deno.serve(async (req) => {
   const secret = req.headers.get("x-crm-agent") || "";
   const ok = secret ? await db.rpc("crm_reply_agent_secret_ok", { p_secret: secret }) : null;
   // R174 (Ahmed 5 Dec 2026, Yousef Al-Nabhani: «سوي انت كل هذا» + a voice note «هذا الرد المقترح … هو اللي تسويه، لازم»): Ahmed
-  // answered an alert about this client with a WhatsApp Reply (owner_alert_replies). The SQL220 tick calls this resume with
+  // answered an alert about this client with a WhatsApp Reply (owner_alert_replies). The SQL221 tick calls this resume with
   // alert_reply_id once he stops writing; the agent carries out what he said now instead of waiting for the client's next
   // message. An inline dry run may pass alert_reply_id with resume_preview to test it.
   let alertResume: { id: string; eventId: string; evAt: string; alertText: string; said: string[]; hard?: boolean } | null = null;
   const loadAlertResume = async (replyId: string, convId: string) => {
     const r0 = await db.from("owner_alert_replies").select("id,alert_event_id,conversation_id").eq("id", replyId).maybeSingle();
     if (!r0.data?.alert_event_id || String(r0.data.conversation_id) !== convId) return null;
-    // (review 5 Dec) only this round: the rows the SQL220 tick marked «called» just before calling (an earlier round was
+    // (review 5 Dec) only this round: the rows the SQL221 tick marked «called» just before calling (an earlier round was
     // already carried out); an inline dry run has none marked and reads the newest rows. Newest 12, oldest first.
     const [ev, cur, any] = await Promise.all([
       db.from("whatsapp_automation_events").select("payload,created_at").eq("id", r0.data.alert_event_id).maybeSingle(),
@@ -4333,7 +4333,7 @@ Deno.serve(async (req) => {
       if (pc) {
         const v = precheckVerdict(out.reply_messages, pc);
         // R174: on Ahmed's alert answer a cut reply is worse than none (a dry run left only «أفهمك اخوي يوسف»): nothing is sent,
-        // the chat keeps its hold, and the SQL220 report shows him the reply and the doubt so he can say it again plainly.
+        // the chat keeps its hold, and the SQL221 report shows him the reply and the doubt so he can say it again plainly.
         if (alertResume && (v.stop || v.kept.length < out.reply_messages.length)) {
           out.alert_precheck_stop = pc.problems.slice(0, 2).join(" / ").slice(0, 400); out.alert_held_reply = out.reply_messages.slice(0, 6);
           out.reply_messages = []; out.action = "none"; actionMsgs.length = 0;

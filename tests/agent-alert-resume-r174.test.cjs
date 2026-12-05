@@ -1,10 +1,10 @@
 'use strict';
-// R174 / SQL220 (Ahmed 5 Dec 2026, Yousef Al-Nabhani alert): Ahmed's Reply on an alert (text or voice) is carried out at once.
+// R174 / SQL221 (Ahmed 5 Dec 2026, Yousef Al-Nabhani alert): Ahmed's Reply on an alert (text or voice) is carried out at once.
 const test = require('node:test'); const assert = require('node:assert'); const fs = require('node:fs'); const path = require('node:path');
 const rd = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const idx = rd('supabase/functions/whatsapp-reply-agent/index.ts');
 const hot = rd('supabase/functions/whatsapp-owner-hot-alert/index.ts');
-const sql = rd('supabase/migrations/20261205130000_alert_reply_resume_sql220.sql');
+const sql = rd('supabase/migrations/20261205150000_alert_reply_resume_sql221.sql');
 test('voice reply on an alert is transcribed and echoed back', () => {
   assert.match(hot, /import \{ transcribeVoice \} from "\.\.\/_shared\/voice\.ts";/);
   assert.match(hot, /x\.message_type === "audio" && x\.media_id && !String\(x\.body \|\| ""\)\.trim\(\)/);
@@ -29,7 +29,7 @@ test('the prompt carries the alert, his words and the limits', () => {
 test('only a handoff that waited for his answer is closed; R3 handoffs stay', () => {
   assert.match(idx, /alertResume && out\.action !== "handoff"[\s\S]{0,200}!\/\^\\s\*\(تفاوض\|مشتري جاد\|دراسة سعر\|اجتماع\)\\s\*:\//);
 });
-test('SQL220 tick: no send on a clash, Ahmed told the outcome', () => {
+test('SQL221 tick: no send on a clash, Ahmed told the outcome', () => {
   for (const s of ["'client_wrote_after'", "'already_answered'", "'too_old'", "'muted'", "'no_words'"]) assert.ok(sql.includes(s), s);
   assert.match(sql, /HAVING max\(x\.created_at\) < now\(\) - interval '90 seconds'/);
   assert.match(sql, /'alert_reply_id', g\.last_id/);

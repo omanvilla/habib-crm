@@ -1,4 +1,4 @@
--- SQL220 / R174 (5 Dec 2026). Ahmed answered an alert about Yousef Al-Nabhani on the Muscat alert line with a WhatsApp Reply:
+-- SQL221 / R174 (5 Dec 2026). Ahmed answered an alert about Yousef Al-Nabhani on the Muscat alert line with a WhatsApp Reply:
 -- «سوي انت كل هذا», then a voice note «هذا الرد المقترح اللي إنت قلت عنه هو اللي تسويه، لازم». Both were saved
 -- (owner_alert_replies, SQL215) but nothing reached the client: the agent only reads Ahmed's reply when the client writes again,
 -- and the voice note was never turned into text. Ahmed then asked for his reply to be understood and carried out at once.
@@ -11,7 +11,7 @@
 --    message is older than 23 hours (free text is closed at 24), or the chat is muted. Photos or videos alone are only kept.
 -- 3) The next minutes, Ahmed gets one line on the alert line: what the agent sent, or that it sent nothing and why.
 --
--- The cron job is created by SQL220b at the reply agent publish (Ahmed's card), so the old agent is never called this way.
+-- The cron job is created by SQL221b at the reply agent publish (Ahmed's card), so the old agent is never called this way.
 -- Rollback: select cron.unschedule('alert_reply_resume_tick'); the columns stay (nullable, unused).
 
 ALTER TABLE public.owner_alert_replies
