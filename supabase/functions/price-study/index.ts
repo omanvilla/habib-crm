@@ -370,7 +370,7 @@ async function pullFiles(studyId: string, secret: string) {
     // rulebook 5.13 (4 Dec 2026): an owner report that names a real sale goes back to the pricing run, Ahmed never sees it
     if (kind === "owner") {
       const d = await ownerDeals({ ...s, owner_report_check: null }, f.bytes);
-      if (d.hit) return await fail(`owner_report_mentions_sales: ${d.hit}. احذف أي بيعة أو صفقة فعلية (أرقام وتواريخ وأسماء) من تقرير المالك ورسالته، وخل الإعلانات المعروضة بس`);
+      if (d.hit) return await fail(`owner_report_mentions_sales: ${d.hit}. تقرير المالك على التكلفة بس (كتاب التعليمات 5.13 و5.15): احذف أي بيعة أو صفقة فعلية وأي جدول عقارات منافسة معروضة، وخل حساب التكلفة والسعر المتوقع`);
       if (d.error) return await fail(`owner_report_check_unavailable: ${d.error}. سلّم من جديد`);
     }
     const path = `reports/${s.id}/${kind}.pdf`;
@@ -411,6 +411,8 @@ async function pullFiles(studyId: string, secret: string) {
 // «فلل انباعت فعلاً عن طريق المكتب» from his report and priced his villa on another owner's sale. The owner message and
 // the owner PDF may show listings that are on the market now, never a sale (ours or anyone's), its price, date or buyer.
 // Checked when the PDFs are pulled (the study goes back to the pricing run) and again before anything is sent (held).
+// 5 Dec 2026 (rulebook 5.15, Ahmed «هم يجيوا يكلمون عن المعروض حاليا ... بحساب التكلفة مش المعروض»): the owner report is a
+// cost sheet now, so a table of competing listings is caught by the same check (owner_report_mentions_sales keeps its name).
 const DEALS_RE = /صفق[ةهات]|ان?باعت|انباع|(^|[^ء-ي])بيعت|اتباع|تباعت|بعنا|بعناها|المبيعات|مبيعات|عن\s*طريق\s*المكتب|(انجز|أنجز|نفذ|نفّذ)ها\s*المكتب|سعر\s*البيع(?!\s*الفعلي\s*بحوالي)|\bsold\b/i;
 const dealsIn = (text: unknown) => { const t = String(text ?? "").replace(/[ـ‎‏]/g, ""); const m = t.match(DEALS_RE); return m ? short(t.slice(Math.max(0, (m.index || 0) - 30), (m.index || 0) + 50), 120) : null; };
 const DEALS_SCHEMA = { type: "object", additionalProperties: false, required: ["mentions_sales", "quote"], properties: { mentions_sales: { type: "boolean" }, quote: { type: "string" } } };
@@ -419,7 +421,8 @@ const DEALS_RULES = [
   "mentions_sales = true لو فيه أي شي من هذا: جدول أو سطر «فلل/أراضي انباعت» أو «صفقات فعلية» أو «سعر البيع» لعقار ثاني، سعر بيعة حصلت، تاريخ بيعة، اسم مشتري أو مالك ثاني، «انباعت بـ» أو «بعنا».",
   "السؤال الوحيد: هل التقرير يتكلم عن بيعة معيّنة حصلت لعقار معيّن (عقار ثاني انباع، بسعره أو تاريخه أو مساحته أو منطقته)؟ لو لا، فالجواب false.",
   "mentions_sales = false لو بس إعلانات معروضة الحين بأسعارها المطلوبة، أو كلام عام عن السوق بدون بيعة معيّنة، حتى لو فيه نسبة أو كلمة «البيع الفعلي»، مثل «الأسعار المعروضة عادة أعلى من سعر البيع» أو «البيع الفعلي عادة أقل من السعر المعروض بـ 5 إلى 8%» أو «السعر المتوقع للبيع». هذي كلها false.",
-  "quote: انسخ أول جملة فيها البيعة كما هي (إلى 120 حرف)، أو فاضي لو ما في.",
+  "(5 ديسمبر 2026، كتاب التعليمات 5.15) تقرير المالك صار على التكلفة (الأرض + البناء + الرسوم) مب على المعروض. فـ mentions_sales = true كمان لو التقرير فيه جدول أو قائمة عقارات ثانية معروضة للبيع (منافسين أو إعلانات أو «عقارات مشابهة معروضة») بأسعارها، لعقار أو أكثر. الكلام العام بدون عقارات ثانية بعينها (مثل «البنك يمول على تقييم المثمّن») = false.",
+  "quote: انسخ أول جملة فيها البيعة أو الإعلان المنافس كما هي (إلى 120 حرف)، أو فاضي لو ما في.",
 ].join("\n");
 async function reportDeals(bytes: Uint8Array): Promise<{ hit: string | null; error: string | null }> {
   if (!OPENAI_API_KEY) return { hit: null, error: "no_model_key" };
