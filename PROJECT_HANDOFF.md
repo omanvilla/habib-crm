@@ -13,6 +13,12 @@
 
 ---
 
+## 5 Dec 2026 — Owner never forgotten after 12h (SQL217) + broker without POA rule (rulebook 4.2د, orders 22/23)
+- Cause found: owner 96117505 answered Maram Wed 2 Dec 15:46; reply_watch sent Ahmed one reminder 16:52, then the chat left the 12-hour window and nothing showed it again. The morning task «ملاك ينتظرون ردك» had no names.
+- SQL217 (live): reply_watch owner_wait window 12h → 7 days (after 12h only at 8 AM and 2 PM Muscat, not Friday; still 2/day, digest). consistency_check gets `owner_waiting_over_24h` (fix) listing each owner by name: 16 on 5 Dec.
+- Rulebook 4.2د (Ahmed 5 Dec): broker without POA → reach the owner, broker's share kept, signs with us in the office; share amount is Ahmed's. Conflict ت6 with R146 (brain never asks broker for owner number) waits for Ahmed. Maram guide line added. 4.18 updated.
+- Sunday 6 Dec owner office schedule + drafts prepared in thread «رتّب مواعيد الملاك في المكتب الأحد»; sending is manual Sunday morning after Ahmed's OK.
+
 ## 5 Dec 2026 — Shoot day: one WhatsApp message per property, Reply video saved on it (PR #211, rulebook 7.9/9.14)
 - **Flow:** shoot schedule goes to Ahmed's Muscat alert line, one message per property (`notify_owner_batch`, property_id + event_key `shoot:YYYY-MM-DD:n`). His Reply with the video is saved by SQL215 into `owner_alert_replies` (linked_by quote) and copied to bucket `owner-replies/{company}/{property_id}/`.
 - **hot-alert v20 → `9f6a68e`** (rollback `e83d154`): honest ack: «✅ انحفظ الفيديو (xx MB) على …» or «⚠️ كبير (الحد 50 MB)…». WhatsApp Cloud API drops files >100MB (183MB Snap HD as document never arrived); storage limit 50MB. Normal WhatsApp video (~17MB, ~480p) = internal copy only. Originals go to Drive «فيديوهات العقارات (الأصلية)» `1wqvr4LWNytnHbY0t4lDAKnWzyazwd1OM`. Clients get the Instagram reel link, never YouTube.
