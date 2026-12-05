@@ -24,7 +24,10 @@
 - **hot-alert v20 → `9f6a68e`** (rollback `e83d154`): honest ack: «✅ انحفظ الفيديو (xx MB) على …» or «⚠️ كبير (الحد 50 MB)…». WhatsApp Cloud API drops files >100MB (183MB Snap HD as document never arrived); storage limit 50MB. Normal WhatsApp video (~17MB, ~480p) = internal copy only. Originals go to Drive «فيديوهات العقارات (الأصلية)» `1wqvr4LWNytnHbY0t4lDAKnWzyazwd1OM`. Clients get the Instagram reel link, never YouTube.
 - **Rulebook:** 7.9 route via N5 (right/north side going west, left/south returning); 9.14 shoot-day messages. Editing rule (memory multi-platform-video): if no text, add Ahmed's 2-line yellow/black overlay; cover other offices' board numbers; IG/YT <3 min (~1.1x).
 - **Data:** small Nasser 64 (682fc939) key on the wall next to small door, interior doors not installed; saved answer fa7d1cdb + visit_instructions corrected. Big 72 re-shoot Wed 9 Dec 8:30 (calendar تصوير). Saud Haram twins: kitchen «fitted» per Saud but not seen on 2 Dec — Ahmed checking; publish only after agreement. Haram Kuwaiti + Naif (brokers / unsigned) dropped until agreed.
-- **Open:** post Somhan 69 (0c42b35e) today on all platforms; Jasim Hai Asim client_type → seller (Sunday, no weekend messages).
+- **Somhan 69 posted:** IG/FB/Threads by Ahmed from phone (reel DgjnzA8qQHf, catalog linked to 0c42b35e), YouTube Short via Buffer (FB Download-HD URL import), TikTok 8:30 PM, OmanReal ad xQPdG (1 free post left in Dec). Backup message sent on Muscat line.
+- **Buffer now has Instagram (3rd free channel) + Google Drive** as media source: next videos go Drive original → Buffer IG/YT/TikTok. Laptop RC browser tool can't upload >10MB and can't press OAuth Allow. FB not in Buffer.
+- **Gap found:** Maram's 1 Dec OmanReal outreach replies went unanswered (client typed buyer/null, owner reminder only covers sellers). 96117505 → seller + property 53413859 (twin Rumais, not_available). Sunday messages handled by the owner-meetings thread. Fix of the reminder still open.
+- **Open:** Jasim client_type → seller; Wednesday 9 Dec visit list (draft in thread); outreach reminder fix; twin-villa inquiries list.
 
 ---
 
