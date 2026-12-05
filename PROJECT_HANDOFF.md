@@ -13,6 +13,10 @@
 
 ---
 
+## 5 Dec 2026 — System works 7 days (SQL219, rulebook 1.24)
+- Ahmed 5 Dec: brain/system send and reply every day incl. Fri/Sat; what needs us alerts Ahmed on the weekend and, if still unanswered, becomes a Sunday task.
+- SQL219 live: liked_visitor_tick + bank_followup_tick no longer skip Friday (Maram part unchanged); reply_watch owner reminders no longer skip Friday; new `crm_repair_private.weekend_leftover_tasks(p_dry)` + cron `weekend_leftover_tasks` (Sat 23:25 UTC = Sun 3:25 Muscat) inserts one Ahmed task (source weekend_leftover) per chat that wrote after Thursday 4 PM and still waits (owner chats, owner-opener chats, handed-off client chats). Dry run 5 Dec: 8 rows. Staff task crons (Sun–Thu) unchanged on purpose. Old memory rule «no talking to clients/owners on the weekend» cancelled.
+
 ## 5 Dec 2026 — Owner never forgotten after 12h (SQL217) + broker without POA rule (rulebook 4.2د, orders 22/23)
 - Cause found: owner 96117505 answered Maram Wed 2 Dec 15:46; reply_watch sent Ahmed one reminder 16:52, then the chat left the 12-hour window and nothing showed it again. The morning task «ملاك ينتظرون ردك» had no names.
 - SQL217 (live): reply_watch owner_wait window 12h → 7 days (after 12h only at 8 AM and 2 PM Muscat, not Friday; still 2/day, digest). consistency_check gets `owner_waiting_over_24h` (fix) listing each owner by name: 16 on 5 Dec.
