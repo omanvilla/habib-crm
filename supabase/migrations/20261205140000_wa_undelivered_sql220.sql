@@ -142,11 +142,11 @@ BEGIN
           'أي وقت في الدوام',
           coalesce(nullif(regexp_replace(coalesce(c.name, ''), '\s+', ' ', 'g'), ''), 'زبون'),
           right(regexp_replace(c.phone, '\D', '', 'g'), 8),
-          CASE v_mode WHEN 'whatsapp' THEN 'رسالة ما وصلته: أرسليها له من تلفون بركاء'
-                      WHEN 'call_then_wa' THEN 'رسالة ما وصلته: اتصلي فيه، ولو ما رد أرسليها من تلفون بركاء'
+          CASE WHEN p_ref ? 'title' THEN p_ref->>'title' WHEN v_mode = 'whatsapp' THEN 'رسالة ما وصلته: أرسليها له من تلفون بركاء'
+                      WHEN v_mode = 'call_then_wa' THEN 'رسالة ما وصلته: اتصلي فيه، ولو ما رد أرسليها من تلفون بركاء'
                       ELSE 'رسالة ما وصلته: اتصلي فيه وقولي له' END,
           p_topic, p_happened,
-          'توصله نفس الرسالة. اقري آخر المحادثة في تلفون بركاء أول: لو كتب لنا أو أحد رد عليه، لا ترسلين واختاري «ما تحتاج». واتساب يوقف بعض الرسائل الآلية للي ما راسلونا من فترة، بس الرسالة اللي ترسلينها بيدك توصل عادي.',
+          'توصله الرسالة اللي تحت. اقري آخر المحادثة في تلفون بركاء أول: لو كتب لنا أو أحد رد عليه، لا ترسلين واختاري «ما تحتاج». واتساب يوقف بعض الرسائل الآلية للي ما راسلونا من فترة، بس الرسالة اللي ترسلينها بيدك توصل عادي.',
           CASE WHEN v_mode = 'whatsapp' THEN NULL ELSE v_text END,
           CASE WHEN v_mode = 'call' THEN NULL ELSE v_text END,
           v_results, v_prop, p_client, p_conv, p_note, 'todo', 'wa_undelivered',
@@ -256,7 +256,8 @@ BEGIN
         'قال إن العقار ما ناسبه: نعرف السبب',
         'آخر رسالة منه قال فيها إن العقار ما ناسبه. النظام كان بيرسل له «لين الحين تبحث؟» وانوقف، لأن القاعدة نسأله عن السبب.',
         'متابعة انوقفت: الزبون قال ما ناسبه (SQL220)', NEW.property_id,
-        jsonb_build_object('why', 'refused_ask_reason', 'queue_id', NEW.id, 'kind', NEW.kind));
+        jsonb_build_object('why', 'refused_ask_reason', 'queue_id', NEW.id, 'kind', NEW.kind,
+                           'title', 'قال ما ناسبه: اسأليه عن السبب برسالة من تلفون بركاء'));
       NEW.status := 'skipped'; NEW.reason := 'refused_ask_reason'; NEW.error := left(v_r::text, 300);
       RETURN NEW;
     END IF;
