@@ -1190,3 +1190,5 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Manual-send gotcha: whatsapp_reply_drafts needs company_id and client_id, else 409 context_missing.
 - Rulebook: 1.25 (we send past-24h/refused messages ourselves from WhatsApp Web; human style, no commas, «السموحة»), 1.26 (office = Al Khoudh only), 4.19 (Diyaa takes his cut from the owner; Radwan villas already filmed; Radwan net 65), 7.10 («عجبتني» → office invite same week with set day+hour). CLAUDE.md + Maram guide 4ج updated.
 - Scheduled: Sunday 7:30 Muscat self-reminder to send confirmations 1–2h before each slot.
+
+- 5 Dec 12:45 (Ahmed): rule 4.2هـ replaces the 4.2د wording: brokers are only invited to the office («زرنا العقار … تعال المكتب نتناقش»); never «حقك محفوظ»/share promises on WhatsApp. Maram guide + CLAUDE.md + ت6 note updated. Brain/automations never said it (grep). Messages already sent today with «حقك محفوظ»: 97820146, Talal 97919693, 99599705 (not recalled).
