@@ -195,7 +195,7 @@ test('14 Nov guards, batch 2: price talk before a visit, location before a time,
  const block=agent.slice(at('    // ---- 14 Nov 2026, batch 2 ----'),at('    // ---- 14 Nov 2026, batch 3 ----'))
   .replace(/\((\w+): (?:string|any|number)\)/g,'($1)').replace(/\((\w+): any, (\w+): number\)/g,'($1, $2)').replace('const bad: boolean[]','const bad');
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
- const pre=`const FG_LOC_PROMISE=${agent.match(/const FG_LOC_PROMISE = (\/.+\/);/)[1]};const FG_LOC_WHEN=${agent.match(/const FG_LOC_WHEN = (".+");/)[1]};const LOCATION_ASK=${agent.match(/const LOCATION_ASK = (\/.+\/[a-z]*);/)[1]};`;
+ const pre=`const FG_LOC_PROMISE=${agent.match(/const FG_LOC_PROMISE = (\/.+\/);/)[1]};const FG_LOC_WHEN=${agent.match(/const FG_LOC_WHEN = (".+");/)[1]};const LOCATION_ASK=${agent.match(/const LOCATION_ASK = (\/.+\/[a-z]*);/)[1]};const OFFICE_LOC_ASK=${agent.match(/const OFFICE_LOC_ASK = (\/.+\/[a-z]*);/)[1]};const OFFICE_LOC_TEXT=${agent.match(/export const OFFICE_LOC_TEXT = (".+");/)[1]};`;
  const guards=new AsyncFunction('out','texts','history','visitedIds','SAID_VISITED','SEE_FIRST','r16Seen','prop','visits','conv','msg','mentionsProject',pre+block+'\nreturn {out,texts};');
  const PROJECT=/مدينة السلطان هيثم|عايدة|اليزن/,SEE_FIRST=/شوف[يوا]{0,2}\s*(العقار|البيت|الفيلا|الشقة|المكان)\s*(أول|اول)/;
  const run=(texts,o={})=>guards({action:'none',handoff_reason:null,category:'buyer',property_id:null,viewing_date:null,viewing_time:null,...(o.out||{})},texts,
