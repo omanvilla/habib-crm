@@ -141,7 +141,7 @@
       +'<button type="button" class="dt-copy" data-dt="copy" data-k="say" data-id="'+esc(it.id)+'">📋 نسخ</button></div>';
     const ift=Array.isArray(it.if_then)?it.if_then:[];
     if(ift.length)h+='<div class="dt-sec"><div class="dt-lab">❓ لو قال كذا… '+G(it,'سوّ كذا','قولي كذا')+'</div>'+ift.map(x=>'<div class="dt-if"><b>'+esc(x.if)+'</b><span>'+esc(x.then)+'</span></div>').join('')+'</div>';
-    if(it.wa_text)h+='<div class="dt-sec dt-wa"><div class="dt-lab">💬 لو ما رد على الاتصال: '+G(it,'أرسل له','أرسلي له')+' هالرسالة</div><div class="dt-txt" dir="auto">'+esc(it.wa_text)+'</div>'
+    if(it.wa_text)h+='<div class="dt-sec dt-wa"><div class="dt-lab">💬 '+(it.kind==='whatsapp'?G(it,'أرسل له','أرسلي له')+' هالرسالة من تلفون بركاء':'لو ما رد على الاتصال: '+G(it,'أرسل له','أرسلي له')+' هالرسالة')+'</div><div class="dt-txt" dir="auto">'+esc(it.wa_text)+'</div>'
       +'<div class="dt-acts">'+(wa?'<a class="btn-secondary dt-btn" data-start="'+esc(it.id)+'" href="'+esc(wa)+'" target="_blank" rel="noopener">💬 '+G(it,'افتح','افتحي')+' الواتساب بالرسالة</a>':'')
       +'<button type="button" class="dt-copy" data-dt="copy" data-k="wa" data-id="'+esc(it.id)+'">📋 نسخ</button></div></div>';
     const canClose=boss||it.assignee===(data&&data.me);
