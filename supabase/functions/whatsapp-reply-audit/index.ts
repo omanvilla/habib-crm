@@ -58,6 +58,7 @@ export const RELEASES: { at: string; rules: string[] }[] = [
   { at: "2026-12-03T04:50:00Z", rules: ["R158", "R9", "R48", "R56", "R66"] }, // R158 unified Barka number (PR #184); the exact deploy time is in PROJECT_HANDOFF
   { at: "2026-12-04T17:13:40Z", rules: ["R160", "R161", "R162", "R163", "R164", "R165", "R166", "R138", "R147", "R78"] }, // v143 58f3518 (agent mistakes 2-4 Dec, PR #197)
   { at: "2026-12-04T17:58:10Z", rules: ["R167", "R168", "R169", "R170"] }, // v144 f2ab3f6 (PR #200 other-number chat, 3-min delay, pre-send checker) + PR #203 brain line R170
+  { at: "2026-12-05T11:48:57Z", rules: ["R174", "R175", "R136", "R137", "R45", "R176", "R14"] }, // v147 8499164 (PR #222 alert reply, #224 office slot / Khoudh / السموحة, #227 R175c)
 ];
 const releasedAfter = (rule: string, at: string) => RELEASES.some((r) => r.rules.includes(rule) && new Date(at).getTime() < new Date(r.at).getTime());
 const MODEL_TYPES = Object.keys(TYPES).filter((k) => !["send_failed", "unanswered"].includes(k));
