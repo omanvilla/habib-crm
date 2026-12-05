@@ -13,6 +13,15 @@
 
 ---
 
+## 5 Dec 2026 — Shoot day: one WhatsApp message per property, Reply video saved on it (PR #211, rulebook 7.9/9.14)
+- **Flow:** shoot schedule goes to Ahmed's Muscat alert line, one message per property (`notify_owner_batch`, property_id + event_key `shoot:YYYY-MM-DD:n`). His Reply with the video is saved by SQL215 into `owner_alert_replies` (linked_by quote) and copied to bucket `owner-replies/{company}/{property_id}/`.
+- **hot-alert v20 → `9f6a68e`** (rollback `e83d154`): honest ack: «✅ انحفظ الفيديو (xx MB) على …» or «⚠️ كبير (الحد 50 MB)…». WhatsApp Cloud API drops files >100MB (183MB Snap HD as document never arrived); storage limit 50MB. Normal WhatsApp video (~17MB, ~480p) = internal copy only. Originals go to Drive «فيديوهات العقارات (الأصلية)» `1wqvr4LWNytnHbY0t4lDAKnWzyazwd1OM`. Clients get the Instagram reel link, never YouTube.
+- **Rulebook:** 7.9 route via N5 (right/north side going west, left/south returning); 9.14 shoot-day messages. Editing rule (memory multi-platform-video): if no text, add Ahmed's 2-line yellow/black overlay; cover other offices' board numbers; IG/YT <3 min (~1.1x).
+- **Data:** small Nasser 64 (682fc939) key on the wall next to small door, interior doors not installed; saved answer fa7d1cdb + visit_instructions corrected. Big 72 re-shoot Wed 9 Dec 8:30 (calendar تصوير). Saud Haram twins: kitchen «fitted» per Saud but not seen on 2 Dec — Ahmed checking; publish only after agreement. Haram Kuwaiti + Naif (brokers / unsigned) dropped until agreed.
+- **Open:** post Somhan 69 (0c42b35e) today on all platforms; Jasim Hai Asim client_type → seller (Sunday, no weekend messages).
+
+---
+
 ## 5 Dec 2026 — Owner study on cost, paid study kept apart (rulebook 5.14–5.17, order 20)
 - Ahmed 6:30 Muscat: owner studies stop comparing with current listings; they are a cost sheet (land + build per m² + fees + owner margin) to win the owner and discuss price in the office. A paid study for the public (land or house, market-based) is a separate product.
 - Owner report = cost sheet: template `docs/templates/owner-cost-study.html` (example: Naif, Rumais corner villa, `/mnt/project-files/price-studies/مثال-دراسة-ملاك-نايف-20261205.pdf`). Our estimate as a range + an empty «أرقامكم الفعلية» column filled with the owner in the office; profit-at-each-price table; bank-valuation and holding-cost reasons. No listings, no sales, no «أعلى من السوق». Internal report unchanged (market ceiling, «sells within a month»).
