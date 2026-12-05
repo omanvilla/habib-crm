@@ -79,6 +79,8 @@ const UNKNOWN_Q = /^\s*سؤال ما عندي جوابه\s*:/;
 // R74 to R79: Ahmed's six decisions of 15 Nov 2026 after the dry run on 124 chats, held by code (brain.ts has no room left)
 const LOCATION_ASK = /موقع|لوكيشن|لوكشن|location|الخريط|المكان\s*بالضبط/i;
 // R175b: a request for our office location (not a property)
+// R175b: the only office is in Al Khoudh (Ahmed 5 Dec 2026 «نعم الخوض ما عندنا في بركاء»); the office's own standard location message
+export const OFFICE_LOC_TEXT = "موقع المكتب \nيسعدنا استقبالكم معنا في المكتب \nخلال اوقات العمل \nمن ٨ الصباح إلى ٤ المساء\nمن الأحد الى الخميس \nالموقع في الخوض \nشارع المزون \nبجانب جامع السيدة ميزون \nفي مزون سكوير\nمقابل محطة الوقود \nالبوابة بجانب بنك صحار \nالطابق الثالث Globex center\n\nفيديو توضيحي للموقع 📹\nhttps://www.instagram.com/reel/DR8xqY2gjNf/\nالموقع من الخرائط 🗺️\nhttps://maps.app.goo.gl/93DAr5ptmivsMHV16";
 const OFFICE_LOC_ASK = /(موقع|لوكيشن|لوكشن|location|عنوان)\s*(ال)?مكتب|(وين|فين)\s*(ال)?مكتب|مكتب(كم)?\s*(وين|فين)/i;
 // (review of the live replies after v101, 18 Nov: «اهم شي الموقع … بس رسلي الموقع اول واشوف البيت», «ما اريد إذا ما موقع
 // أشوفه قبل … ما ادور شي ما مقتنعه بموقعه», «اريد اشوفه بعد بينه وبين الخوض»: the place decides, so R74 sends it; the last
@@ -540,7 +542,7 @@ export function r175Slot(todayM: string, busy: string[] = []) {
   const day = r175Day(todayM);
   if (!day) return null;
   const h = R175_HOURS.find(([t]) => !busy.some((b) => String(b).includes(`${day.date} ${t}`))) || R175_HOURS[0];
-  return { date: day.date, time: h[0], text: `نرتب لك اجتماع في المكتب يوم ${day.name} الساعة ${h[1]}، يناسبك ؟` };
+  return { date: day.date, time: h[0], text: `نرتب لك اجتماع في المكتب يوم ${day.name} الساعة ${h[1]} يناسبك ؟` };
 }
 // the slot our last invitation named, for the booking when he says yes («يوم الأحد الساعة 11 الصبح» → next Sunday 11:00)
 export function r175InviteSlot(invite: string, sentAtIso: string) {
@@ -3852,14 +3854,15 @@ Deno.serve(async (req) => {
     }
     // R175b (Rania 5 Dec 2026, «ابعت لوكيشن المكتب» after her office appointment: the reply became «متى بتروح ؟ عشان ارسلك
     // اللوكيشن» as if she asked for the villa): the office location is not a property location. Nothing about the property goes;
-    // the question goes to Ahmed (no office pin is written in the system for every office yet).
+    // the office's standard Al Khoudh location message goes instead (Ahmed 5 Dec: the only office is Al Khoudh).
     {
       let lo = -1; history.forEach((h: any, i: number) => { if (h.direction === "outbound") lo = i; });
       const newestIn = history.slice(lo + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join(" ");
       if (OFFICE_LOC_ASK.test(newestIn)) {
         if (["send_location", "send_owner_number", "send_lockbox"].includes(out.action)) out.action = "none";
         texts = texts.filter((t) => !(t.length <= 200 && (t.includes(FG_LOC_WHEN) || FG_LOC_PROMISE.test(t) || /(تزور|تزورون|تزورين)\s*؟/.test(t))));
-        if (!texts.length && out.action !== "handoff" && out.action !== "book_meeting") { out.action = "handoff"; out.handoff_reason = "سؤال ما عندي جوابه: لوكيشن المكتب"; }
+        if (!texts.some((t) => t.includes("مزون سكوير"))) texts = [...texts.filter((t) => !/لوكيشن\s*(ال)?مكتب|موقع\s*(ال)?مكتب/.test(t)), OFFICE_LOC_TEXT];
+        if (out.action === "handoff" && /لوكيشن|موقع/.test(String(out.handoff_reason || "")) && /مكتب/.test(String(out.handoff_reason || ""))) { out.action = "none"; out.handoff_reason = null; }
         out.guard_r175_office_location = true;
       }
     }

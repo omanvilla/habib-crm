@@ -15,7 +15,7 @@ test('next office day skips Friday and Saturday, never today', () => {
   assert.deepStrictEqual(F.r175Day('2026-12-06'), { date: '2026-12-07', name: 'الاثنين' });
 });
 test('slot moves to 10 then 9 when the hour is held', () => {
-  assert.match(F.r175Slot('2026-12-05').text, /يوم الأحد الساعة 11 الصبح، يناسبك ؟/);
+  assert.match(F.r175Slot('2026-12-05').text, /يوم الأحد الساعة 11 الصبح يناسبك ؟/);
   const s = F.r175Slot('2026-12-05', ['اجتماع: فلان مكتب الموالح 2026-12-06 11:00 (ينتظر تأكيدك)']);
   assert.strictEqual(s.time, '10:00');
 });
@@ -48,4 +48,11 @@ test('R175b: office location asks are told apart from property ones', () => {
   for (const t of ['ابعت لوكيشن المكتب', 'وين المكتب ؟', 'ممكن موقع المكتب', 'مكتبكم وين']) assert.ok(re.test(t), t);
   for (const t of ['ابعت اللوكيشن', 'وين الفيلا', 'موقع البيت']) assert.ok(!re.test(t), t);
   assert.match(idx, /OFFICE_LOC_ASK\.test\(newestIn\)/);
+});
+
+test('R175b: the office answer is the Al Khoudh location message, never «مكتب بركاء», no commas in the R175 invite', () => {
+  const t = new Function(idx.match(/export const OFFICE_LOC_TEXT = [^\n]+/)[0].replace('export ', '') + '; return OFFICE_LOC_TEXT;')();
+  assert.match(t, /الخوض/); assert.match(t, /مزون سكوير/); assert.doesNotMatch(t, /بركاء/);
+  assert.match(idx, /texts = \[\.\.\.texts\.filter\([^\n]+OFFICE_LOC_TEXT\]/);
+  assert.doesNotMatch(F.r175Slot('2026-12-05').text, /[،,.]/);
 });
