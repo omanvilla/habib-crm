@@ -43,7 +43,7 @@ test('review 5 Dec: hard handoffs kept, rounds, client wrote after', () => {
   assert.match(idx, /\.eq\("resume_status", "called"\)/);
   assert.match(sql, /x\.linked_by = 'quote' OR x\.created_at <= g\.quote_at \+ interval '3 minutes'/);
   assert.match(sql, /ينتظر موافقتك في «ردود تنتظر موافقتك»/);
-  assert.match(hot, /أنفّذ كلامك مع العميل وأقول لك وش أرسلت \(R174\)/);
+  assert.match(hot, /ما برسل للعميل شي الحين: براجع ردك مع المحادثة/);
 });
 test('R147 skipped on an alert run', () => { assert.match(idx, /if \(!redo && !ignored && !alertResume\) try \{\n      let fromIdx = 0;[\s\S]{0,300}r147Guard/); });
 test('a cut reply on an alert run is held and shown to Ahmed', () => { assert.match(idx, /if \(alertResume && \(v\.stop \|\| v\.kept\.length < out\.reply_messages\.length\)\)/); assert.match(sql, /الفاحص قبل الإرسال شك في/); });
