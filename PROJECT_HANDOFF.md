@@ -1287,3 +1287,8 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 ## 6 ديسمبر 2026 (9:20): دور مرام منسقة + غيابها 20 ديسمبر
 - 6.5د توضّحت: مرام منسقة/مساعدة مب وسيط، تقول السعر النهائي وتعطي المستندات، التوقيع والختم من أحمد. أحمد بيطلع لها ترخيص.
 - 6.19 جديدة: مرام مسافرة 20 ديسمبر لمدة أسبوعين. قبلها نقفل بيعات أكثر. **مفتوح: مهمة 3:37 (trig_01TAiCh22qAEFPGEwBEtjUfo) لازم تنعاد قبل 19 ديسمبر عشان ما تكتب لمرام وقت غيابها.**
+
+## 6 Dec 2026 (09:40 Muscat) — appointments agreed in WhatsApp but not in CRM (SQL228, rulebook 4.22)
+- Ahmed: Helmi (99777548, broker: Jahila twin villa net 58, Maabela 8 villa 100k) comes to the Khoudh office 11:00 today, missing from his schedule. Cause: Maram agreed the time by hand in the chat on 2 Dec; no appointments/viewings row, and the day schedule was built from CRM rows only.
+- SQL228 `crm_repair_private.chat_appointments_unlogged(p_days)`: outbound invitation/time answered with an hour or OK within 3h, no appointment/viewing ahead. consistency_check row `chat_appointment_unlogged` (fix). First run: Helmi 11:00, Areej broker 97820146 15:00, Saud 16:30 — all three now saved in `appointments` (status scheduled).
+- Rulebook 4.22: any time agreed in WhatsApp gets saved immediately; any schedule for Ahmed runs the check first.
