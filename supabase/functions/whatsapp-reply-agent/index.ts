@@ -288,6 +288,8 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     if (["none", "", "undefined"].includes(String(out.action || "none"))) out.action = "handoff";
     fixes.push("bare_refusal");
   }
+  //    h. «و» glued to a phone number breaks tap-to-call (Ahmed 6 Dec, rulebook 1.33): a space goes between them
+  t = t.map((x) => { const y = x.replace(/([0-9٠-٩]{4,})و(?=\s|[0-9٠-٩]|$)/g, "$1 و").replace(/(^|[\s(،,])و(?=[0-9٠-٩]{4,})/g, "$1و "); if (y !== x) fixes.push("unglue_numbers"); return y; });
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
   return out;
 }

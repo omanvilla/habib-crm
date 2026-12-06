@@ -314,7 +314,13 @@ async function routeTokens(companyId: string, routeKey: string) {
   return out;
 }
 
+// Ahmed 6 Dec 2026 («لما ترسل الأرقام وبعدين تكتب حرف الواو خليه بينهم فراغ عشان يجي واضح بعدين حال اتصال»): «و» glued to a
+// phone number («95112055 و99385584») breaks WhatsApp's tap-to-call link, so a space goes between them (rulebook 1.33)
+export function unglueNumbers(s: string) {
+  return String(s || "").replace(/([0-9٠-٩]{4,})و(?=\s|[0-9٠-٩]|$)/g, "$1 و").replace(/(^|[\s(،,])و(?=[0-9٠-٩]{4,})/g, "$1و ");
+}
 async function metaText(tokens: string[], phoneId: string, to: string, body: string) {
+  body = unglueNumbers(body);
   let last = "";
   for (const t of tokens) {
     const r = await fetch(`https://graph.facebook.com/${GRAPH}/${phoneId}/messages`, {

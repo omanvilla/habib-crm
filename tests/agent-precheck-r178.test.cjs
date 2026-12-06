@@ -99,3 +99,10 @@ test('R178g a bare refusal («لا اخت رانيا ما ينفع») never goes
     assert.ok(!(run5(r, 'سؤال', 'tenant').final_guard || []).includes('bare_refusal'), r[0]);
   }
 });
+test('R178h «و» glued to a phone number gets a space (tap-to-call, 1.33)', () => {
+  const o = run5(['اتصل على 95112055 و99385584و99797400'], '', 'buyer');
+  assert.strictEqual(o.reply_messages[0], 'اتصل على 95112055 و 99385584 و 99797400');
+  assert.deepStrictEqual(run5(['الأرض 300 والبناء 290'], '', 'buyer').reply_messages, ['الأرض 300 والبناء 290']);
+  const hot = fs.readFileSync(path.join(__dirname, '../supabase/functions/whatsapp-owner-hot-alert/index.ts'), 'utf8');
+  assert.match(hot, /body = unglueNumbers\(body\)/);
+});
