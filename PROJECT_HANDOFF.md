@@ -1246,3 +1246,8 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - 6 Dec ~2 AM: Ahmed confirmed the Barka SIM is in the Muscat handset (MacroDroid there uses the muscat key). Remapped the muscat key → line barka, retired the old Barka handset key. Calls from Ahmed's/staff numbers are ignored (our_number), so test with the «فحص يومي» macro ping.
 - WhatsApp side checked healthy 6 Dec: Barka inbound/outbound normal, Muscat redirect replies going out, alerts to Ahmed from Muscat applied.
 - Root cause (Ahmed's screenshot 6 Dec 6:07 AM): MacroDroid free trial expired («Free days have expired»), installed 27 Nov → stopped ~4 Dec. Fix = Pro one-off (Ahmed's money call) or advert +3 days. Watch alert text names it first. SQL225b: test number 91211169 counts as a normal caller.
+
+## 6 ديسمبر 2026 — الاجتماع الطارئ للمبيعات
+- تشخيص المبيعات (آخر 60 يوم، راجعه مدقق مستقل): https://claude.ai/artifact/9mGhQWQMcwyG9Y5wuQMXFx (المصدر /mnt/project-files/emergency-sales/diagnosis-20261206.html).
+- الخلل: ما في فلل 57–63 للبيع، العقل يرفض لوكيشن الفيلا المفتوحة قبل تحديد الوقت (يخالف 7.3)، «عجبتني» ما تنعزم المكتب.
+- قرارات أحمد: شريفة صافي 57 / عرض 60 (مهمة مرام 18fb9788)، والتعاون مع مكاتب مرخصة مناصفة لمشترينا الجاهزين (قاعدة 4.2و). ينتظر: تصليح لوكيشن العقل.
