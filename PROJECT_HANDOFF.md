@@ -13,6 +13,11 @@
 
 ---
 
+## 6 Dec 2026 — Owner brokerage contract: legal review + print-ready Word (rulebook 4.21)
+- Ahmed sent the owner sale-brokerage contract (13 Nov version) for a "lawyer" review and a final print-ready, editable Word. Verdict: mostly in our favour; fixed 3% direct-sale clause applying to non-exclusive (contradiction), added deposit-receipt authority (Maram takes deposits, 6.5ب), half-deposit if buyer walks away, broker licence no. field (Law 79/2025 arts 57/59), signer capacity owner/attorney, handwritten term + auto-renewal, termination fee waived on our breach, broker obligations, WhatsApp proof for buyer protection, Seeb court printed.
+- Files: `docs/templates/contracts/` (ar + en docx, review memo, generator src: `node src/gen.js ar.docx en.docx`) and copies in /mnt/project-files/contracts/. 4 A4 pages (2 sheets duplex). Broker licence number still blank (not found in repo).
+- English version also serves Indian owner Mohammed Aziz Yasin (see morning section).
+
 ## 6 Dec 2026 (morning) — Barka field day + dropped-owner sweep (SQL227, rulebook 4.20)
 - Ahmed went to Barka to meet owners and sign. Found from WhatsApp: Indian owner Mohammed Aziz Yasin 94026584 (villas 60–66k, voice notes 18 Nov, never answered, saved as cold/no type), Haram 94168177 (73k, key on site), Haram 91944459 (net 59 study, «كيف» unanswered since 30 Nov), Abu Adnan 99793897 and Sharifa 97202112 (Wed visits, suggested today), Ahmed Al-Shaer 92200083 (4 Somhan South villas 57k marked not_available 11 Nov with no reason, but he asked for buyers 5 Dec).
 - Laptop was offline, so no WA Web sends; Ahmed calls them himself. Contract text is not in repo/project files: English translation waits for a photo of the paper contract.
