@@ -55,12 +55,21 @@ test('R178e «كيف ماشي زبائن» answered «الحمدلله» goes to
 });
 test('R178e leaves alone: thanks, how-are-you, a statement, a real answer, a media action', () => {
   for (const [r, n] of [[['العفو'], 'مشكور'], [['العفو'], 'طيب شكرا جزاك الله خير'], [['الحمدلله بخير'], 'السلام عليكم كيف حالك ؟'],
-    [['الحمدلله'], 'كيفك اخوي ؟'], [['تمام'], 'تم شيخ ف طريق حالياً'], [['تمام'], 'الحين رايح اشوف البيت'],
-    [['الحمدلله الطلب زين على الفلل'], 'كيف ماشي زبائن']]) {
+    [['الحمدلله'], 'كيفك اخوي ؟'], [['تمام'], 'تم شيخ ف طريق حالياً'], [['تمام'], 'الحين رايح اشوف البيت']]) {
     const o = run5(r, n);
     assert.notStrictEqual(o.action, 'handoff', `${r} / ${n}`);
     assert.deepStrictEqual(o.reply_messages, r);
   }
   const loc = lib.finalSendGuard({ reply_messages: ['تمام'], action: 'send_location' }, [], 0, 'وين الموقع ؟', 'وين الموقع ؟');
   assert.strictEqual(loc.action, 'send_location');
+});
+test('R178f an owner asking how his listing is doing goes to us (no model guess)', () => {
+  for (const n of ['مساء الخير اختي\nكيف ماشي زبائن', 'حد سأل عن الفلل ؟', 'شو اخبار الفلل', 'ما شي زباين']) {
+    const o = run5(['الحمدلله في زبائن بس أغلبهم يدوروا مساحات أكبر', 'اسمك الكريم ؟'], n, 'seller');
+    assert.strictEqual(o.action, 'handoff', n); assert.deepStrictEqual(o.reply_messages, []); assert.ok(o.final_guard.includes('owner_status'));
+  }
+  const buyer = run5(['عندنا فيلا في الرميس بـ 64 الف'], 'حد سأل عن الفلل ؟', 'buyer');
+  assert.notStrictEqual(buyer.action, 'handoff');
+  const other = run5(['تمام'], 'متى تقدر تمر تصور الفيلا', 'seller');
+  assert.ok(!(other.final_guard || []).includes('owner_status'));
 });

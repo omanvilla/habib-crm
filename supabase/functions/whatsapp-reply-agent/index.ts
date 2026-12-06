@@ -267,9 +267,18 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     out.handoff_reason = `ما انرد: سؤاله كان بيروح له رد مجاملة بس. آخر كلامه: «${String(newest).trim().slice(-160)}»`;
     fixes.push("filler_to_question");
   }
+  //    f. an owner asking how his listing is doing («كيف ماشي زبائن» / «حد سأل عن الفيلا ؟») gets real numbers from us, never the
+  //       model's guess (6 Dec dry run: «في زبائن بس أغلبهم يدوروا مساحات أكبر» + «اسمك الكريم ؟» to the same owner): handed to us
+  if (newest && ["seller", "landlord", "owner"].includes(String(out.category || "")) && FG_OWNER_STATUS.test(fgNorm(newest)) && !["send_location", "send_lockbox", "send_owner_number"].includes(String(out.action || ""))) {
+    t = [];
+    out.action = "handoff";
+    out.handoff_reason = `المالك يسأل عن حركة عقاره، يحتاج رد منا بالأرقام الحقيقية (الطلبات والزيارات). آخر كلامه: «${String(newest).trim().slice(-160)}»`;
+    fixes.push("owner_status");
+  }
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
   return out;
 }
+const FG_OWNER_STATUS = /(كيف|شو|وش|ايش)\s*(ماشي|ماشيه|الوضع|الحركه|السوق|الاخبار|اخبار)\s*(ال)?(زبا[يئ]ن|زبون|بيع|فلل|فيلا|فله|بيت|عقار)|(زبا[يئ]ن|زبون|مشتري|مشترين)\s*(كيف|ماشي|في|فيه)|(حد|احد|اي\s*حد|اي\s*احد)\s*(سال|تواصل|شاف|زار|جا|جاء|حجز|طلب)|(كم)\s*(حد|واحد|زبون)\s*(سال|شاف|زار)|اخبار\s*(ال)?(فلل|فيلا|فله|بيت|بيع|عقار)|ما\s*(في|فيه|شي)\s*(زبا[يئ]ن|زبون)/;
 const fgNorm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
 const FG_COURTESY = /الحمد\s*لله|الحمدالله|بخير|تمام|طيب|زين|الله\s*يسلمك|يسلمك|حياك(م)?(\s*الله)?|العفو|هلا|اهلا(\s*وسهلا)?|مساء\s*النور|صباح\s*النور|وعليكم\s*السلام(\s*ورحمه\s*الله(\s*وبركاته)?)?|وانت(ي)?\s*بخير|الله\s*يعافيك|ان\s*شاء\s*الله|وياك|ويسلمك|مشكور|شكرا|و\s*/g;
 export function fgOnlyCourtesy(reply: string) {
