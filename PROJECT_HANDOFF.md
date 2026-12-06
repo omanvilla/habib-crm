@@ -1318,3 +1318,10 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 ## 6 Dec 2026 (10:40 Muscat) — internal studies get a bank-financing section (rulebook 5.18)
 - Ahmed: banks lend 90% of the valuation (not the price); the buyer pays 10% + any gap. Every internal study now shows per villa: offer, valuation range, loan (90% of min(valuation, price)), buyer cash, and loan caps (NBO Iskan 60k).
 - Example: Aziz Haram villas (net 63 inner / 65 corner, offer 66/68): /mnt/project-files/price-studies/aziz-haram-villas-INTERNAL-bank-20261206.pdf. Owner-facing EN study (cost table kept, corner +2k for open space): aziz-haram-villas-owner-study-EN-20261206.pdf, awaiting Ahmed's OK.
+
+## 6 Dec 2026 (11:30 Muscat) — bank valuation method for internal studies (rulebook 5.19)
+- Ahmed: bank valuers usually set the valuation at or above the sale price (buyers want the bank to cover the full price). Research (NBO KFS 90% nationals / 70% expats of market value; Bank Muscat 10% first-home contribution; Iskan cap 60k/80k; DBR 60% <3,500; some banks lend on the lower of price/valuation; US data: 6% of appraisals below contract) + CRM chats (Somhan North valued 66 vs price 58; personal-loan consolidation buyers needing 115/130/150 valuations) in `/mnt/project-files/price-studies/bank-valuation/`.
+- Rulebook 5.19 (5.18's valuation estimate amended, not deleted): ceiling = comps-adjusted vs replacement cost; expected valuation = price when under ceiling; full finance needs price/0.9; loan, buyer cash, installment/min salary; 🟢/🟡/🔴 (red = above ceiling, missing completion cert, personal-loan consolidation). Never write a false contract price; no contact with valuers (3.20).
+- `docs/ربط-التسعير-الآلي.md`: cloud pricing internal reports carry the bank section. `docs/دليل-مرام.md` 8ب: three buyer questions before booking.
+- Aziz Haram villas internal study v2 (`bank-valuation/aziz-haram-INTERNAL-bank-v2.pdf`): valuation ≈ price (66/68), loan 59.4/61.2, cash 6.6/6.8k, 🟡; at 64 full finance possible 🟢. Morning PDF kept.
+- Gap (asks Ahmed): no deal fields for bank valuation / bank / personal-loan consolidation.
