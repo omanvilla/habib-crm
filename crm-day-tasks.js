@@ -150,17 +150,22 @@
         +'<br><small>'+esc(fmtTime(it.done_at))+(it.done_by_name?' · '+esc(it.done_by_name):'')+'</small></div>'
         +(canClose?'<button type="button" class="dt-link" data-dt="undo" data-id="'+esc(it.id)+'">'+G(it,'ضغطت بالغلط؟ رجّعها «باقي»','ضغطت بالغلط؟ رجّعيها «باقي»')+'</button>':'')+'</div>';
     }else if(canClose){
-      const sel=picked.get(it.id)||'';
-      h+='<div class="dt-sec dt-close-box"><div class="dt-lab">✅ وش صار؟ '+G(it,'اختار','اختاري')+' وحدة</div><div class="dt-results">'
-        +(it.results||[]).map(r=>'<button type="button" class="dt-r'+(sel===r.key?' on':'')+'" data-dt="pick" data-id="'+esc(it.id)+'" data-k="'+esc(r.key)+'">'+esc(r.label)+'</button>').join('')+'</div>'
+      const sel=picked.get(it.id)||'',rs=resultsOf(it),mt=sel&&needMeet(it,sel),ready=sel&&(!mt||meetReady(it.id));
+      h+='<div class="dt-sec dt-close-box"><div class="dt-steps">'+G(it,'عشان تسكّر المهمة: ① اختار وش صار ② اكتب ملاحظة قصيرة ③ اضغط «✅ خلصت»','عشان تسكّرين المهمة: ① اختاري وش صار ② اكتبي ملاحظة قصيرة (وش قال) ③ اضغطي «✅ خلصت»')+'</div>'
+        +'<div class="dt-lab">✅ وش صار؟ '+G(it,'اختار','اختاري')+' وحدة</div><div class="dt-results">'
+        +rs.map(r=>'<button type="button" class="dt-r'+(sel===r.key?' on':'')+'" data-dt="pick" data-id="'+esc(it.id)+'" data-k="'+esc(r.key)+'">'+esc(r.label)+'</button>').join('')+'</div>'
         +(sel&&needMeet(it,sel)?meetBox(it):'')
         +'<label class="dt-lab" for="dtN-'+esc(it.id)+'">📝 ملاحظة (وش قال بالضبط)</label>'
         +'<textarea id="dtN-'+esc(it.id)+'" class="fta dt-note" rows="2" dir="auto" data-id="'+esc(it.id)+'">'+esc(notes.get(it.id)||'')+'</textarea>'
-        +'<button type="button" class="btn-primary dt-done-btn" data-dt="done" data-id="'+esc(it.id)+'"'+(sel&&(!needMeet(it,sel)||meetReady(it.id))?'':' disabled')+'>✅ خلصت</button>'
+        +'<button type="button" class="btn-primary dt-done-btn" data-dt="done" data-id="'+esc(it.id)+'"'+(ready?'':' disabled')+'>✅ خلصت</button>'
+        +(ready?'':'<small class="dt-why">🔒 '+(!sel?G(it,'الزر يشتغل بعد ما تختار وش صار من فوق','الزر يشتغل بعد ما تختارين وش صار من فوق'):G(it,'الزر يشتغل بعد ما تختار وين ومتى الموعد','الزر يشتغل بعد ما تختارين وين ومتى الموعد'))+'</small>')
         +(sel&&needMeet(it,sel)?'<small class="dt-hint">'+(isBoss()?'🔥 يوصلك واتساب بعد 3 إلى 5 دقايق فيه وين ومتى.':'🔥 أحمد يوصله واتساب بعد 3 إلى 5 دقايق فيه وين ومتى. لو ضغطتي بالغلط رجّعيها «باقي» بسرعة، وما يوصله شي.')+'</small>':'')+'</div>';
     }
     return h+'</div>';
   }
+  // SQL234: a task saved without result choices still closes: the server always accepts «done»
+  const FALLBACK=[{key:'done',label:'✅ سويتها (اكتبي وش صار)'}];
+  function resultsOf(it){const r=Array.isArray(it.results)?it.results.filter(x=>x&&x.key):[];return r.length?r:FALLBACK;}
   function meetBox(it){
     const m=meets.get(it.id)||{},chip=(k,v,label)=>'<button type="button" class="dt-r dt-chip'+(m[k]===v?' on':'')+'" data-dt="meet" data-id="'+esc(it.id)+'" data-f="'+k+'" data-v="'+esc(v)+'">'+esc(label)+'</button>';
     return '<div class="dt-meet"><div class="dt-lab">📍 وين الموعد؟</div><div class="dt-chips">'+chip('place','office',PLACES.office)+chip('place','property',PLACES.property)+'</div>'

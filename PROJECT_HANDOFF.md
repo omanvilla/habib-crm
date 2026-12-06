@@ -1351,3 +1351,9 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Ahmed 07:18Z: every agreed rule goes in the rulebook at once; an independent auditor compares it with all old rules; conflicts go to Ahmed with options. Written in rulebook 1.36, «كيف تستخدمه» step 3, CLAUDE.md, docs/خريطة-الأماكن.md (new block «فحص المدقق» for any rule change).
 - Auditor run over today's rules: 4 real conflicts → rulebook ت8 (shoot day 9.14 vs 7.9ب/1.34), ت9 (visit alerts 3.24 vs 1.35, payment error 131042), ت10 (rent deposit line vs 3.11/R81), ت11 (missed_call_phone_silent is "essential"). Stale text marked «(تعدّل بـ…)» without deletion: 1.22, 1.23, 1.24, 1.27, 3.2أ, 3.8, 3.35, 3.37, 3.40, 4.18, 5.18, R138, R143 (rules.ts rebuilt, 222).
 - Sharifa 97202112 location (10:40 Muscat): Meta never sent her two location bubbles to the webhook (no event at all in whatsapp_webhook_events, not even "unsupported"); location storage itself works (13 stored, lat|lng). Her later text had a maps link but nothing copied owner links to owner_leads. SQL233: trigger crm_owner_location_to_lead appends «📍 لوكيشن من المالك DD/MM: url» to the open/studied lead's visit_instructions (pins → maps.google.com/?q=lat,lng); backfill 3 days.
+
+## 6 ديسمبر 2026: زر «خلصت» في مهام مرام (SQL234)
+- المشكلة: 22 مهمة اليوم انضافت من الثريدات بـ `results='[]'`، فمربع «وش صار؟» يطلع فاضي وزر «خلصت» مقفول (يحتاج اختيار نتيجة).
+- الواجهة (`crm-day-tasks.js`): لو ما في نتائج يطلع زر «✅ سويتها» (السيرفر يقبل `done` دايماً)، وفوق المربع الخطوات الثلاث، وتحت الزر سبب القفل.
+- قاعدة البيانات SQL234: `day_task_default_results(kind)` + تريغر `crm_day_task_fill_results` يعبي النتائج حسب النوع لأي مهمة تنحفظ بدونها + تعبئة المفتوحة. ملاحظة: تطبيقه احتاج المحرر لأن apply_migration طلب موافقة.
+- دليل مرام §3 تحدّث: الخطوات الثلاث، و«لو قال كذا» مساعدة بس مب مطلوب.
