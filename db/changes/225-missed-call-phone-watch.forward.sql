@@ -54,7 +54,7 @@ BEGIN
     IF NOT FOUND THEN CONTINUE; END IF;
     PERFORM crm_repair_private.missed_call_notify(x.company_id, 'muscat',
       E'📵 تلفون المكتب ما يبلّغ عن المكالمات الفايتة\n' || x.detail
-      || E'\nيعني اللي يتصل وما نرد عليه ما توصله رسالة الواتساب\nالحل في التلفون اللي فيه شريحة بركاء: افتح MacroDroid وتأكد إن الماكرو شغال والبطارية «غير مقيّد»، وجرّب «فحص يومي» بزر Test Macro',
+      || E'\nيعني اللي يتصل وما نرد عليه ما توصله رسالة الواتساب\nالحل في التلفون اللي فيه شريحة بركاء: افتح MacroDroid، لو طلع «Free days have expired» يعني الأيام المجانية خلصت ويحتاج Pro، وإلا تأكد إن الماكرو شغال والبطارية «غير مقيّد»، وجرّب «فحص يومي» بزر Test Macro',
       'missed_call_phone_silent:' || v_day);
     n := n + 1;
   END LOOP;
