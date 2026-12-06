@@ -290,9 +290,23 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
   }
   //    h. «و» glued to a phone number breaks tap-to-call (Ahmed 6 Dec, rulebook 1.33): a space goes between them
   t = t.map((x) => { const y = x.replace(/([0-9٠-٩]{4,})و(?=\s|[0-9٠-٩]|$)/g, "$1 و").replace(/(^|[\s(،,])و(?=[0-9٠-٩]{4,})/g, "$1و "); if (y !== x) fixes.push("unglue_numbers"); return y; });
+  //    i. R179 (Ahmed 6 Dec, conflict ت7 closed: «نلغيها ويسأل بصمت وما يرد على العميل الا لما يوصل الجواب»): a model line
+  //       «سألنا صاحب الفيلا ونرد عليك» / «بسأل المالك وبرد عليك» never goes out. When nothing else is left, the question is
+  //       routed like any unknown fact (R138: asked quietly, answered with the answer)
+  if (t.some((x) => FG_ASK_OWNER.test(x))) {
+    t = t.flatMap((x) => { if (!FG_ASK_OWNER.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !FG_ASK_OWNER.test(l)).join("\n").trim(); return rest ? [rest] : []; });
+    if (!t.some((x) => !/[؟?]\s*$/.test(x)) && ["none", "", "undefined"].includes(String(out.action || "none"))) {
+      t = [];
+      out.action = "handoff";
+      out.handoff_reason = `سؤال ما عندي جوابه: ${String(newest || said).trim().replace(/\s+/g, " ").slice(-120)}`;
+    }
+    fixes.push("ask_owner_promise");
+  }
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
   return out;
 }
+// R179: «سألنا صاحب … ونرد» / «بسأل المالك وبرد عليك» / «بنتواصل مع المالك ونرجع لك»
+export const FG_ASK_OWNER = /(ب|بن|ن)سأل\s*(ال)?(مالك|صاحب)[^\n]{0,40}(ن|ب|بن|و)?(رد|رجع)|سألنا\s*(ال)?(مالك|صاحب)|(بنتواصل|بنكلم|بنشيك)\s*(مع\s*)?(ال)?(مالك|صاحب)[^\n]{0,30}(ن|ب|بن|و)?(رد|رجع)/;
 export function fgBareRefusal(x: string) {
   const s = String(x || "");
   if (!/(ما|مب|مو|غير)\s*(ينفع|يصير|ممكن|نقدر|يمدي|مسموح)|مستحيل/.test(s)) return false;
@@ -1022,25 +1036,28 @@ export function r148NoAcAnswer(out: any, prop: any, noun: string, oursRecent: st
   out.action = "none"; out.handoff_reason = null; out.guard_r148_no_ac = true;
   return true;
 }
-// after the last guards: the chat is kept, «سألنا صاحب …» goes out, and out.owner_question tells SQL180 what to ask.
+// after the last guards: the chat is kept, the known answers go out (R179: no «سألنا صاحب»), and out.owner_question tells SQL180 what to ask.
 // oursRecent = our outbound bodies of the last 48 hours in this chat.
 export function ownerQuestionReply(out: any, prop: any, oursRecent: string[], said = "") {
   const silent = () => { if (out.action === "handoff" && /^\s*سؤال ما عندي جوابه\s*:/.test(String(out.handoff_reason || ""))) out.reply_messages = []; return out; };
   if (!ownerQuestionEligible(out, prop, said)) return silent();
   const noun = r138Noun(prop.type) || "العقار";
   if (r148NoAcAnswer(out, prop, noun, oursRecent)) return out;
-  const line = `بخصوص سؤالك سألنا صاحب ${noun} ونرد عليك أول ما يوصلنا الجواب`;
   const ours = (oursRecent || []).map((x) => String(x || ""));
-  // told him so in the last 48 hours and he asks again (or waits on the answer): Ahmed takes it, as before
+  // told him «سألنا صاحب» (before R179) in the last 48 hours and he asks again: Ahmed takes it, as before
   if (ours.some((t) => /سألنا\s*صاحب/.test(t))) return silent();
   let texts: string[] = (out.reply_messages || []).map((x: any) => String(x || "")).filter((x: string) => x.trim());
-  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم/.test(t));
-  // the line goes after the answers and before the questions that end the reply («اسمك الكريم ؟», the visit question)
-  let at = texts.length;
-  while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
-  texts.splice(at, 0, line);
-  const visitAsked = ours.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t)) || texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t));
-  if (!visitAsked && out.category !== "active_deal") texts.splice(at + 1, 0, "متى يناسبك تزور ؟");
+  texts = texts.filter((t) => !/سألنا\s*صاحب|بتأكد|بشوف|ما عندي معلوم/.test(t) && !/(ب|بن|ن)سأل\s*(ال)?(مالك|صاحب)/.test(t));
+  // R179 (Ahmed 6 Dec, ت7): no «سألنا صاحب … ونرد عليك». The known answers go out; the unknown part waits quietly and is
+  // answered with the answer itself. Nothing known to say = no message at all (owner_q_silent: SQL231 still asks it at once)
+  const answers = texts.filter((t) => !(/[؟?]\s*$/.test(t) && t.length <= 80));
+  if (!answers.length) { texts = []; out.owner_q_silent = true; }
+  else {
+    const visitAsked = ours.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t)) || texts.some((t) => /(تزور|تزورون|تزورين)\s*؟/.test(t));
+    let at = texts.length;
+    while (at > 0 && /[؟?]\s*$/.test(texts[at - 1]) && texts[at - 1].length <= 80) at--;
+    if (!visitAsked && out.category !== "active_deal") texts.splice(at, 0, "متى يناسبك تزور ؟");
+  }
   out.reply_messages = texts.length > 3 ? [texts.slice(0, -2).join("\n\n"), ...texts.slice(-2)] : texts;
   out.owner_question = { property_id: prop.id, question: ownerQuestionTopic(out.handoff_reason), client_words: String(said || "").slice(-300) };
   out.crm_note = `سؤال للمالك (R138): ${ownerQuestionTopic(out.handoff_reason)}${out.crm_note ? `\n${out.crm_note}` : ""}`.slice(0, 1000);
@@ -2700,7 +2717,7 @@ const PRECHECK_RULES = `أنت مدقق قبل الإرسال لمكتب عقا�
 - عرض أقرب عقار متاح حتى لو مب مطابق طلبه كامل، وسؤال الميزانية أو المنطقة.
 - عقار من القائمة بسعره ومنطقته صح، و«ما متوفر» لنوع مب موجود في القائمة صح.
 - «هذا الإعلان أو الفيديو مب تابع لنا»، والرقم الموحد 92344273.
-- كلام عن شغل المكتب نفسه: «سألنا صاحب العقار ونرد عليك»، «بنرجع لك»، ترتيب اجتماع ومكانه (مثل اجتماع مع المطور الأهلي صبور في مكتبهم بالعذيبة).
+- كلام عن شغل المكتب نفسه: ترتيب اجتماع ومكانه (مثل اجتماع مع المطور الأهلي صبور في مكتبهم بالعذيبة).
 - الخرائط والمستندات ما تنرسل بالواتساب وتنعطى في المكتب، والعزومة للمكتب.
 - جملة مشروطة («إذا تقصد فيديو الفيلا اللي بـ 20 ألف، هذا مب تابع لنا») وكلام عن إعلان أو عقار مب تابع لنا: مب معلومة عن عقاراتنا.
 - سؤال توضيح («تقصد باكر الساعة 4 ؟»، «أي فيلا ؟»)، واللوكيشن اللي ما انرسل (يتعامل معه النظام).
@@ -4502,7 +4519,7 @@ Deno.serve(async (req) => {
     try { mascGuard(out, out.client_name_stated || (String(client.name || "").trim() !== String(conv.customer_name || "").trim() ? client.name : "")); } catch (_) { /* optional */ }
     // R153: «شفتنا وين» once, at a pause; his answer is kept on the client
     if (!redo) try { sourceAskGuard(out, history, String(client.notes || "")); } catch (e) { console.error("[reply-agent] r153", String((e as any)?.message || e)); }
-    // R138: an owner question keeps the chat with the agent («سألنا صاحب الفيلا ونرد عليك») and is queued for the owner
+    // R138/R179: an owner question keeps the chat with the agent (known answers only, no «سألنا صاحب») and is queued for Ahmed, then the owner
     if (!redo && out.action === "handoff" && UNKNOWN_Q.test(String(out.handoff_reason || ""))) {
       try {
         const since48 = new Date(Date.now() - 48 * 3600000).toISOString();

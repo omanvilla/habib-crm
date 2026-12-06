@@ -14,6 +14,13 @@
 ---
 
 
+
+## 6 Dec 2026 — «سألنا صاحب الفيلا ونرد عليك» cancelled (R179, SQL231, ت7 closed)
+- Ahmed 10:34 Muscat: «نلغيها ويسأل بصمت وما يرد على العميل الا لما يوصل الجواب … بس اهم شيء ما يطول على العميل كثير».
+- Brain R179: ownerQuestionReply sends only known answers (+ visit question); nothing known = no message (`owner_q_silent`, draft skipped). finalSendGuard (i) drops any model «سألنا/بسأل المالك … ونرد» line; nothing left → «سؤال ما عندي جوابه:» → R138 route.
+- SQL231 (live via execute_sql): owner_question_tick takes skipped drafts with owner_q_silent; silent group waits 3 min (was 15/60); reminder to Ahmed once after 30 min (event_key <ask>:r, his Reply to it counts); unreachable-owner text reworded; cron job 57 every 5 min. Rollback db/changes/231 (body kept in crm_repair_private._sql231_backup).
+- Hot-alert ack «خلال 5 دقايق». Tests 1404/1404. Brain publish waits Ahmed's card after golden run.
+- Gap told to Ahmed: when he answers, the buyer only gets it when a thread runs chats_waiting_us (R174 auto-resume is off by his choice, 1.27).
 ## 6 Dec 2026 — Brain v149 published (R178 a–h)
 - Ahmed card «انشر الحين» 6 Dec 06:28Z: whatsapp-reply-agent v148 c8b289d → v149 8ece51e (PR #245). Rollback c8b289d. Dryrun v244 same sha. Audit v36 → 8ece51e, then repinned to this change (RELEASES R178, R22, R107, R176).
 - Open: ت7 (3.41 «سألنا صاحب الفيلا ونرد عليك» vs Ahmed 6 Dec) asked in thread.

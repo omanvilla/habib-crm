@@ -14,13 +14,15 @@ const hand = (why, extra = {}) => ({ reply_messages: [], action: 'handoff', hand
 test('R138 water question: the chat is kept, the owner is asked, the visit question follows', () => {
   const out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: توصيل الماي عن فيلا الرميس 64', { reply_messages: ['الكهرباء موصولة'] }), villa, [], 'الماي والكهرباء موصولة؟');
   assert.strictEqual(out.action, 'none'); assert.strictEqual(out.handoff_reason, null); assert.ok(out.guard_owner_question);
-  assert.deepStrictEqual(out.reply_messages, ['الكهرباء موصولة', 'بخصوص سؤالك سألنا صاحب الفيلا ونرد عليك أول ما يوصلنا الجواب', 'متى يناسبك تزور ؟']);
+  assert.deepStrictEqual(out.reply_messages, ['الكهرباء موصولة', 'متى يناسبك تزور ؟']); // R179: no «سألنا صاحب»
   assert.deepStrictEqual(out.owner_question, { property_id: 'p1', question: 'توصيل الماي', client_words: 'الماي والكهرباء موصولة؟' });
   assert.match(out.crm_note, /^سؤال للمالك \(R138\): توصيل الماي\nقديم$/);
 });
 test('R138 visit question already asked → not asked again', () => {
   const out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: الطوابق عن فيلا الرميس'), villa, ['متى يناسبك تزور ؟'], 'كم طابق');
-  assert.deepStrictEqual(out.reply_messages, ['بخصوص سؤالك سألنا صاحب الفيلا ونرد عليك أول ما يوصلنا الجواب']);
+  // R179: nothing known to say → no message; still queued for Ahmed/owner (owner_q_silent)
+  assert.deepStrictEqual(out.reply_messages, []); assert.strictEqual(out.action, 'none'); assert.ok(out.owner_q_silent);
+  assert.strictEqual(out.owner_question.question, 'الطوابق');
 });
 test('R138 price, negotiation, payment and legal stay a silent handoff to Ahmed', () => {
   for (const q of ['آخر سعر', 'يقبل اقساط', 'العربون كم', 'الأرض عليها رهن', 'عمولة المكتب', 'يتفاوض المالك'])
@@ -38,7 +40,9 @@ test('R138 told «سألنا صاحب» in the last 48h → Ahmed takes the next
 });
 test('R138 a model promise line is not doubled', () => {
   const out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: العزل عن الفيلا', { reply_messages: ['بتأكد وارد عليك'] }), villa, ['متى يناسبك تزور ؟'], 'فيها عزل؟');
-  assert.deepStrictEqual(out.reply_messages, ['بخصوص سؤالك سألنا صاحب الفيلا ونرد عليك أول ما يوصلنا الجواب']);
+  assert.deepStrictEqual(out.reply_messages, []); assert.ok(out.owner_q_silent);
+  const o3 = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: العزل عن الفيلا', { reply_messages: ['بسأل المالك وبرد عليك'] }), villa, [], 'فيها عزل؟');
+  assert.deepStrictEqual(o3.reply_messages, []); assert.ok(o3.owner_q_silent);
 });
 test('R138 topic: the text before the last « عن »', () => {
   assert.strictEqual(F.ownerQuestionTopic('سؤال ما عندي جوابه: هل الماي موصول عن فيلا الرميس'), 'هل الماي موصول');
@@ -69,9 +73,12 @@ test('R138a untouched: not first reply, not an ad, ad already in the reply, book
 });
 test('R138 review: the owner line goes before the closing questions; more than 3 lines are merged, none dropped', () => {
   const out = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: العزل عن الفيلا', { reply_messages: ['الطابوق اوتوماتيك', 'اسمك الكريم ؟'] }), villa, ['متى يناسبك تزور ؟'], 'العزل؟');
-  assert.deepStrictEqual(out.reply_messages, ['الطابوق اوتوماتيك', 'بخصوص سؤالك سألنا صاحب الفيلا ونرد عليك أول ما يوصلنا الجواب', 'اسمك الكريم ؟']);
+  assert.deepStrictEqual(out.reply_messages, ['الطابوق اوتوماتيك', 'اسمك الكريم ؟']);
   const o2 = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: العزل عن الفيلا', { reply_messages: ['أ', 'ب', 'اسمك الكريم ؟'] }), villa, [], 'العزل؟');
-  assert.deepStrictEqual(o2.reply_messages, ['أ\n\nب\n\nبخصوص سؤالك سألنا صاحب الفيلا ونرد عليك أول ما يوصلنا الجواب', 'متى يناسبك تزور ؟', 'اسمك الكريم ؟']);
+  assert.deepStrictEqual(o2.reply_messages, ['أ\n\nب', 'متى يناسبك تزور ؟', 'اسمك الكريم ؟']);
+  // only closing questions left → no message (a lone «اسمك الكريم ؟» would ignore his question)
+  const o4 = F.ownerQuestionReply(hand('سؤال ما عندي جوابه: العزل عن الفيلا', { reply_messages: ['اسمك الكريم ؟'] }), villa, [], 'العزل؟');
+  assert.deepStrictEqual(o4.reply_messages, []); assert.ok(o4.owner_q_silent);
 });
 test('R138a review: the model answer to another question is kept (not replaced by the ad)', () => {
   const t = F.adFirstReply({ action: 'none', category: 'buyer' }, ['الفيلا متوفره بـ 64 الف', 'بالنسبة للأقساط الشراء يكون كاش او عن طريق البنك', 'متى يناسبك تزور ؟'], villa, adIn);
