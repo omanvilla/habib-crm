@@ -13,6 +13,10 @@
 
 ---
 
+
+## 6 Dec 2026 — Brain v149 published (R178 a–h)
+- Ahmed card «انشر الحين» 6 Dec 06:28Z: whatsapp-reply-agent v148 c8b289d → v149 8ece51e (PR #245). Rollback c8b289d. Dryrun v244 same sha. Audit v36 → 8ece51e, then repinned to this change (RELEASES R178, R22, R107, R176).
+- Open: ت7 (3.41 «سألنا صاحب الفيلا ونرد عليك» vs Ahmed 6 Dec) asked in thread.
 ## 6 Dec 2026 — One pre-send check for brain + hand-sent replies (SQL226, R178, rulebook 1.30 / 3.43 / ت7)
 - Ahmed: errors in auto replies (brain AND threads sending from Barka WA Web) waste his time; recurring ones must stop for good; brain and Claude must give the same answer.
 - Measured (7 days to 6 Dec, `crm_repair_private.reply_quality(7)`): brain 618 sent, 2.8% with a fixed-pattern mistake; audit flags 8.4% of checked brain replies, 87% of flags repeat an existing rule (top: R22 budget 11, R14 repeat 11, R4 guess 10, R11/R74 location 11). Hand-sent manual drafts 51, **80.4%** with a fixed-pattern mistake (commas mostly), plus «حياك», «بنسأل المالك ونرد», docs promises.

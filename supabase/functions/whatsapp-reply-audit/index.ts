@@ -60,6 +60,7 @@ export const RELEASES: { at: string; rules: string[] }[] = [
   { at: "2026-12-04T17:58:10Z", rules: ["R167", "R168", "R169", "R170"] }, // v144 f2ab3f6 (PR #200 other-number chat, 3-min delay, pre-send checker) + PR #203 brain line R170
   { at: "2026-12-05T11:48:57Z", rules: ["R174", "R175", "R136", "R137", "R45", "R176", "R14"] }, // v147 8499164 (PR #222 alert reply, #224 office slot / Khoudh / السموحة, #227 R175c)
   { at: "2026-12-05T13:02:15Z", rules: ["R177", "R12", "R151", "R158"] }, // v148 c8b289d (PR #229 call hours Sun-Thu 8-4, missed-call words, no old Muscat number)
+  { at: "2026-12-06T06:28:49Z", rules: ["R178", "R22", "R107", "R176"] }, // v149 8ece51e (PR #245 reply mistakes guard: budget ask, owner status / courtesy-only / bare refusal -> handoff, numbers unglued)
 ];
 const releasedAfter = (rule: string, at: string) => RELEASES.some((r) => r.rules.includes(rule) && new Date(at).getTime() < new Date(r.at).getTime());
 const MODEL_TYPES = Object.keys(TYPES).filter((k) => !["send_failed", "unanswered"].includes(k));
