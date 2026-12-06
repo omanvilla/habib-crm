@@ -1292,3 +1292,8 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Ahmed: Helmi (99777548, broker: Jahila twin villa net 58, Maabela 8 villa 100k) comes to the Khoudh office 11:00 today, missing from his schedule. Cause: Maram agreed the time by hand in the chat on 2 Dec; no appointments/viewings row, and the day schedule was built from CRM rows only.
 - SQL228 `crm_repair_private.chat_appointments_unlogged(p_days)`: outbound invitation/time answered with an hour or OK within 3h, no appointment/viewing ahead. consistency_check row `chat_appointment_unlogged` (fix). First run: Helmi 11:00, Areej broker 97820146 15:00, Saud 16:30 — all three now saved in `appointments` (status scheduled).
 - Rulebook 4.22: any time agreed in WhatsApp gets saved immediately; any schedule for Ahmed runs the check first.
+## 6 ديسمبر 2026 (9:45): فيديو اليوم ووقت النشر (9.16)
+- اكتشفنا: التقرير الأسبوعي للمنصات اشتغل 8:41 وانحفظ (`/mnt/project-files/social/weekly/2026-12-06.md`) بس ملخصه ما وصل أحمد، وما في أحد يقرر فيديو كل يوم.
+- خطة 6–9 ديسمبر: `/mnt/project-files/posting/2026-12-06-rumais64/plan.md` + caption.txt. اليوم الرميس 64 (IG/FB 4:30 العصر، YT 5:00، TikTok 9:00 بالليل) عن طريق مهمة وحدة trig_01NhLdDYc5pVW5dqf12n644Q الساعة 3:50 العصر (تحتاج كروم اللابتوب مفتوح؛ لو مسكر ترسل لأحمد واتساب وحد).
+- قرار أحمد (كارت): «📱 فيديو اليوم» صار قسم في تقرير 4:30. التقرير الجديد trig_0179jEAABgHyC1fwsKH7rncg، والقديم trig_01Ckc9SQtHWmimSGZin7uXTR موقوف.
+- ملاحظة: متصفح Claude المدمج في اللابتوب مب مسجل في Buffer؛ ملفات Drive الأصلية بدون أسماء (التعرف من معاينة Buffer).
