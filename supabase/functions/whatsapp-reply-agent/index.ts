@@ -179,7 +179,7 @@ const FG_INSHA = "ان\\s*شاء\\s*الله|إن\\s*شاء\\s*الله|انشا
 // customer's message, so a reply sent after it to an earlier message of the same burst is not in it: 74774769)
 //  4. an hour the client never said: «اليوم العصر» got «تقدر تشوفه اليوم الساعة 4» (dry run 96930764); «الساعة N» stays only when
 //     he wrote a number himself (said = his last messages)
-export function finalSendGuard(out: any, recent: any[], nowMs: number, said = "") {
+export function finalSendGuard(out: any, recent: any[], nowMs: number, said = "", newest = "", budgetMsgs: string[] = []) {
   const fixes: string[] = [];
   const norm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   let t: string[] = (out.reply_messages || []).map((x: any) => String(x || ""));
@@ -236,8 +236,107 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     t = t.flatMap((x) => { if (!FG_SEND_AWAY.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !FG_SEND_AWAY.test(l)).join("\n").trim(); return rest ? [rest] : []; });
     fixes.push("send_away");
   }
+  // R178 (Ahmed 6 Dec 2026: «اريد طريقة نتجنب هذه الاخطاء بالكامل … انت والعقل تكونوا نفس الردود»): the same fixed checks the
+  //    threads pass before they send by hand (crm_repair_private.reply_precheck, SQL226, registry reply_mistakes):
+  //    a. «مكتب بركاء» → «مكتبنا في الخوض» (1.26: the office is in Al Khoudh only; Rania insisted on coming to Barka, 5 Dec)
+  //    b. «نعتذر» → «السموحة» (3.15ب; «نعتذر منك كان في خلل» went out 4 Dec)
+  //    c. a promise to a broker («حقك محفوظ» / «لك نصيب») never goes in WhatsApp (4.2هـ): the line is dropped
+  //    d. R22: a price above the budget he just gave goes with «تقدر تزيد شوي ؟» instead of a visit question (audit R22: 11
+  //       times in 30 days, e.g. 6 Dec «حدود ٣٥ الى ٤٠ الف» got the 64k villa and «هذي الفيلا ؟»)
+  t = t.map((x) => { const y = x.replace(/مكتب(نا)?\s*(في\s*|ف\s*)?بركاء/g, "مكتبنا في الخوض"); if (y !== x) fixes.push("office_khoudh"); return y; });
+  t = t.map((x) => { const y = x.replace(/نعتذر(\s*منك(م)?)?/g, "السموحة"); if (y !== x) fixes.push("samooha"); return y; });
+  if (t.some((x) => FG_BROKER_PROMISE.test(x))) {
+    t = t.flatMap((x) => { if (!FG_BROKER_PROMISE.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !FG_BROKER_PROMISE.test(l)).join("\n").trim(); return rest ? [rest] : []; });
+    fixes.push("broker_promise");
+  }
+  // the newest budget he gave in his last 12 messages (6 Dec golden: «حدود ٣٥ الى ٤٠ الف» came 5 messages before «ما شيء سعر»)
+  let budget = 0;
+  // a budget typed over two messages («حدود» then «٣٥ الى ٤٠ الف», golden 41) is read as one
+  for (let i = budgetMsgs.length - 1; i >= 0 && !budget; i--) budget = fgBudget(budgetMsgs[i]) || (i > 0 && budgetMsgs[i - 1].trim().length <= 20 ? fgBudget(`${budgetMsgs[i - 1]}\n${budgetMsgs[i]}`) : 0);
+  if (!budget) budget = fgBudget(said);
+  if (budget && !t.some((x) => FG_MORE_ASK.test(x)) && !(["seller", "landlord", "broker", "tenant"].includes(String(out.category || "")))) {
+    // a line that says we have nothing at a price («حالياً ما عندنا شي بحدود 59 الف») is not a price above his budget
+    const asked = Math.max(0, ...t.flatMap((x) => x.split(/\n+/)).filter((l) => !/ما\s*(عندنا|متوفر|في\s*عندنا)|مب\s*متوفر/.test(l)).map(fgPrices).flat());
+    if (asked >= budget + 3) {
+      t = t.flatMap((x) => { if (!FG_VISIT_Q.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !(l.length <= 90 && FG_VISIT_Q.test(l))).join("\n").trim(); return rest ? [rest] : []; });
+      if (t.length >= 3) t[t.length - 1] = `${t[t.length - 1]}\n\n${FG_MORE_LINE}`; else t.push(FG_MORE_LINE); // only 3 messages go out
+      fixes.push("r178_budget");
+    }
+  }
+  //    e. a real question answered with small talk only (Ahmed 6 Dec 2026: the developer الشاعر asked «كيف ماشي زبائن» on 5 Dec
+  //       and got «الحمدلله»): when every line is a courtesy («الحمدلله» / «تمام» / «العفو» …) and his newest messages still ask
+  //       something beyond greetings, nothing goes out and the chat is handed to us with his words
+  if (newest && t.length && ["none", "", "undefined"].includes(String(out.action || "none")) && fgOnlyCourtesy(t.join(" ")) && fgRealQuestion(newest)) {
+    t = [];
+    out.action = "handoff";
+    out.handoff_reason = `ما انرد: سؤاله كان بيروح له رد مجاملة بس. آخر كلامه: «${String(newest).trim().slice(-160)}»`;
+    fixes.push("filler_to_question");
+  }
+  //    f. an owner asking how his listing is doing («كيف ماشي زبائن» / «حد سأل عن الفيلا ؟») gets real numbers from us, never the
+  //       model's guess (6 Dec dry run: «في زبائن بس أغلبهم يدوروا مساحات أكبر» + «اسمك الكريم ؟» to the same owner): handed to us
+  if (newest && ["seller", "landlord", "owner"].includes(String(out.category || "")) && FG_OWNER_STATUS.test(fgNorm(newest)) && !["send_location", "send_lockbox", "send_owner_number"].includes(String(out.action || ""))) {
+    t = [];
+    out.action = "handoff";
+    out.handoff_reason = `المالك يسأل عن حركة عقاره، يحتاج رد منا بالأرقام الحقيقية (الطلبات والزيارات). آخر كلامه: «${String(newest).trim().slice(-160)}»`;
+    fixes.push("owner_status");
+  }
+  //    g. a bare refusal («لا اخت رانيا ما ينفع», 6 Dec, rulebook 1.31): a «ما ينفع / ما يصير / مب ممكن» of 7 words or less with no
+  //       reason and nothing that IS possible never goes alone; the chat is handed to us to write the full rule
+  if (t.length && fgBareRefusal(t.join("\n"))) {
+    out.handoff_reason = `ما انرد: الرد كان رفض بدون شرح ولا بديل («${t.join(" ").slice(0, 60)}»). اكتب القاعدة كاملة وإيش اللي ينفع. آخر كلامه: «${String(newest || said).trim().slice(-160)}»`;
+    t = [];
+    if (["none", "", "undefined"].includes(String(out.action || "none"))) out.action = "handoff";
+    fixes.push("bare_refusal");
+  }
+  //    h. «و» glued to a phone number breaks tap-to-call (Ahmed 6 Dec, rulebook 1.33): a space goes between them
+  t = t.map((x) => { const y = x.replace(/([0-9٠-٩]{4,})و(?=\s|[0-9٠-٩]|$)/g, "$1 و").replace(/(^|[\s(،,])و(?=[0-9٠-٩]{4,})/g, "$1و "); if (y !== x) fixes.push("unglue_numbers"); return y; });
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
   return out;
+}
+export function fgBareRefusal(x: string) {
+  const s = String(x || "");
+  if (!/(ما|مب|مو|غير)\s*(ينفع|يصير|ممكن|نقدر|يمدي|مسموح)|مستحيل/.test(s)) return false;
+  if (s.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).length > 7) return false;
+  return !/(لان|لأن|عشان|بس\s|لكن|واذا|اذا|إذا|يكون|نقدر\s|تقدر|ممكن\s+ن|في\s*المكتب|بدال|بدل|البديل|شيك|https?:\/\/)/.test(s);
+}
+const FG_OWNER_STATUS = /(كيف|شو|وش|ايش)\s*(ماشي|ماشيه|الوضع|الحركه|السوق|الاخبار|اخبار)\s*(ال)?(زبا[يئ]ن|زبون|بيع|فلل|فيلا|فله|بيت|عقار)|(زبا[يئ]ن|زبون|مشتري|مشترين)\s*(كيف|ماشي|في|فيه)|(حد|احد|اي\s*حد|اي\s*احد)\s*(سال|تواصل|شاف|زار|جا|جاء|حجز|طلب)|(كم)\s*(حد|واحد|زبون)\s*(سال|شاف|زار)|اخبار\s*(ال)?(فلل|فيلا|فله|بيت|بيع|عقار)|ما\s*(في|فيه|شي)\s*(زبا[يئ]ن|زبون)/;
+const fgNorm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+const FG_COURTESY = /الحمد\s*لله|الحمدالله|بخير|تمام|طيب|زين|الله\s*يسلمك|يسلمك|حياك(م)?(\s*الله)?|العفو|هلا|اهلا(\s*وسهلا)?|مساء\s*النور|صباح\s*النور|وعليكم\s*السلام(\s*ورحمه\s*الله(\s*وبركاته)?)?|وانت(ي)?\s*بخير|الله\s*يعافيك|ان\s*شاء\s*الله|وياك|ويسلمك|مشكور|شكرا|و\s*/g;
+export function fgOnlyCourtesy(reply: string) {
+  const r = fgNorm(reply).replace(/[^\p{L}\s]/gu, " ").trim();
+  return r.length > 0 && r.replace(FG_COURTESY, " ").trim().length === 0;
+}
+const FG_GREET = /السلام\s*عليكم(\s*ورحمه\s*الله(\s*وبركاته)?)?|(مساء|صباح|مسا)\s*(الخير|النور|الورد)|كيف\s*(ال)?(حال|احوال)(ك|كم|ج)?|كيفك|كيفكم|شخبارك|شخباركم|شلونك|علومك|اخبارك|عساك(م)?\s*(طيب|بخير)|ان\s*شاء\s*الله\s*(طيب|بخير)|جزاك(م)?\s*الله\s*خير(ا)?|شكرا(\s*لك)?|مشكور|يعطيك\s*العافيه|(^|\s)(يا\s*)?(اختي|اخوي|اخي|اخت|الغالي|عزيزي|شيخ)(?=\s|$)/g;
+const FG_Q_WORD = /(^|\s)(كيف|وش|ايش|شو|متي|كم|هل|وين|ليش|ليه|منو|مين|شنو)(\s|$)/;
+// his newest messages still ask something once greetings, how-are-you and thanks are taken out
+export function fgRealQuestion(newest: string) {
+  const r = fgNorm(newest).replace(FG_GREET, " ").replace(/[^\p{L}\s؟?]/gu, " ").replace(/\s+/g, " ").trim();
+  if (!/[؟?]/.test(r) && !FG_Q_WORD.test(r)) return false;
+  const words = r.replace(/[؟?]/g, " ").split(" ").filter((w) => w.length >= 3 && !/^(كيف|وش|ايش|متي|هل|وين|ليش|ليه|منو|مين|شنو|انت|انتي|الله|عندك|عندكم)$/.test(w));
+  return words.length >= 1;
+}
+const FG_BROKER_PROMISE = /حق(ك|كم)\s*محفوظ|(لك|لكم)\s*نصيب|نعطي(ك|كم)\s*(نسب|حص)/;
+export const FG_MORE_LINE = "السعر فوق الميزانية اللي ذكرتها شوي تقدر تزيد ؟";
+const FG_MORE_ASK = /تزيد|فوق\s*(ال)?ميزاني/;
+const FG_VISIT_Q = /(متى|وقت)\s*(يناسبك|يناسبكم|تحب|تبي)\s*(ت|ن)?(زور|شوف|مر)|تزور(ها|ه|ين|ون)?\s*؟|نرتب\s*لك\s*زيار|هذي\s*(ال)?(فيلا|فله|بيت)\s*؟|(هذي|هذا)\s*(ت|ي)?ناسبك\s*؟/;
+const fgDigits = (s: any) => String(s || "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+// thousands named in a line: «64 الف», «64,000», «64000»
+function fgPrices(x: string) {
+  const s = fgDigits(x); const out: number[] = [];
+  for (const m of s.matchAll(/(^|[^0-9])([0-9]{2,3})\s*(الف|ألف|آلاف|k\b)/gi)) out.push(Number(m[2]));
+  for (const m of s.matchAll(/(^|[^0-9])([0-9]{2,3})[,٬.]?000(?![0-9])/g)) out.push(Number(m[2]));
+  return out.filter((n) => n >= 15 && n <= 500);
+}
+// the top of the budget he gave in his last messages («ميزانيتي 50», «حدود ٣٥ الى ٤٠ الف», «معي 45 الف»); 0 = none said
+export function fgBudget(said: string) {
+  const s = fgDigits(said);
+  if (!/ميزاني|حدود|بحدود|(^|[^ء-ي])(معي|معاي|عندي)([^ء-ي]|$)|اقصى|أقصى|ما\s*(ي|ت)زيد|budget/i.test(s)) return 0;
+  if (/ايجار|إيجار|للايجار|للإيجار|شهري|بالشهر|ريال\s*(في|بال)\s*الشهر/.test(s)) return 0;
+  const m = s.match(/(ميزاني\S*|حدود|بحدود|(?<![ء-ي])(?:معي|معاي|عندي)(?![ء-ي])|اقصى|أقصى|budget)[^0-9]{0,15}([0-9]{2,3})(\s*(الى|إلى|الين|لين|-|و|او|أو)\s*([0-9]{2,3}))?\s*(الف|ألف|k)?/i);
+  if (!m) return 0;
+  if (!m[6] && !/ميزاني|حدود|budget/i.test(m[1])) return 0;            // «عندي 25 سنة» is not a budget: a unit or the word
+  const top = Math.max(Number(m[2] || 0), Number(m[5] || 0));
+  return top >= 15 && top <= 400 ? top : 0;
 }
 const FG_SEND_AWAY = /(^|[\s،,.])(تواصل|كلم|اتصل|راسل)\s*(معهم|معاهم|فيهم|عليهم|بهم|مع\s*(المعلن|الوسيط|اللي\s*نزل|المكتب\s*الثاني))|(^|[\s،,.])(كلمهم|راسلهم|كلموهم)($|[\s،,.!])/;
 // R141 (Ahmed 30 Nov 2026): a broker (ضياء) filmed «فيلا في بركاء بـ 20 ألف» on Radwan's villa, which carries our Barka sign, so
@@ -4380,10 +4479,15 @@ Deno.serve(async (req) => {
       }
       if (out.serious_invite) actionMsgs.length = 0;
     } catch (e) { console.error("[reply-agent] serious invite", String((e as any)?.message || e)); }
+    // R178e: his messages after our last one (the question that is still open)
+    const loFG = history.map((h: any) => h.direction).lastIndexOf("outbound");
+    // R178d: his last 12 messages, newest budget wins (a message on two lines stays one)
+    const budgetFG = history.filter((h: any) => h.direction === "inbound").slice(-12).map((h: any) => String(h.transcript || h.body || ""));
+    const newestInFG = history.slice(loFG + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join("\n");
     try {
       const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
-      finalSendGuard(out, ro.data || [], Date.now(), saidRecent);
+      finalSendGuard(out, ro.data || [], Date.now(), saidRecent, newestInFG, budgetFG);
       // R154: no handoff when something already went out after his newest message (a parallel run answered), or the chat is
       //    already waiting on a handoff (its reason stays as it is)
       if ((out.final_guard || []).includes("empty_after_repeat")) {
@@ -4391,7 +4495,7 @@ Deno.serve(async (req) => {
         const answered = (ro.data || []).some((h: any) => new Date(h.message_timestamp || h.created_at || 0).getTime() > lastIn);
         if (answered || conv.human_handoff_required) { out.action = "none"; out.handoff_reason = null; out.final_guard = out.final_guard.filter((x: string) => x !== "empty_after_repeat").concat(answered ? ["repeat_already_answered"] : ["repeat_handoff_open"]); }
       }
-    } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent); }
+    } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent, newestInFG, budgetFG); }
     // R141: the «20 ألف» video of another broker gets one line and then silence; R15b: a man's typed name gets the masculine
     if (!redo) try { video20kGuard(out, history); if (out.video20k && !(out.reply_messages || []).length) actionMsgs.length = 0; } catch (e) { console.error("[reply-agent] video20k", String((e as any)?.message || e)); }
     // R15b: only a name he typed (stated now, or saved earlier and different from the WhatsApp name)
