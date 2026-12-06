@@ -1,4 +1,4 @@
--- SQL229 (6 Dec 2026): read a chat WITH the quoted message of every reply.
+-- SQL230 (6 Dec 2026): read a chat WITH the quoted message of every reply.
 -- Why: Ahmed 6 Dec 10:18 «سويت ريبلاي على الرسالة … سالتها المالك فهي كتبت لي ايوه … كيف ما قدرت تقراها».
 --   Claude read the Ahmed–Maram chat in time order without reply_to_message_id, so Ahmed's «المالك ؟» (a reply on the
 --   95112055 message) and Maram's «ايوا» looked like they were about the next message (99385584).

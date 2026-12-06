@@ -1307,6 +1307,6 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - قرار أحمد (كارت): «📱 فيديو اليوم» صار قسم في تقرير 4:30. التقرير الجديد trig_0179jEAABgHyC1fwsKH7rncg، والقديم trig_01Ckc9SQtHWmimSGZin7uXTR موقوف.
 - ملاحظة: متصفح Claude المدمج في اللابتوب مب مسجل في Buffer؛ ملفات Drive الأصلية بدون أسماء (التعرف من معاينة Buffer).
 
-## 6 Dec 2026 (10:20 Muscat) — read chats with quoted replies (SQL229)
+## 6 Dec 2026 (10:20 Muscat) — read chats with quoted replies (SQL230)
 - Ahmed: in his chat with Maram he replied «المالك ؟» on her 95112055 message and she answered «ايوا»; Claude reported "owner unknown" because it read messages in time order without `reply_to_message_id`.
-- SQL229 `crm_repair_private.chat_read(phone8, minutes)`: every message + the text it quotes + transcript. Use it for any report built from a chat. 95112055 saved as owner (asking 54, net not confirmed).
+- SQL230 `crm_repair_private.chat_read(phone8, minutes)`: every message + the text it quotes + transcript. Use it for any report built from a chat. 95112055 saved as owner (asking 54, net not confirmed).
