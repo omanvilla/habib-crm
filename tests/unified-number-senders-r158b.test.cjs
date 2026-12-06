@@ -49,7 +49,8 @@ test('missed call on the Muscat line is answered from Barka; visit confirm and q
   assert(m.includes('const p: any = await unifyLine(p0);'));
   assert(m.includes('return { ...p, rang: p.line, line: UNIFIED_LINE,') && m.includes('mode: inWindow ? "text" : "template", send, unified_skip };'));
   assert(m.includes('اتصل على رقم ${LINE_AR[p.rang || p.line]'));
-  assert(m.includes('if (p.line === "muscat") return "failed: unified_number'), 'no alert from Muscat');
+  // SQL225 / rulebook 1.21: Ahmed's alert goes through the alert line (notify_owner), never straight from a customer line
+  assert(m.includes('db.rpc("crm_missed_call_alert_owner"') && !m.includes('async function alertOwner(p: any) {\n  const pf'), 'alert via the alert line');
   assert(m.includes('else if (p.unified_skip) { status = "skipped";'), 'the call record closes');
   const rs = fn('whatsapp-reply-send');
   assert(rs.includes('if (f.route_key === "muscat") return [{ ok: false, error: "unified_number" }, 409];'));
