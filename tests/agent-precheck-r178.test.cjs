@@ -91,3 +91,11 @@ test('R178d «معينة» is not «معي», and a long message is not joined t
     ['ما مكتوب شي بس مكتوب بركاء يعني فلل في بركاء معي؟ وش اللي مكتوب وش المعطيات', 'السعر ٢٠ الف', 'فلل']);
   assert.ok(!(o.final_guard || []).includes('r178_budget'));
 });
+test('R178g a bare refusal («لا اخت رانيا ما ينفع») never goes alone (1.31)', () => {
+  const o = run5(['لا اخت رانيا ما ينفع'], 'نحجز البيت بالكاش ولما يطلع دفتر الشيكات نشتغل فيهم', 'tenant');
+  assert.deepStrictEqual(o.reply_messages, []); assert.strictEqual(o.action, 'handoff'); assert.ok(o.final_guard.includes('bare_refusal'));
+  for (const r of [['الإيجار يكون 12 شيك وشيك ضمان والشهر الأول كاش ما في مشكلة'], ['لا احنا مكتب وساطة والعقارات بأسماء ملاكها'], ['لا ما متوفر شاليه للايجار يوم الأربعاء'],
+    ['التبادل ما ينفع عندنا لان احنا نشتغل بيع وشراء بس']]) {
+    assert.ok(!(run5(r, 'سؤال', 'tenant').final_guard || []).includes('bare_refusal'), r[0]);
+  }
+});

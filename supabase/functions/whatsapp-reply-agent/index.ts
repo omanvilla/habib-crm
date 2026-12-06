@@ -280,8 +280,22 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     out.handoff_reason = `المالك يسأل عن حركة عقاره، يحتاج رد منا بالأرقام الحقيقية (الطلبات والزيارات). آخر كلامه: «${String(newest).trim().slice(-160)}»`;
     fixes.push("owner_status");
   }
+  //    g. a bare refusal («لا اخت رانيا ما ينفع», 6 Dec, rulebook 1.31): a «ما ينفع / ما يصير / مب ممكن» of 7 words or less with no
+  //       reason and nothing that IS possible never goes alone; the chat is handed to us to write the full rule
+  if (t.length && fgBareRefusal(t.join("\n"))) {
+    out.handoff_reason = `ما انرد: الرد كان رفض بدون شرح ولا بديل («${t.join(" ").slice(0, 60)}»). اكتب القاعدة كاملة وإيش اللي ينفع. آخر كلامه: «${String(newest || said).trim().slice(-160)}»`;
+    t = [];
+    if (["none", "", "undefined"].includes(String(out.action || "none"))) out.action = "handoff";
+    fixes.push("bare_refusal");
+  }
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
   return out;
+}
+export function fgBareRefusal(x: string) {
+  const s = String(x || "");
+  if (!/(ما|مب|مو|غير)\s*(ينفع|يصير|ممكن|نقدر|يمدي|مسموح)|مستحيل/.test(s)) return false;
+  if (s.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).length > 7) return false;
+  return !/(لان|لأن|عشان|بس\s|لكن|واذا|اذا|إذا|يكون|نقدر\s|تقدر|ممكن\s+ن|في\s*المكتب|بدال|بدل|البديل|شيك|https?:\/\/)/.test(s);
 }
 const FG_OWNER_STATUS = /(كيف|شو|وش|ايش)\s*(ماشي|ماشيه|الوضع|الحركه|السوق|الاخبار|اخبار)\s*(ال)?(زبا[يئ]ن|زبون|بيع|فلل|فيلا|فله|بيت|عقار)|(زبا[يئ]ن|زبون|مشتري|مشترين)\s*(كيف|ماشي|في|فيه)|(حد|احد|اي\s*حد|اي\s*احد)\s*(سال|تواصل|شاف|زار|جا|جاء|حجز|طلب)|(كم)\s*(حد|واحد|زبون)\s*(سال|شاف|زار)|اخبار\s*(ال)?(فلل|فيلا|فله|بيت|بيع|عقار)|ما\s*(في|فيه|شي)\s*(زبا[يئ]ن|زبون)/;
 const fgNorm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
