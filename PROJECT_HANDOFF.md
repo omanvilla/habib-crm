@@ -13,6 +13,9 @@
 
 ---
 
+## 6 Dec 2026 — Owner contract deposit clause (rulebook 4.21, 6.5ب, Maram guide)
+- Ahmed 8:50: no «Maram receives deposit»; deposits are bank transfer only to Ahmed's account, never cash; sometimes handed to owner, sometimes kept; commission deducted. Clause 7 rewritten (account holder/bank/no. blanks), 6.5ب + دليل-مرام 8ب annotated. Header field renamed «رقم ترخيص / قيد الوساطة (وزارة الإسكان)»; Ahmed will send his broker card photo to fill it.
+
 ## 6 Dec 2026 — Owner brokerage contract: legal review + print-ready Word (rulebook 4.21)
 - Ahmed sent the owner sale-brokerage contract (13 Nov version) for a "lawyer" review and a final print-ready, editable Word. Verdict: mostly in our favour; fixed 3% direct-sale clause applying to non-exclusive (contradiction), added deposit-receipt authority (Maram takes deposits, 6.5ب), half-deposit if buyer walks away, broker licence no. field (Law 79/2025 arts 57/59), signer capacity owner/attorney, handwritten term + auto-renewal, termination fee waived on our breach, broker obligations, WhatsApp proof for buyer protection, Seeb court printed.
 - Files: `docs/templates/contracts/` (ar + en docx, review memo, generator src: `node src/gen.js ar.docx en.docx`) and copies in /mnt/project-files/contracts/. 4 A4 pages (2 sheets duplex). Broker licence number still blank (not found in repo).
