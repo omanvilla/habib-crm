@@ -1233,6 +1233,8 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Not changed: the brain (it still writes the merged question; the SQL guard cuts it). Optional brain fix later (needs dry run + Ahmed's card).
 - Rollback: db/changes/224-owner-question-ahmed-first.rollback.sql.
 
+## 6 Dec 2026 — rule 3.42 rent = cheques
+- Ahmed: rent is always 12 cheques + guarantee cheque, never cash; don't escalate. Rulebook 3.42; public_details of Yousef rent villa (92c39fc1) updated to say it. No brain code change (brain reads public_details).
 ## 6 ديسمبر 2026 (5 الصبح): «العقل توقف؟»
 - العقل ما توقف: رد طول الليل، بدون أخطاء في الدوال. أحمد شاف تنبيه «محادثة تحتاجك» فيه «(الفاحص قبل الإرسال وقّف الرد)» وفهمه إن العقل كله توقف.
 - رديت من واتساب ويب بركاء على مبارك الفنيني (96597175104، الكويت، فيلا الرميس الصغيرة 64، يسأل عن الحجز والصور) ووليد الحسني (96896989608، يسأل عن الدفع بالشيكات).
