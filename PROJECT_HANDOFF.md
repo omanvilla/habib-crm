@@ -13,6 +13,9 @@
 
 ---
 
+## 6 Dec 2026 — Owner contract deposit clause (rulebook 4.21, 6.5ب, Maram guide)
+- Ahmed 8:50: no «Maram receives deposit»; deposits are bank transfer only to Ahmed's account, never cash; sometimes handed to owner, sometimes kept; commission deducted. Clause 7 rewritten (account holder/bank/no. blanks), 6.5ب + دليل-مرام 8ب annotated. Header field renamed «رقم ترخيص / قيد الوساطة (وزارة الإسكان)»; Ahmed will send his broker card photo to fill it.
+
 ## 6 Dec 2026 — Owner brokerage contract: legal review + print-ready Word (rulebook 4.21)
 - Ahmed sent the owner sale-brokerage contract (13 Nov version) for a "lawyer" review and a final print-ready, editable Word. Verdict: mostly in our favour; fixed 3% direct-sale clause applying to non-exclusive (contradiction), added deposit-receipt authority (Maram takes deposits, 6.5ب), half-deposit if buyer walks away, broker licence no. field (Law 79/2025 arts 57/59), signer capacity owner/attorney, handwritten term + auto-renewal, termination fee waived on our breach, broker obligations, WhatsApp proof for buyer protection, Seeb court printed.
 - Files: `docs/templates/contracts/` (ar + en docx, review memo, generator src: `node src/gen.js ar.docx en.docx`) and copies in /mnt/project-files/contracts/. 4 A4 pages (2 sheets duplex). Broker licence number still blank (not found in repo).
@@ -1275,3 +1278,5 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - روتين 3:37 صار trig_01Y64K6enT6SaSL9sByJQ5rB؛ trig_01Ex8zG6vEPvbo9hdZDsQm9u موقوف.
 - مفتوح: هل لازم العربون ينكتب في العقد/ورقة الحجز قانونياً + رقم ترخيص الوساطة: ينتظر العقد من أحمد (ثريد العقود).
 - مهمة مرام 4d96bc44: المكالمات الفايتة من 3 ديسمبر مساء (crm_missed_calls ما سجّل شي من 3 ديسمبر 20:00 لين 6 ديسمبر 06:00).
+
+- 8:54 أحمد: مرام متدربة مب مرخصة → 6.5د: ما توقّع شي، تتفق مبدئياً بس وأحمد يوقّع؛ ولا شي عن مرام في العقد أو أي شي يوصل المالك. دليل مرام 8ب و8 اتعدّلوا. (حل تعارض مع PR 252 حق العقد: 4.21 تظل.)
