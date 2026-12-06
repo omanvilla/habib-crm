@@ -1337,3 +1337,6 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 ## 6 Dec 2026 (11:10 Muscat) — kitchen question for every property (rulebook 4.8ب)
 - Ahmed: most villas have no kitchen; ask «في مطبخ مركّب ؟ وداخل في السعر ؟» whenever photos/message don't show one. Added to rulebook 4.8ب and Maram guide §5. Brain R133 spec list (brain.ts ~line 262) gets item 10 in the NEXT brain publish (needs golden + Ahmed's card) — not deployed yet.
 - Field day: Al-Shaer dropped from today (agree terms first, reshoot later). 94168177 (Haram 73, broker) has no kitchen → Maram task 2beed8f8.
+
+## 6 Dec 2026 (11:12 Muscat) — Ahmed's field schedule: show in Claude first, then ONE WhatsApp (rulebook 7.9ب)
+- Replaces the morning "one WhatsApp per stop" rule: full numbered schedule in the Claude chat first; after his OK, one WhatsApp message with all stops + locations (day_task_alert_send once). Outcomes/changes come from him in Claude; WhatsApp only for essentials.
