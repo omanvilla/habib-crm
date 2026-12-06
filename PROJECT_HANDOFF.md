@@ -1235,3 +1235,9 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 
 ## 6 Dec 2026 — rule 3.42 rent = cheques
 - Ahmed: rent is always 12 cheques + guarantee cheque, never cash; don't escalate. Rulebook 3.42; public_details of Yousef rent villa (92c39fc1) updated to say it. No brain code change (brain reads public_details).
+
+## 6 Dec 2026 — SQL225: missed-call phone watch after the Barka number move (thread «افحص تأثير نقل رقم بركاء», rulebook 1.29)
+- Finding: no office phone reported a missed call since 3 Dec 20:00 Muscat (Barka device: last call 2 Dec, still pings daily = old handset without the SIM; Muscat device: last ping 4 Dec 07:50). Rania (rent 340) called Sat 5 Dec, got nothing. Software path (missed-call fn, unifyLine, templates) is fine; the phone holding the Barka SIM has no working MacroDroid. Physical fix only: MacroDroid on that phone with the Barka link + a test call.
+- SQL225 (applied): `missed_call_devices.retired_at`; `crm_repair_private.missed_call_watch_status()` (device silent >26h / no call 48h); consistency_check line `missed_call_phone_silent` (fix); cron `missed_call_phone_watch` Sun–Thu 12:00 Muscat → one alert/day via notify_owner (alert line); log `missed_call_watch_log`. `public.crm_missed_call_alert_owner()` (service_role) — missed-call fn's hot alert now goes through the Muscat alert line (1.21) instead of straight from Barka. Rollback: db/changes/225-missed-call-phone-watch.rollback.sql.
+- After the phone is fixed: set `retired_at = now()` on the device row no longer in use (the Muscat key if the Barka link is used on the new handset), and turn off MacroDroid on the old Barka handset so its pings don't mask a dead phone.
+- WhatsApp side checked healthy 6 Dec: Barka inbound/outbound normal, Muscat redirect replies going out, alerts to Ahmed from Muscat applied.

@@ -102,16 +102,12 @@ export async function unifyLine(p: any) {
     assigned_to: rt.data.assigned_to || p.assigned_to || null, conversation_id: cv.data?.id || null, mode: inWindow ? "text" : "template", send, unified_skip };
 }
 
-// Ahmed's alert, from the same line, as the other owner alerts (free text: the 24 hours he opens each day by writing «هلا»)
+// Ahmed's alert. SQL225 (6 Dec 2026, rulebook 1.21): through the alert line (Muscat 71770030) like every other alert to him,
+// via whatsapp-owner-hot-alert notify_owner, which queues it when his 24 hours there are closed and sends it when he writes.
 async function alertOwner(p: any) {
-  const pf = await db.from("profiles").select("phone").eq("company_id", p.company_id).eq("role", "owner").eq("is_active", true).limit(1).maybeSingle();
-  const raw = digits(pf.data?.phone), to = raw.length === 8 ? "968" + raw : raw;
-  if (p.line === "muscat") return "failed: unified_number (Barka route not ready)"; // never from the Muscat number
-  const t = await token(p.company_id, p.line);
-  if (!to || !t) return "failed: route_not_ready";
   const text = `📞 اتصال فايت يحتاجك الحين\n${p.client_name || "رقم جديد"} ${p.phone.slice(-8)} اتصل على رقم ${LINE_AR[p.rang || p.line] || p.rang || p.line} الساعة ${omanTime()}\nالسبب: ${p.hot}\nhttps://wa.me/${p.wa}`;
-  try { const id = await meta(t, digits(p.meta_phone_number_id), to, { type: "text", text: { preview_url: false, body: text } }); return id ? "sent" : "failed"; }
-  catch (e) { return "failed: " + short((e as any)?.message || e, 200); }
+  const r = await db.rpc("crm_missed_call_alert_owner", { p_company: p.company_id, p_text: text, p_key: `missed_call:${p.id}` });
+  return r.error ? "failed: " + short(r.error.message, 200) : String(r.data || "queued");
 }
 
 async function templates(submit: boolean) {
