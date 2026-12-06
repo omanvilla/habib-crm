@@ -1232,3 +1232,6 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Tested in rolled-back transactions: ask_ahmed → waiting_ahmed → ask_owner (cleaned «يوجد سخان مركزي في الاستراحة ؟») → ahmed_answered.
 - Not changed: the brain (it still writes the merged question; the SQL guard cuts it). Optional brain fix later (needs dry run + Ahmed's card).
 - Rollback: db/changes/224-owner-question-ahmed-first.rollback.sql.
+
+## 6 Dec 2026 — rule 3.42 rent = cheques
+- Ahmed: rent is always 12 cheques + guarantee cheque, never cash; don't escalate. Rulebook 3.42; public_details of Yousef rent villa (92c39fc1) updated to say it. No brain code change (brain reads public_details).
