@@ -135,7 +135,21 @@ async function withStory(companyId: string, convId: string, text: string) {
   return short(i >= 0 ? `${text.slice(0, i)}\n${add}${text.slice(i)}` : `${text}\n${add}`, 3800);
 }
 // one alert to Ahmed on the alert line: queued while his window is closed, else sent and logged with its link columns
+// Ahmed 6 Dec 2026 (rulebook 1.35): «واتساب فقط الشيء ضروري … اهم شيء ان نخفف التكلفة». Only these alerts still go to his
+// WhatsApp: a serious buyer (hot), a client on his way, a buyer waiting on his answer (owner_question_ask + its reminder), and
+// missed calls. Everything else is kept as an owner_notify row (status applied so every dedupe still works, payload.digest true,
+// no Meta message) and reaches him in Claude through crm_repair_private.ahmed_digest(). A caller can force WhatsApp with
+// essential: true (a schedule Ahmed approved in Claude, sent as one message).
+export const ESSENTIAL_ALERT = /^(hot|coming_now|owner_question_ask|missed_call)/;
+export const isEssentialAlert = (eventKey: string, extra: Record<string, unknown> = {}) => (extra as any)?.essential === true || ESSENTIAL_ALERT.test(String(eventKey || ""));
 async function sendOwnerAlert(companyId: string, text: string, eventKey: string, extra: Record<string, unknown> = {}) {
+  if (!isEssentialAlert(eventKey, extra)) {
+    const { essential: _e, ...cols } = extra as any;
+    await db.from("whatsapp_automation_events").insert({ company_id: companyId, action_type: "owner_notify", status: "applied", ...linkCols(cols),
+      applied_at: new Date().toISOString(), reason: "claude_digest",
+      payload: { route_key: ALERT_ROUTE, event_key: eventKey || null, to_owner: true, digest: true, meta_message_id: null, text: short(text, 3800) } });
+    return { sent: true, digest: true };
+  }
   const line = await ownerLine(companyId);
   if (!line.to || !line.phoneId) return { sent: false, error: "route_missing" };
   if (!line.open) return { sent: false, ...(await queueOwnerAlert(companyId, "owner_notify", text, eventKey, extra)) };
@@ -607,7 +621,7 @@ Deno.serve(async (req) => {
     // Ahmed 8 Nov: plain alert text to his private number (since SQL213 from the alert line). SQL215: an alert about one chat
     // carries conversation_id (and property_id), gets the client's story, and is logged with them so his Reply finds the client.
     const companyId = String(body?.company_id || "");
-    const extra = linkCols(body || {});
+    const extra: Record<string, unknown> = { ...linkCols(body || {}), ...(body?.essential === true ? { essential: true } : {}) };
     let text = shapeOwnerText(short(body?.text, 3800), String(body?.event_key || ""));
     if (!companyId || !text) return json({ ok: false, error: "company_and_text_required" }, 400);
     if (extra.conversation_id && body?.story !== false) text = await withStory(companyId, extra.conversation_id, text);

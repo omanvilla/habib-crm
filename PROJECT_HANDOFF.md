@@ -16,6 +16,9 @@
 
 
 
+
+## 6 Dec 2026 — Ahmed's WhatsApp: essentials only (rulebook 1.35, SQL232)
+- 1–6 Dec: 244 alerts to Ahmed from Muscat (~1,200/month, over Meta's 1,000 free service msgs per number since 1 Oct 2026). Now `sendOwnerAlert` sends only ESSENTIAL_ALERT (hot, coming_now, owner_question_ask, missed_call) or `essential: true`; the rest are stored as owner_notify (status applied, payload.digest true, reason claude_digest) so dedupes still hold. Read with `crm_repair_private.ahmed_digest(hours)` (today flag). Keepalive «هلا» and the price-study parts to the laptop line untouched.
 ## 6 Dec 2026 — No WhatsApp replies to Ahmed (rulebook 1.34)
 - Ahmed 11:11: «حتى لو رسلت لك ريبلاي لا ترد علي، رد علي هنا». hot-alert: the «✅ انحفظ ردك» / video / voice acks after his Reply no longer go to WhatsApp; `ackToClaude` stores them as owner_reply_ack (reason claude_only). Reply handling unchanged. Keepalive «هلا» untouched (window for alerts). Test tests/hot-alert-no-wa-ack.test.cjs.
 ## 6 Dec 2026 — «سألنا صاحب الفيلا ونرد عليك» cancelled (R179, SQL231, ت7 closed)
