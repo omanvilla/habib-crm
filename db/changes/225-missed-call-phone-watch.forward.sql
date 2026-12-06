@@ -98,3 +98,16 @@ SELECT cron.schedule('missed_call_phone_watch', '0 8 * * 0-4', $$SELECT crm_repa
 -- is ignored by crm_missed_call_plan (our_number), so a test is the «فحص يومي» ping, not a call from his phone.
 UPDATE crm_repair_private.missed_call_devices SET line = 'barka', label = 'تلفون المكتب (شريحة بركاء، كان مسقط)' WHERE device = 'muscat';
 UPDATE crm_repair_private.missed_call_devices SET retired_at = now(), label = 'تلفون بركاء القديم (بدون شريحة من 3 ديسمبر)' WHERE device = 'barka' AND retired_at IS NULL;
+
+-- SQL225b (6 Dec 2026 ~6 AM Muscat, applied by hand): Ahmed's test number 91211169 (whatsapp_automation_runtime.approver_phone)
+-- is treated as a normal customer by crm_missed_call_plan, so a missed call from it tests the real path. Office routes and staff
+-- profiles stay ignored (our_number). Patched in place:
+DO $$ DECLARE d text := pg_get_functiondef('public.crm_missed_call_plan(text,text,boolean)'::regprocedure); o text :=
+'     OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.company_id = d.company_id AND public.normalize_crm_phone(p.phone) = v_phone)
+     OR EXISTS (SELECT 1 FROM public.whatsapp_automation_runtime r WHERE r.company_id = d.company_id AND public.normalize_crm_phone(r.approver_phone) = v_phone) THEN';
+BEGIN
+  IF strpos(d, o) = 0 THEN RETURN; END IF;
+  d := replace(d, o, '     OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.company_id = d.company_id AND public.normalize_crm_phone(p.phone) = v_phone) THEN
+    -- SQL225b (6 Dec 2026, Ahmed): the approver / test number 91211169 is treated as a normal customer, so a missed call from it tests the real path');
+  EXECUTE d;
+END $$;
