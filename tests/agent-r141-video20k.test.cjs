@@ -81,7 +81,10 @@ test('R141 review: a second question in the same burst keeps its answer', () => 
 test('R141 review: the owner-number line and our own «we contact them» lines stay', () => {
   const keep = (r, a = 'none') => finalSendGuard({ reply_messages: r, action: a }, [], Date.now()).reply_messages;
   assert.deepStrictEqual(keep(['تواصل مع صاحب العقار مباشرة ونسق معه الزيارة'], 'send_owner_number'), ['تواصل مع صاحب العقار مباشرة ونسق معه الزيارة']);
-  for (const t of ['بنتواصل مع صاحب الفيلا ونرد عليك', 'احنا نتواصل معهم ونرد عليك', 'بنتكلم معهم ونرجع لك']) assert.deepStrictEqual(keep([t]), [t], t);
+  for (const t of ['احنا نتواصل معهم ونرد عليك', 'بنتكلم معهم ونرجع لك']) assert.deepStrictEqual(keep([t]), [t], t);
+  // R179 (Ahmed 6 Dec, ت7): «بنتواصل مع صاحب الفيلا ونرد عليك» is no longer said; with nothing left it goes to R138 quietly
+  const o = finalSendGuard({ reply_messages: ['بنتواصل مع صاحب الفيلا ونرد عليك'], action: 'none' }, [], Date.now(), 'الماي موصول؟');
+  assert.deepStrictEqual(o.reply_messages, []); assert.strictEqual(o.action, 'handoff'); assert.match(o.handoff_reason, /^سؤال ما عندي جوابه: الماي موصول/);
 });
 test('R15b review: names starting with م / د are read whole', () => {
   for (const n of ['عبد الله', 'عبد الرحمن البلوشي', 'منصور', 'مازن', 'ماجد', 'مبارك', 'مهند', 'مروان', 'مصطفى', 'معاذ', 'د. خالد', 'م/محمد']) assert.ok(maleStatedName(n), n);
