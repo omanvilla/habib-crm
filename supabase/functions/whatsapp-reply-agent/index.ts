@@ -3657,11 +3657,11 @@ Deno.serve(async (req) => {
     }
     // R19 / R30 / R33 / R45: any meeting request (the model's book_meeting, or a handoff it labelled «اجتماع:» / «طلب موعد:»)
     // becomes the silent hard handoff «اجتماع: …» with whatever day and hour the client said; Ahmed confirms the time himself.
-    // R30 (Ahmed 11 Nov): a project meeting (Al Ahli Sabour) is at the developer's office in Al Udhaybah, not ours in Mawaleh;
+    // R30 (Ahmed 11 Nov): a project meeting (Al Ahli Sabour) is at the developer's office in Al Udhaybah, not ours in Al Khoudh;
     // the time is only a request until Ahmed confirms it (it must not clash with his day), and never the same day.
     // R33 (Ahmed 12 Nov): a project meeting is at that project's developer: Al Ahli Sabour in Al Udhaybah, Aida (Dar Global) at
     // their office by the Opera House; a project whose office Ahmed has not named yet (Al Yazan) waits for him to set the place
-    const MEETING_PLACE: Record<string, string> = { office: "مكتب الموالح", online: "اونلاين", developer: "مكتب الأهلي صبور في العذيبة", dar_global: "مكتب دار جلوبال عند دار الأوبرا", project_tbd: "عند المطور (المكان يحدده أحمد)" };
+    const MEETING_PLACE: Record<string, string> = { office: "مكتب الخوض", online: "اونلاين", developer: "مكتب الأهلي صبور في العذيبة", dar_global: "مكتب دار جلوبال عند دار الأوبرا", project_tbd: "عند المطور (المكان يحدده أحمد)" };
     // R45 (Ahmed 14 Nov, replaces the «تمام وصلت» of R19 / R30 and the «طلب موعد:» of R23): the moment a client asks for a meeting
     // or an office visit, or accepts the agent's invitation, the agent says nothing, stops in that chat (hard handoff «اجتماع:»),
     // Ahmed gets the WhatsApp alert and a task to confirm. Only Ahmed fixes the time and confirms it (button «أكّد الموعد»).
@@ -4444,7 +4444,7 @@ Deno.serve(async (req) => {
           out.reply_messages = []; out.action = "none"; actionMsgs.length = 0;
         } else if (v.stop) {
           out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true; actionMsgs.length = 0;
-          out.handoff_reason = `فحص المعلومات: (الفاحص قبل الإرسال وقّف الرد) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
+          out.handoff_reason = `فحص المعلومات: (العقل ما رد على هذي الرسالة بس، وباقي الردود شغالة: نرد احنا) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
         } else if (v.kept.length < out.reply_messages.length) { out.reply_messages = v.kept; out.guard_precheck_trimmed = true; }
       }
     }

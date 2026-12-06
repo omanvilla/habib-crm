@@ -1235,3 +1235,9 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 
 ## 6 Dec 2026 — rule 3.42 rent = cheques
 - Ahmed: rent is always 12 cheques + guarantee cheque, never cash; don't escalate. Rulebook 3.42; public_details of Yousef rent villa (92c39fc1) updated to say it. No brain code change (brain reads public_details).
+## 6 ديسمبر 2026 (5 الصبح): «العقل توقف؟»
+- العقل ما توقف: رد طول الليل، بدون أخطاء في الدوال. أحمد شاف تنبيه «محادثة تحتاجك» فيه «(الفاحص قبل الإرسال وقّف الرد)» وفهمه إن العقل كله توقف.
+- رديت من واتساب ويب بركاء على مبارك الفنيني (96597175104، الكويت، فيلا الرميس الصغيرة 64، يسأل عن الحجز والصور) ووليد الحسني (96896989608، يسأل عن الدفع بالشيكات).
+- جواب محفوظ جديد (agent_saved_answers 98a0ed33): الدفع كاش أو بنك + عزومة للمكتب في الخوض.
+- PR: نص التنبيه صار «(العقل ما رد على هذي الرسالة بس، وباقي الردود شغالة: نرد احنا)». **ما انتشر بعد**: يمشي مع أول نشر للعقل بموافقة أحمد.
+- الجواب المحفوظ 6edabed2 «موقع المكتب» كان يقول «الموالح»: انصلح إلى الخوض (نفس المبنى، 1.26). وفي الـPR: MEETING_PLACE.office «مكتب الموالح» ← «مكتب الخوض» (نص تنبيه الاجتماع لأحمد) وbrain.ts R30/R33.

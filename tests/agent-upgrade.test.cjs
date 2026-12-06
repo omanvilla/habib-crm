@@ -428,14 +428,14 @@ test('5 + R45: any meeting request is a silent «اجتماع:» handoff with wh
  let o=run({action:'book_meeting',meeting:{place:'office',date:'2026-11-12',time:'9:30'},handoff_reason:'اجتماع: يبي جدول الدفع في مدينة السلطان هيثم',intent:'x',reply_messages:['تمام وصلت']});
  assert.equal(o.action,'book_meeting');
  assert.equal(o.meeting.time,'09:30');
- assert.equal(o.handoff_reason,'اجتماع: أبو سالم مكتب الموالح 2026-11-12 09:30 يبي جدول الدفع في مدينة السلطان هيثم (ينتظر تأكيدك)');
+ assert.equal(o.handoff_reason,'اجتماع: أبو سالم مكتب الخوض 2026-11-12 09:30 يبي جدول الدفع في مدينة السلطان هيثم (ينتظر تأكيدك)');
  assert.deepEqual(o.reply_messages,[],'R45: the agent says nothing, Ahmed answers');
  o=run({action:'book_meeting',meeting:{place:'developer',date:'2026-11-10',time:'17:00'},handoff_reason:'اجتماع: x',intent:'x',reply_messages:['تمام نشوفك اليوم']});
  assert.equal(o.action,'book_meeting');assert.deepEqual(o.reply_messages,[]);assert(o.handoff_reason.includes('2026-11-10 17:00'),'today too: Ahmed decides');
  o=run({action:'book_meeting',meeting:{place:'online',date:'2026-11-12',time:null},handoff_reason:'اجتماع: x',intent:'x'});
  assert.equal(o.action,'book_meeting');assert.equal(o.handoff_reason,'اجتماع: أبو سالم اونلاين 2026-11-12 x (ينتظر تأكيدك)');
  o=run({action:'book_meeting',meeting:{place:'office',date:'2026-11-09',time:'10:00'},handoff_reason:null,intent:'x'});
- assert.equal(o.meeting.date,null,'a day already gone is dropped');assert(o.handoff_reason.startsWith('اجتماع: أبو سالم مكتب الموالح 10:00'));
+ assert.equal(o.meeting.date,null,'a day already gone is dropped');assert(o.handoff_reason.startsWith('اجتماع: أبو سالم مكتب الخوض 10:00'));
  o=run({action:'handoff',meeting:null,handoff_reason:'اجتماع: مستثمر مهتم',intent:'x',reply_messages:['متى يناسبك ؟']});
  assert.equal(o.action,'book_meeting');assert.equal(o.handoff_reason,'اجتماع: أبو سالم بدون موعد مستثمر مهتم (ينتظر تأكيدك)');assert.deepEqual(o.reply_messages,[]);
  o=run({action:'handoff',meeting:null,handoff_reason:'طلب موعد: بكره الساعة 10 يبي يمر المكتب',intent:'x',reply_messages:['تمام وصلت']});
@@ -616,7 +616,7 @@ test('R33: each project meeting is at its developer (Aida at Dar Global by the O
  assert.equal(o.handoff_reason,'اجتماع: أبو سالم مكتب دار جلوبال عند دار الأوبرا 2026-11-12 10:00 عايدة (ينتظر تأكيدك)');
  o=run({action:'book_meeting',meeting:{place:'project_tbd',date:'2026-11-12',time:'10:00'},handoff_reason:'اجتماع: اليزن',intent:'x',reply_messages:['تمام وصلت']});
  assert(o.handoff_reason.includes('عند المطور (المكان يحدده أحمد)'));
- assert(brain.includes('كل مشروع اجتماعه عند مطوره (R33، أحمد 12 نوفمبر)، أبداً في الموالح'));
+ assert(brain.includes('كل مشروع اجتماعه عند مطوره (R33، أحمد 12 نوفمبر)، أبداً في مكتبنا في الخوض'));
  assert(brain.includes('عايدة (دار جلوبال) في مكتبهم عند دار الأوبرا'));
 });
 
