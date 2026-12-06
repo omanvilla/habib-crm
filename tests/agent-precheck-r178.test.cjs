@@ -1,0 +1,47 @@
+'use strict';
+// R178 (Ahmed 6 Dec 2026: «اريد طريقة نتجنب هذه الاخطاء بالكامل … انت والعقل تكونوا نفس الردود»): the brain's last check carries
+// the same fixed checks as crm_repair_private.reply_precheck (SQL226) that threads run before sending by hand.
+const test = require('node:test'); const assert = require('node:assert'); const fs = require('node:fs'); const path = require('node:path');
+const idx = fs.readFileSync(path.join(__dirname, '../supabase/functions/whatsapp-reply-agent/index.ts'), 'utf8');
+const block = idx.split('// <final-send-guard>')[1].split('// </final-send-guard>')[0]
+  .replace(/export function/g, 'function').replace(/:\s*(any|string|number|boolean)(\[\])?/g, '').replace(/export const/g, 'const').replace(/new Set<string>\(/g, 'new Set(');
+const lib = new Function(`${block}; return { finalSendGuard, fgBudget, FG_MORE_LINE };`)();
+const run = (reply, said = '', category = 'buyer') => lib.finalSendGuard({ reply_messages: reply, action: 'none', category }, [], Date.parse('2026-12-06T08:00:00Z'), said);
+
+test('R178a «مكتب بركاء» becomes «مكتبنا في الخوض» (1.26)', () => {
+  const o = run(['بكره الساعة 8:30 الصبح في مكتب بركاء ان شاء الله']);
+  assert.ok(o.reply_messages[0].includes('مكتبنا في الخوض') && !/بركاء/.test(o.reply_messages[0]), o.reply_messages[0]);
+  assert.ok(o.final_guard.includes('office_khoudh'));
+});
+test('R178b «نعتذر» becomes «السموحة»', () => {
+  assert.strictEqual(run(['نعتذر منك كان في خلل شوية في الواتساب']).reply_messages[0], 'السموحة كان في خلل شوية في الواتساب');
+});
+test('R178c a broker promise line is dropped, the office invite stays (4.2هـ)', () => {
+  const o = run(['حقك محفوظ وبيكون لك نصيب\nتعال المكتب وبنتفاهم ان شاء الله على كل شي'], '', 'broker');
+  assert.deepStrictEqual(o.reply_messages, ['تعال المكتب وبنتفاهم ان شاء الله على كل شي']);
+});
+test('R178d budget 35–40 and a 64k villa: «تقدر تزيد شوي ؟» instead of the visit question (audit R22, 6 Dec)', () => {
+  const said = 'حدود\n٣٥ الى ٤٠ الف\nيعني بيت زين ما صغير متوسط\nهذا بكم';
+  const o = run(['في الرميس أقرب شي عندنا فيلا بـ 64 الف\nمساحة الأرض 300 م² والبناء 290 م²\nهذي الفيلا ؟'], said);
+  const all = o.reply_messages.join('\n');
+  assert.ok(all.includes(lib.FG_MORE_LINE), all);
+  assert.ok(!/هذي الفيلا ؟/.test(all), all);
+  assert.ok(o.final_guard.includes('r178_budget'));
+});
+test('R178d leaves alone: no budget said, price inside the budget, a tenant, an «تقدر تزيد» already there, «عندي 25 سنة»', () => {
+  const r = ['عندنا فيلا بـ 64 الف\nمتى يناسبك تزور ؟'];
+  assert.deepStrictEqual(run(r, 'كم سعرها').reply_messages, r);
+  assert.deepStrictEqual(run(r, 'ميزانيتي 65 الف').reply_messages, r);
+  assert.deepStrictEqual(run(r, 'ميزانيتي 40 الف', 'tenant').reply_messages, r);
+  const has = ['عندنا فيلا بـ 64 الف\nتقدر تزيد شوي ؟'];
+  assert.deepStrictEqual(run(has, 'ميزانيتي 40 الف').reply_messages, has);
+  assert.deepStrictEqual(run(r, 'عندي 25 سنة في الشغل').reply_messages, r);
+  assert.strictEqual(lib.fgBudget('الإيجار في حدود 200 بالشهر'), 0);
+  assert.strictEqual(lib.fgBudget('معي 45 الف كاش'), 45);
+  assert.strictEqual(lib.fgBudget('budget 50k'), 50);
+});
+test('R178 the SQL pre-send check (SQL226) and the brain list the same fixed mistakes', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../db/changes/226-reply-mistakes-guard.forward.sql'), 'utf8');
+  for (const code of ['office_barka', 'natazir', 'broker_promise', 'afw_delay', 'punct', 'haya']) assert.ok(sql.includes(`'${code}'`), code);
+  assert.ok(/agent_final_guard/.test(sql));
+});

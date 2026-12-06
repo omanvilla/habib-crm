@@ -236,8 +236,53 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     t = t.flatMap((x) => { if (!FG_SEND_AWAY.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !FG_SEND_AWAY.test(l)).join("\n").trim(); return rest ? [rest] : []; });
     fixes.push("send_away");
   }
+  // R178 (Ahmed 6 Dec 2026: «اريد طريقة نتجنب هذه الاخطاء بالكامل … انت والعقل تكونوا نفس الردود»): the same fixed checks the
+  //    threads pass before they send by hand (crm_repair_private.reply_precheck, SQL226, registry reply_mistakes):
+  //    a. «مكتب بركاء» → «مكتبنا في الخوض» (1.26: the office is in Al Khoudh only; Rania insisted on coming to Barka, 5 Dec)
+  //    b. «نعتذر» → «السموحة» (3.15ب; «نعتذر منك كان في خلل» went out 4 Dec)
+  //    c. a promise to a broker («حقك محفوظ» / «لك نصيب») never goes in WhatsApp (4.2هـ): the line is dropped
+  //    d. R22: a price above the budget he just gave goes with «تقدر تزيد شوي ؟» instead of a visit question (audit R22: 11
+  //       times in 30 days, e.g. 6 Dec «حدود ٣٥ الى ٤٠ الف» got the 64k villa and «هذي الفيلا ؟»)
+  t = t.map((x) => { const y = x.replace(/مكتب(نا)?\s*(في\s*|ف\s*)?بركاء/g, "مكتبنا في الخوض"); if (y !== x) fixes.push("office_khoudh"); return y; });
+  t = t.map((x) => { const y = x.replace(/نعتذر(\s*منك(م)?)?/g, "السموحة"); if (y !== x) fixes.push("samooha"); return y; });
+  if (t.some((x) => FG_BROKER_PROMISE.test(x))) {
+    t = t.flatMap((x) => { if (!FG_BROKER_PROMISE.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !FG_BROKER_PROMISE.test(l)).join("\n").trim(); return rest ? [rest] : []; });
+    fixes.push("broker_promise");
+  }
+  const budget = fgBudget(said);
+  if (budget && !t.some((x) => FG_MORE_ASK.test(x)) && !(["seller", "landlord", "broker", "tenant"].includes(String(out.category || "")))) {
+    const asked = Math.max(0, ...t.map(fgPrices).flat());
+    if (asked >= budget + 3) {
+      t = t.flatMap((x) => { if (!FG_VISIT_Q.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !(l.length <= 90 && FG_VISIT_Q.test(l))).join("\n").trim(); return rest ? [rest] : []; });
+      t.push(FG_MORE_LINE);
+      fixes.push("r178_budget");
+    }
+  }
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
   return out;
+}
+const FG_BROKER_PROMISE = /حق(ك|كم)\s*محفوظ|(لك|لكم)\s*نصيب|نعطي(ك|كم)\s*(نسب|حص)/;
+export const FG_MORE_LINE = "السعر فوق الميزانية اللي ذكرتها شوي تقدر تزيد ؟";
+const FG_MORE_ASK = /تزيد|فوق\s*(ال)?ميزاني/;
+const FG_VISIT_Q = /(متى|وقت)\s*(يناسبك|يناسبكم|تحب|تبي)\s*(ت|ن)?(زور|شوف|مر)|تزور(ها|ه|ين|ون)?\s*؟|نرتب\s*لك\s*زيار|هذي\s*(ال)?(فيلا|فله|بيت)\s*؟|(هذي|هذا)\s*(ت|ي)?ناسبك\s*؟/;
+const fgDigits = (s: any) => String(s || "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+// thousands named in a line: «64 الف», «64,000», «64000»
+function fgPrices(x: string) {
+  const s = fgDigits(x); const out: number[] = [];
+  for (const m of s.matchAll(/(^|[^0-9])([0-9]{2,3})\s*(الف|ألف|آلاف|k\b)/gi)) out.push(Number(m[2]));
+  for (const m of s.matchAll(/(^|[^0-9])([0-9]{2,3})[,٬.]?000(?![0-9])/g)) out.push(Number(m[2]));
+  return out.filter((n) => n >= 15 && n <= 500);
+}
+// the top of the budget he gave in his last messages («ميزانيتي 50», «حدود ٣٥ الى ٤٠ الف», «معي 45 الف»); 0 = none said
+export function fgBudget(said: string) {
+  const s = fgDigits(said);
+  if (!/ميزاني|حدود|بحدود|معي|معاي|عندي|اقصى|أقصى|ما\s*(ي|ت)زيد|budget/i.test(s)) return 0;
+  if (/ايجار|إيجار|للايجار|للإيجار|شهري|بالشهر|ريال\s*(في|بال)\s*الشهر/.test(s)) return 0;
+  const m = s.match(/(ميزاني\S*|حدود|بحدود|معي|معاي|عندي|اقصى|أقصى|budget)[^0-9]{0,15}([0-9]{2,3})(\s*(الى|إلى|الين|لين|-|و|او|أو)\s*([0-9]{2,3}))?\s*(الف|ألف|k)?/i);
+  if (!m) return 0;
+  if (!m[6] && !/ميزاني|حدود|budget/i.test(m[1])) return 0;            // «عندي 25 سنة» is not a budget: a unit or the word
+  const top = Math.max(Number(m[2] || 0), Number(m[5] || 0));
+  return top >= 15 && top <= 400 ? top : 0;
 }
 const FG_SEND_AWAY = /(^|[\s،,.])(تواصل|كلم|اتصل|راسل)\s*(معهم|معاهم|فيهم|عليهم|بهم|مع\s*(المعلن|الوسيط|اللي\s*نزل|المكتب\s*الثاني))|(^|[\s،,.])(كلمهم|راسلهم|كلموهم)($|[\s،,.!])/;
 // R141 (Ahmed 30 Nov 2026): a broker (ضياء) filmed «فيلا في بركاء بـ 20 ألف» on Radwan's villa, which carries our Barka sign, so
