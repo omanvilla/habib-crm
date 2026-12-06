@@ -13,6 +13,12 @@
 
 ---
 
+## 6 Dec 2026 (morning) — Barka field day + dropped-owner sweep (SQL227, rulebook 4.20)
+- Ahmed went to Barka to meet owners and sign. Found from WhatsApp: Indian owner Mohammed Aziz Yasin 94026584 (villas 60–66k, voice notes 18 Nov, never answered, saved as cold/no type), Haram 94168177 (73k, key on site), Haram 91944459 (net 59 study, «كيف» unanswered since 30 Nov), Abu Adnan 99793897 and Sharifa 97202112 (Wed visits, suggested today), Ahmed Al-Shaer 92200083 (4 Somhan South villas 57k marked not_available 11 Nov with no reason, but he asked for buyers 5 Dec).
+- Laptop was offline, so no WA Web sends; Ahmed calls them himself. Contract text is not in repo/project files: English translation waits for a photo of the paper contract.
+- SQL227: `crm_repair_private.owner_leads_dropped(30)` + consistency_check line `owner_lead_dropped` (fix). First run: 19 names.
+- Brain «الحمدلله» reply to Al-Shaer: handled in the reply-mistakes thread, not here.
+
 ## 6 Dec 2026 — Chrome tab cleanup (rulebook 9.15)
 - Ahmed asked to close unneeded Chrome tabs on the laptop. Not possible from Claude: Claude in Chrome only sees/closes its own session's tab group; computer use grants browsers read-only. Ahmed was given one step (right-click WhatsApp tab → Close other tabs).
 - New rule 9.15: every thread closes the Chrome tabs it opened before finishing; Barka WhatsApp Web never closed.
