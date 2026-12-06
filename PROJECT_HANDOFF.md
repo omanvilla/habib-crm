@@ -17,6 +17,14 @@
 
 
 
+## 6 Dec 2026 — Video publish gate (rulebook 9.18, SQL235)
+- Rumais 64 reel went to IG at 3:12 (rule «IG/YT <3 min» from 5 Dec lived only in memory; the posting thread read it and still didn't apply it). Ahmed: «ما اريد ارجع مرة ثانية بنفس الاخطاء».
+- New: `crm_repair_private.video_gate(property_id, file, duration_sec, caption, platforms[])` blocks IG/FB/YouTube >179 s, caption with # / without 92344273 / with 71770030, property not `available`, missing property_id. Rows in `crm_repair_private.video_publish_gate`. `video_gate_misses()` + consistency_check line `video_published_without_gate` (fix).
+- Rule 9.18 + CLAUDE.md + docs/فريق-المنصات.md «بوابة النشر»; 9.7/9.11/9.13/2.16 marked. Independent auditor (1.36) ran; its fixes applied (available-only, FB/YT coverage, wording, repo-temp upload only after gate and never into main).
+- Every video now starts at the gate/facade (Ahmed 6 Dec). Re-cut Rumais 64 = 2:56 (`/mnt/project-files/posting/2026-12-06-rumais64/rumais64-v2-under3min.mp4`). TikTok 9 PM swapped to it. IG delete+repost waits for Ahmed.
+- Discovery: Chrome JS can put a fetched File into Buffer's `input[type=file]` (DataTransfer) → no more 10 MB / file-picker blocker. Buffer media S3 URLs are public (cloud can download originals from them).
+- Note: repo is public (`private:false`).
+
 ## 6 Dec 2026 — Ahmed's WhatsApp: essentials only (rulebook 1.35, SQL232)
 - 1–6 Dec: 244 alerts to Ahmed from Muscat (~1,200/month, over Meta's 1,000 free service msgs per number since 1 Oct 2026). Now `sendOwnerAlert` sends only ESSENTIAL_ALERT (hot, coming_now, owner_question_ask, missed_call) or `essential: true`; the rest are stored as owner_notify (status applied, payload.digest true, reason claude_digest) so dedupes still hold. Read with `crm_repair_private.ahmed_digest(hours)` (today flag). Keepalive «هلا» and the price-study parts to the laptop line untouched.
 ## 6 Dec 2026 — No WhatsApp replies to Ahmed (rulebook 1.34)
