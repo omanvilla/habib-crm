@@ -13,6 +13,10 @@
 
 ---
 
+## 6 Dec 2026 — Chrome tab cleanup (rulebook 9.15)
+- Ahmed asked to close unneeded Chrome tabs on the laptop. Not possible from Claude: Claude in Chrome only sees/closes its own session's tab group; computer use grants browsers read-only. Ahmed was given one step (right-click WhatsApp tab → Close other tabs).
+- New rule 9.15: every thread closes the Chrome tabs it opened before finishing; Barka WhatsApp Web never closed.
+
 ## 5 Dec 2026 (afternoon) — Saturday review thread: v147 live, R177 call hours (PR #229, waiting publish card), Rania, full audit
 - **LIVE 5 Dec 13:02Z (Ahmed card «انشر الحين»):** whatsapp-reply-agent v148 → c8b289d (PR #229 R177; rollback 8499164). Dryrun v233 0d0f7f7 (same agent code). Audit RELEASES line R177 + loader at this PR's sha.
 - **R177 (Ahmed card «نعم طبقها على العقل», rulebook 1.28, changes R12):** calls Sun–Thu 8–4 Muscat only; off hours a call request / «اتصلت وما رديتوا» gets the hours line once + handoff «طلب اتصال:». Golden r9b7e6df 32/36: Rania «اتصل عليكم … ما تردون» was missed → `R177_MISSED` regex + the model's R12 line «أول ما يفضى» swapped off hours. Property list line for Muscat no longer prints 71770030. Golden case 39 `call_after_hours_weekend`.
