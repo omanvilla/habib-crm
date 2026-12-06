@@ -40,7 +40,7 @@ test('R132 a clean reply is left exactly as it is', () => {
   assert.strictEqual(out.final_guard, undefined);
 });
 test('R132 the guard runs just before sending, on the messages of the last 15 minutes', () => {
-  assert.match(idx, /finalSendGuard\(out, ro\.data \|\| \[\], Date\.now\(\), saidRecent(, newestInFG)?\)/);
+  assert.match(idx, /finalSendGuard\(out, ro\.data \|\| \[\], Date\.now\(\), saidRecent(, newestInFG(, budgetFG)?)?\)/);
   assert.ok(idx.indexOf('finalSendGuard(out, ro.data') < idx.indexOf('const autoSend = !review'));
 });
 test('R132 money, salary and rooms are not a visit time (Ammar 96956265)', () => {

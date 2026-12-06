@@ -179,7 +179,7 @@ const FG_INSHA = "ان\\s*شاء\\s*الله|إن\\s*شاء\\s*الله|انشا
 // customer's message, so a reply sent after it to an earlier message of the same burst is not in it: 74774769)
 //  4. an hour the client never said: «اليوم العصر» got «تقدر تشوفه اليوم الساعة 4» (dry run 96930764); «الساعة N» stays only when
 //     he wrote a number himself (said = his last messages)
-export function finalSendGuard(out: any, recent: any[], nowMs: number, said = "", newest = "") {
+export function finalSendGuard(out: any, recent: any[], nowMs: number, said = "", newest = "", budgetMsgs: string[] = []) {
   const fixes: string[] = [];
   const norm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   let t: string[] = (out.reply_messages || []).map((x: any) => String(x || ""));
@@ -249,12 +249,16 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
     t = t.flatMap((x) => { if (!FG_BROKER_PROMISE.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !FG_BROKER_PROMISE.test(l)).join("\n").trim(); return rest ? [rest] : []; });
     fixes.push("broker_promise");
   }
-  const budget = fgBudget(said);
+  // the newest budget he gave in his last 12 messages (6 Dec golden: «حدود ٣٥ الى ٤٠ الف» came 5 messages before «ما شيء سعر»)
+  let budget = 0;
+  for (const m of [...budgetMsgs].reverse()) { budget = fgBudget(m); if (budget) break; }
+  if (!budget) budget = fgBudget(said);
   if (budget && !t.some((x) => FG_MORE_ASK.test(x)) && !(["seller", "landlord", "broker", "tenant"].includes(String(out.category || "")))) {
-    const asked = Math.max(0, ...t.map(fgPrices).flat());
+    // a line that says we have nothing at a price («حالياً ما عندنا شي بحدود 59 الف») is not a price above his budget
+    const asked = Math.max(0, ...t.flatMap((x) => x.split(/\n+/)).filter((l) => !/ما\s*(عندنا|متوفر|في\s*عندنا)|مب\s*متوفر/.test(l)).map(fgPrices).flat());
     if (asked >= budget + 3) {
       t = t.flatMap((x) => { if (!FG_VISIT_Q.test(x)) return [x]; const rest = x.split(/\n+/).filter((l) => !(l.length <= 90 && FG_VISIT_Q.test(l))).join("\n").trim(); return rest ? [rest] : []; });
-      t.push(FG_MORE_LINE);
+      if (t.length >= 3) t[t.length - 1] = `${t[t.length - 1]}\n\n${FG_MORE_LINE}`; else t.push(FG_MORE_LINE); // only 3 messages go out
       fixes.push("r178_budget");
     }
   }
@@ -4460,11 +4464,13 @@ Deno.serve(async (req) => {
     } catch (e) { console.error("[reply-agent] serious invite", String((e as any)?.message || e)); }
     // R178e: his messages after our last one (the question that is still open)
     const loFG = history.map((h: any) => h.direction).lastIndexOf("outbound");
+    // R178d: his last 12 messages, newest budget wins (a message on two lines stays one)
+    const budgetFG = history.filter((h: any) => h.direction === "inbound").slice(-12).map((h: any) => String(h.transcript || h.body || ""));
     const newestInFG = history.slice(loFG + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join("\n");
     try {
       const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
-      finalSendGuard(out, ro.data || [], Date.now(), saidRecent, newestInFG);
+      finalSendGuard(out, ro.data || [], Date.now(), saidRecent, newestInFG, budgetFG);
       // R154: no handoff when something already went out after his newest message (a parallel run answered), or the chat is
       //    already waiting on a handoff (its reason stays as it is)
       if ((out.final_guard || []).includes("empty_after_repeat")) {
@@ -4472,7 +4478,7 @@ Deno.serve(async (req) => {
         const answered = (ro.data || []).some((h: any) => new Date(h.message_timestamp || h.created_at || 0).getTime() > lastIn);
         if (answered || conv.human_handoff_required) { out.action = "none"; out.handoff_reason = null; out.final_guard = out.final_guard.filter((x: string) => x !== "empty_after_repeat").concat(answered ? ["repeat_already_answered"] : ["repeat_handoff_open"]); }
       }
-    } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent, newestInFG); }
+    } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent, newestInFG, budgetFG); }
     // R141: the «20 ألف» video of another broker gets one line and then silence; R15b: a man's typed name gets the masculine
     if (!redo) try { video20kGuard(out, history); if (out.video20k && !(out.reply_messages || []).length) actionMsgs.length = 0; } catch (e) { console.error("[reply-agent] video20k", String((e as any)?.message || e)); }
     // R15b: only a name he typed (stated now, or saved earlier and different from the WhatsApp name)
