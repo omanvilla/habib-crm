@@ -1333,3 +1333,7 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Aziz Haram villas internal study v2 (`bank-valuation/aziz-haram-INTERNAL-bank-v2.pdf`): valuation ≈ price (66/68), loan 59.4/61.2, cash 6.6/6.8k, 🟡; at 64 full finance possible 🟢. Morning PDF kept.
 - Gap (asks Ahmed): no deal fields for bank valuation / bank / personal-loan consolidation.
 - (10:57 correction, rulebook 5.19ب) Ahmed: no buyer pays the 10%; valuers lift valuation ≥ price/0.9. Method now: comparable sale level → valuer reach ×1.11–1.14 → required valuation price/0.9 → max bank-supported price ≈ comparable sale level; buyer cash 0; Iskan 60k cap and personal-loan merge are the red flags. Aziz v3: inner 66 🟢 (needs 73.3, reach 76.5–80), corner 68 🟡 (on the edge + termites). v2 kept.
+
+## 6 Dec 2026 (11:10 Muscat) — kitchen question for every property (rulebook 4.8ب)
+- Ahmed: most villas have no kitchen; ask «في مطبخ مركّب ؟ وداخل في السعر ؟» whenever photos/message don't show one. Added to rulebook 4.8ب and Maram guide §5. Brain R133 spec list (brain.ts ~line 262) gets item 10 in the NEXT brain publish (needs golden + Ahmed's card) — not deployed yet.
+- Field day: Al-Shaer dropped from today (agree terms first, reshoot later). 94168177 (Haram 73, broker) has no kitchen → Maram task 2beed8f8.
