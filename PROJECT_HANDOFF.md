@@ -1314,3 +1314,7 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 ## 6 Dec 2026 (10:20 Muscat) — read chats with quoted replies (SQL230)
 - Ahmed: in his chat with Maram he replied «المالك ؟» on her 95112055 message and she answered «ايوا»; Claude reported "owner unknown" because it read messages in time order without `reply_to_message_id`.
 - SQL230 `crm_repair_private.chat_read(phone8, minutes)`: every message + the text it quotes + transcript. Use it for any report built from a chat. 95112055 saved as owner (asking 54, net not confirmed).
+
+## 6 Dec 2026 (10:40 Muscat) — internal studies get a bank-financing section (rulebook 5.18)
+- Ahmed: banks lend 90% of the valuation (not the price); the buyer pays 10% + any gap. Every internal study now shows per villa: offer, valuation range, loan (90% of min(valuation, price)), buyer cash, and loan caps (NBO Iskan 60k).
+- Example: Aziz Haram villas (net 63 inner / 65 corner, offer 66/68): /mnt/project-files/price-studies/aziz-haram-villas-INTERNAL-bank-20261206.pdf. Owner-facing EN study (cost table kept, corner +2k for open space): aziz-haram-villas-owner-study-EN-20261206.pdf, awaiting Ahmed's OK.
