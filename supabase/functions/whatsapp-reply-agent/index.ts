@@ -251,7 +251,8 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
   }
   // the newest budget he gave in his last 12 messages (6 Dec golden: «حدود ٣٥ الى ٤٠ الف» came 5 messages before «ما شيء سعر»)
   let budget = 0;
-  for (const m of [...budgetMsgs].reverse()) { budget = fgBudget(m); if (budget) break; }
+  // a budget typed over two messages («حدود» then «٣٥ الى ٤٠ الف», golden 41) is read as one
+  for (let i = budgetMsgs.length - 1; i >= 0 && !budget; i--) budget = fgBudget(budgetMsgs[i]) || (i > 0 && budgetMsgs[i - 1].trim().length <= 20 ? fgBudget(`${budgetMsgs[i - 1]}\n${budgetMsgs[i]}`) : 0);
   if (!budget) budget = fgBudget(said);
   if (budget && !t.some((x) => FG_MORE_ASK.test(x)) && !(["seller", "landlord", "broker", "tenant"].includes(String(out.category || "")))) {
     // a line that says we have nothing at a price («حالياً ما عندنا شي بحدود 59 الف») is not a price above his budget
@@ -313,9 +314,9 @@ function fgPrices(x: string) {
 // the top of the budget he gave in his last messages («ميزانيتي 50», «حدود ٣٥ الى ٤٠ الف», «معي 45 الف»); 0 = none said
 export function fgBudget(said: string) {
   const s = fgDigits(said);
-  if (!/ميزاني|حدود|بحدود|معي|معاي|عندي|اقصى|أقصى|ما\s*(ي|ت)زيد|budget/i.test(s)) return 0;
+  if (!/ميزاني|حدود|بحدود|(^|[^ء-ي])(معي|معاي|عندي)([^ء-ي]|$)|اقصى|أقصى|ما\s*(ي|ت)زيد|budget/i.test(s)) return 0;
   if (/ايجار|إيجار|للايجار|للإيجار|شهري|بالشهر|ريال\s*(في|بال)\s*الشهر/.test(s)) return 0;
-  const m = s.match(/(ميزاني\S*|حدود|بحدود|معي|معاي|عندي|اقصى|أقصى|budget)[^0-9]{0,15}([0-9]{2,3})(\s*(الى|إلى|الين|لين|-|و|او|أو)\s*([0-9]{2,3}))?\s*(الف|ألف|k)?/i);
+  const m = s.match(/(ميزاني\S*|حدود|بحدود|(?<![ء-ي])(?:معي|معاي|عندي)(?![ء-ي])|اقصى|أقصى|budget)[^0-9]{0,15}([0-9]{2,3})(\s*(الى|إلى|الين|لين|-|و|او|أو)\s*([0-9]{2,3}))?\s*(الف|ألف|k)?/i);
   if (!m) return 0;
   if (!m[6] && !/ميزاني|حدود|budget/i.test(m[1])) return 0;            // «عندي 25 سنة» is not a budget: a unit or the word
   const top = Math.max(Number(m[2] || 0), Number(m[5] || 0));

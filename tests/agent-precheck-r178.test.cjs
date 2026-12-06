@@ -74,7 +74,7 @@ test('R178f an owner asking how his listing is doing goes to us (no model guess)
   assert.ok(!(other.final_guard || []).includes('owner_status'));
 });
 test('R178d reads the budget from his last messages, newest first (golden 41: budget 5 messages back)', () => {
-  const msgs = ['حدود\n٣٥ الى ٤٠ الف', 'يعني بيت زين ما صغير متوسط', 'نادية الحسنيه', 'هذا بكم', 'هذا ☝🏽', 'راميس', 'ما شيء سعر'];
+  const msgs = ['حدود', '٣٥ الى ٤٠ الف', 'يعني بيت زين ما صغير متوسط', 'نادية الحسنيه', 'هذا بكم', 'هذا ☝🏽', 'راميس', 'ما شيء سعر'];
   const o = lib.finalSendGuard({ reply_messages: ['للبيع فيلا جديدة في الرميس بركاء\nالسعر: 64,000 ريال', 'هذي الفيلا ؟', 'متى يناسبك تزور ؟'], action: 'none', category: 'buyer' }, [], 0, msgs.slice(-4).join(' '), 'ما شيء سعر', msgs);
   const all = o.reply_messages.join('\n');
   assert.ok(all.includes(lib.FG_MORE_LINE) && !/هذي الفيلا ؟|متى يناسبك تزور/.test(all), all);
@@ -83,5 +83,11 @@ test('R178d reads the budget from his last messages, newest first (golden 41: bu
 });
 test('R178d a «ما عندنا … بحدود 59 الف» line is not a price above the budget', () => {
   const o = lib.finalSendGuard({ reply_messages: ['حالياً ما عندنا شي بحدود 59 الف في الرميس\nاول ما يتوفر بتواصل معك'], action: 'none', category: 'buyer' }, [], 0, '', '', ['ميزانيتي 55 الف']);
+  assert.ok(!(o.final_guard || []).includes('r178_budget'));
+});
+test('R178d «معينة» is not «معي», and a long message is not joined to the next one', () => {
+  assert.strictEqual(lib.fgBudget('ماقي موصفات معينة\nاقل من 100 الف'), 0);
+  const o = lib.finalSendGuard({ reply_messages: ['الفلل المتوفره حاليا تبدأ من 69 الف'], action: 'none', category: 'buyer' }, [], 0, '', '',
+    ['ما مكتوب شي بس مكتوب بركاء يعني فلل في بركاء معي؟ وش اللي مكتوب وش المعطيات', 'السعر ٢٠ الف', 'فلل']);
   assert.ok(!(o.final_guard || []).includes('r178_budget'));
 });
