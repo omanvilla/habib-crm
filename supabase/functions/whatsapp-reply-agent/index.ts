@@ -4444,7 +4444,7 @@ Deno.serve(async (req) => {
           out.reply_messages = []; out.action = "none"; actionMsgs.length = 0;
         } else if (v.stop) {
           out.reply_messages = []; out.action = "handoff"; out.fact_handoff = true; actionMsgs.length = 0;
-          out.handoff_reason = `فحص المعلومات: (الفاحص قبل الإرسال وقّف الرد) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
+          out.handoff_reason = `فحص المعلومات: (العقل ما رد على هذي الرسالة بس، وباقي الردود شغالة: نرد احنا) ${pc.problems.slice(0, 2).join(" / ")}`.slice(0, 480);
         } else if (v.kept.length < out.reply_messages.length) { out.reply_messages = v.kept; out.guard_precheck_trimmed = true; }
       }
     }

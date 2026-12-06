@@ -98,7 +98,7 @@ test('R169: risky replies (a figure, an owner, a property fact) go through the p
   assert.equal(precheckWanted({category:'seller'},['تمام']),true);
   assert.equal(precheckWanted({category:'buyer'},['حياك الله']),false);
   assert.equal(precheckWanted({category:'buyer'},[]),false);
-  assert(idx.includes('(الفاحص قبل الإرسال وقّف الرد)') && idx.includes('out.precheck = pc ?'));
+  assert(idx.includes('(العقل ما رد على هذي الرسالة بس، وباقي الردود شغالة: نرد احنا)') && idx.includes('out.precheck = pc ?'));
 });
 test('R169 verdict: a wrong fact stops or trims; a repeated ask only drops its line and never stops the reply',()=>{
   const src=grab('export function precheckVerdict','// facts_wrong may stop the reply;').replace(/export /g,'')

@@ -1232,3 +1232,10 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - Tested in rolled-back transactions: ask_ahmed → waiting_ahmed → ask_owner (cleaned «يوجد سخان مركزي في الاستراحة ؟») → ahmed_answered.
 - Not changed: the brain (it still writes the merged question; the SQL guard cuts it). Optional brain fix later (needs dry run + Ahmed's card).
 - Rollback: db/changes/224-owner-question-ahmed-first.rollback.sql.
+
+## 6 ديسمبر 2026 (5 الصبح): «العقل توقف؟»
+- العقل ما توقف: رد طول الليل، بدون أخطاء في الدوال. أحمد شاف تنبيه «محادثة تحتاجك» فيه «(الفاحص قبل الإرسال وقّف الرد)» وفهمه إن العقل كله توقف.
+- رديت من واتساب ويب بركاء على مبارك الفنيني (96597175104، الكويت، فيلا الرميس الصغيرة 64، يسأل عن الحجز والصور) ووليد الحسني (96896989608، يسأل عن الدفع بالشيكات).
+- جواب محفوظ جديد (agent_saved_answers 98a0ed33): الدفع كاش أو بنك + عزومة للمكتب في الخوض.
+- PR: نص التنبيه صار «(العقل ما رد على هذي الرسالة بس، وباقي الردود شغالة: نرد احنا)». **ما انتشر بعد**: يمشي مع أول نشر للعقل بموافقة أحمد.
+- ملاحظة: الجواب المحفوظ 6edabed2 «موقع المكتب» يقول «الموالح … Globex center» والقاعدة 1.26 تقول الخوض (مزون سكوير). يحتاج تأكيد.
