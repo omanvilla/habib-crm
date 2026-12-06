@@ -22,6 +22,23 @@
 - R178d fix: budget read from his last 12 messages incl. one typed over two messages («حدود» / «٣٥ الى ٤٠ الف»); «ما عندنا … بحدود X» lines skipped; «معينة» ≠ «معي». R178f owner_status: owner asks how his listing is doing → handoff (dry run had invented «في زبائن بس أغلبهم يدوروا مساحات أكبر»). R178g + reply_precheck `bare_refusal` (live in DB): «ما ينفع/ما يصير/مب ممكن/ما نقدر» ≤7 words with no reason/alternative is blocked (Rania 6 Dec 05:08 «لا اخت رانيا ما ينفع»); rulebook 1.31. Rent answer saved general (bc59ec30) + Hay Asim one cleaned (897c1046). Golden cases 43 (owner status → handoff), 44 (Rania). Golden on 73c0c71: 38/39 (only call_after_hours_weekend, time-dependent). Dry-run v242 pinned 6c0350a.
 - Open: ت7 (brain still says «سألنا صاحب الفيلا ونرد عليك», 3.41) waits for Ahmed. Threads now: answer_lookup → reply_precheck → send → manual_send_record (CLAUDE.md).
 
+## 6 Dec 2026 — Owner contract: broker card B-20214 printed, Ahmed is the signatory
+- Ahmed's Ministry of Housing broker card: registration B-20214, expires 2027-07-07. Printed in header + First Party representative (ar/en). Contract never names Maram/staff (she's an unlicensed trainee). Rulebook 4.21 updated.
+
+## 6 Dec 2026 — Owner contract deposit clause (rulebook 4.21, 6.5ب, Maram guide)
+- Ahmed 8:50: no «Maram receives deposit»; deposits are bank transfer only to Ahmed's account, never cash; sometimes handed to owner, sometimes kept; commission deducted. Clause 7 rewritten (account holder/bank/no. blanks), 6.5ب + دليل-مرام 8ب annotated. Header field renamed «رقم ترخيص / قيد الوساطة (وزارة الإسكان)»; Ahmed will send his broker card photo to fill it.
+
+## 6 Dec 2026 — Owner brokerage contract: legal review + print-ready Word (rulebook 4.21)
+- Ahmed sent the owner sale-brokerage contract (13 Nov version) for a "lawyer" review and a final print-ready, editable Word. Verdict: mostly in our favour; fixed 3% direct-sale clause applying to non-exclusive (contradiction), added deposit-receipt authority (Maram takes deposits, 6.5ب), half-deposit if buyer walks away, broker licence no. field (Law 79/2025 arts 57/59), signer capacity owner/attorney, handwritten term + auto-renewal, termination fee waived on our breach, broker obligations, WhatsApp proof for buyer protection, Seeb court printed.
+- Files: `docs/templates/contracts/` (ar + en docx, review memo, generator src: `node src/gen.js ar.docx en.docx`) and copies in /mnt/project-files/contracts/. 4 A4 pages (2 sheets duplex). Broker licence number still blank (not found in repo).
+- English version also serves Indian owner Mohammed Aziz Yasin (see morning section).
+
+## 6 Dec 2026 (morning) — Barka field day + dropped-owner sweep (SQL227, rulebook 4.20)
+- Ahmed went to Barka to meet owners and sign. Found from WhatsApp: Indian owner Mohammed Aziz Yasin 94026584 (villas 60–66k, voice notes 18 Nov, never answered, saved as cold/no type), Haram 94168177 (73k, key on site), Haram 91944459 (net 59 study, «كيف» unanswered since 30 Nov), Abu Adnan 99793897 and Sharifa 97202112 (Wed visits, suggested today), Ahmed Al-Shaer 92200083 (4 Somhan South villas 57k marked not_available 11 Nov with no reason, but he asked for buyers 5 Dec).
+- Laptop was offline, so no WA Web sends; Ahmed calls them himself. Contract text is not in repo/project files: English translation waits for a photo of the paper contract.
+- SQL227: `crm_repair_private.owner_leads_dropped(30)` + consistency_check line `owner_lead_dropped` (fix). First run: 19 names.
+- Brain «الحمدلله» reply to Al-Shaer: handled in the reply-mistakes thread, not here.
+
 ## 6 Dec 2026 — Chrome tab cleanup (rulebook 9.15)
 - Ahmed asked to close unneeded Chrome tabs on the laptop. Not possible from Claude: Claude in Chrome only sees/closes its own session's tab group; computer use grants browsers read-only. Ahmed was given one step (right-click WhatsApp tab → Close other tabs).
 - New rule 9.15: every thread closes the Chrome tabs it opened before finishing; Barka WhatsApp Web never closed.
@@ -1260,3 +1277,32 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - تشخيص المبيعات (آخر 60 يوم، راجعه مدقق مستقل): https://claude.ai/artifact/9mGhQWQMcwyG9Y5wuQMXFx (المصدر /mnt/project-files/emergency-sales/diagnosis-20261206.html).
 - الخلل: ما في فلل 57–63 للبيع، العقل يرفض لوكيشن الفيلا المفتوحة قبل تحديد الوقت (يخالف 7.3)، «عجبتني» ما تنعزم المكتب.
 - قرارات أحمد: شريفة صافي 57 / عرض 60 (مهمة مرام 18fb9788)، والتعاون مع مكاتب مرخصة مناصفة لمشترينا الجاهزين (قاعدة 4.2و). ينتظر: تصليح لوكيشن العقل.
+- 6 ديسمبر 7:45: أحمد وافق مرام تاخذ العربون وتوقّع في المكتب ضمن حدها (6.5ب، دليل مرام 8ب). الحد = صافي المالك + 1000، ينكتب في say_text لمهمة موعد المكتب بس. مهمة الفجر 3:37 انعادت (trig_01UmGVXC8ZNhggSEwwcTW7K4) لأن المهمة القديمة ما تنعدّل من الأدوات، والقديمة trig_017PoB4ngsa4mp1pHf1sLwbe موقوفة (مب محذوفة). أول تشغيل للجديدة الاثنين 7 ديسمبر 3:37: تأكدوا إنها كتبت مهام مرام.
+
+## 6 ديسمبر 2026 (8:20): تسليم مرام اليومي وترتيب الأولويات
+- كتاب التعليمات 6.17 (ترتيب الأولويات: مشتري جاد جاي يحجز/المكتب أول، مالك يسلّم عقار ثاني ويوقف اتصالات الملاك، بعدها الباقي؛ مهامها ما تتعارض مع مواعيد العملاء) و6.18 (تسليم يومي أول صف sort 0). دليل مرام القسم 1. PR 247.
+- روتين 3:37 انعاد إنشاؤه: trig_01Ex8zG6vEPvbo9hdZDsQm9u (فيه 6.17/6.18، والحد فوق 100 ألف = صافي + 3000). القديم trig_01UmGVXC8ZNhggSEwwcTW7K4 موقوف. أول تشغيل الاثنين 7 ديسمبر.
+- مهام اليوم: تسليم 0a7a75e8، اتصال حاجز فيلا هشام 27e1da0c اليوم ومتابعة 2c745163 الأربعاء 9 ديسمبر. الأمر رقم 32 في دورة الأوامر.
+
+## 6 ديسمبر 2026 (8:55): العربون تحويل لحساب أحمد، مرام ما تستلمه (6.5ج)
+- أحمد 8:50: «اللي يستلم العربون انا التحويل يكون على رقمي، ترى نحن ما نستلم كاش العربون». كتاب التعليمات 6.5ج جديدة، و6.5ب/6.4/6.5 انعلّم عليها (بدون مسح). دليل مرام 8ب والجدول الممنوع اتعدّلوا.
+- مهام اليوم: صف تصحيح لمرام (sort 0)، نص Sa (حدك 108,000) ويوسف البلوشي والتسليم اتعدّلوا.
+- روتين 3:37 صار trig_01TAiCh22qAEFPGEwBEtjUfo (فيه 6.5ج و6.5د)؛ trig_01Y64K6enT6SaSL9sByJQ5rB و trig_01Ex8zG6vEPvbo9hdZDsQm9u موقوفين.
+- مفتوح: هل لازم العربون ينكتب في العقد/ورقة الحجز قانونياً + رقم ترخيص الوساطة: ينتظر العقد من أحمد (ثريد العقود).
+- مهمة مرام 4d96bc44: المكالمات الفايتة من 3 ديسمبر مساء (crm_missed_calls ما سجّل شي من 3 ديسمبر 20:00 لين 6 ديسمبر 06:00).
+
+- 8:54 أحمد: مرام متدربة مب مرخصة → 6.5د: ما توقّع شي، تتفق مبدئياً بس وأحمد يوقّع؛ ولا شي عن مرام في العقد أو أي شي يوصل المالك. دليل مرام 8ب و8 اتعدّلوا. (حل تعارض مع PR 252 حق العقد: 4.21 تظل.)
+
+## 6 ديسمبر 2026 (9:20): دور مرام منسقة + غيابها 20 ديسمبر
+- 6.5د توضّحت: مرام منسقة/مساعدة مب وسيط، تقول السعر النهائي وتعطي المستندات، التوقيع والختم من أحمد. أحمد بيطلع لها ترخيص.
+- 6.19 جديدة: مرام مسافرة 20 ديسمبر لمدة أسبوعين. قبلها نقفل بيعات أكثر. **مفتوح: مهمة 3:37 (trig_01TAiCh22qAEFPGEwBEtjUfo) لازم تنعاد قبل 19 ديسمبر عشان ما تكتب لمرام وقت غيابها.**
+
+## 6 Dec 2026 (09:40 Muscat) — appointments agreed in WhatsApp but not in CRM (SQL228, rulebook 4.22)
+- Ahmed: Helmi (99777548, broker: Jahila twin villa net 58, Maabela 8 villa 100k) comes to the Khoudh office 11:00 today, missing from his schedule. Cause: Maram agreed the time by hand in the chat on 2 Dec; no appointments/viewings row, and the day schedule was built from CRM rows only.
+- SQL228 `crm_repair_private.chat_appointments_unlogged(p_days)`: outbound invitation/time answered with an hour or OK within 3h, no appointment/viewing ahead. consistency_check row `chat_appointment_unlogged` (fix). First run: Helmi 11:00, Areej broker 97820146 15:00, Saud 16:30 — all three now saved in `appointments` (status scheduled).
+- Rulebook 4.22: any time agreed in WhatsApp gets saved immediately; any schedule for Ahmed runs the check first.
+## 6 ديسمبر 2026 (9:45): فيديو اليوم ووقت النشر (9.16)
+- اكتشفنا: التقرير الأسبوعي للمنصات اشتغل 8:41 وانحفظ (`/mnt/project-files/social/weekly/2026-12-06.md`) بس ملخصه ما وصل أحمد، وما في أحد يقرر فيديو كل يوم.
+- خطة 6–9 ديسمبر: `/mnt/project-files/posting/2026-12-06-rumais64/plan.md` + caption.txt. اليوم الرميس 64 (IG/FB 4:30 العصر، YT 5:00، TikTok 9:00 بالليل) عن طريق مهمة وحدة trig_01NhLdDYc5pVW5dqf12n644Q الساعة 3:50 العصر (تحتاج كروم اللابتوب مفتوح؛ لو مسكر ترسل لأحمد واتساب وحد).
+- قرار أحمد (كارت): «📱 فيديو اليوم» صار قسم في تقرير 4:30. التقرير الجديد trig_0179jEAABgHyC1fwsKH7rncg، والقديم trig_01Ckc9SQtHWmimSGZin7uXTR موقوف.
+- ملاحظة: متصفح Claude المدمج في اللابتوب مب مسجل في Buffer؛ ملفات Drive الأصلية بدون أسماء (التعرف من معاينة Buffer).

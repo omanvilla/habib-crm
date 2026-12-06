@@ -1,4 +1,5 @@
--- SQL227 (6 Dec 2026, live via execute_sql): reply_precheck as live now. On top of SQL226:
+-- SQL229 (6 Dec 2026, live via execute_sql; written as 227 before main took 227/228): reply_precheck as live now. On top of SQL226:
+--  * unglue_numbers (rulebook 1.33): «99385584و99797400» -> «99385584 و 99797400» so phone numbers stay tappable
 --  * bare_refusal (Rania, rulebook 1.31): a «ما ينفع / ما يصير / مب ممكن / ما نقدر» of 7 words or less with no reason or alternative
 --  * ask_known (Al-Shaer, rulebook 1.32): a known owner asked his net/price or where the key is while his property row has it = block;
 --    when only his own old messages say it = warning with his words
@@ -43,6 +44,11 @@ BEGIN
     t := regexp_replace(t, '[()\[\]{}«»"!]', '', 'g');
     t := regexp_replace(t, '[ \t]{2,}', ' ', 'g');
     fixes := fixes || jsonb_build_object('code', 'punct', 'msg', 'انشالت الفواصل والنقاط والأقواس (1.25)');
+  END IF;
+  IF t ~ '[0-9٠-٩]{4,}و|(^|[\s(])و[0-9٠-٩]{4,}' THEN
+    t := regexp_replace(t, '([0-9٠-٩]{4,})و(?=\s|[0-9٠-٩]|$)', '\1 و', 'g');
+    t := regexp_replace(t, '(^|[\s(])و(?=[0-9٠-٩]{4,})', '\1و ', 'g');
+    fixes := fixes || jsonb_build_object('code', 'unglue_numbers', 'msg', 'فراغ بين «و» والرقم عشان الاتصال يشتغل (1.33)');
   END IF;
   t := regexp_replace(t, '\s*[؟?]', ' ؟', 'g');
   t := regexp_replace(t, '[ \t]+\n', E'\n', 'g');
@@ -172,7 +178,8 @@ END $$;
 
 INSERT INTO crm_repair_private.reply_mistakes (code, title_ar, rule_ref, example, audit_r, guard, guarded_in, note) VALUES
  ('bare_refusal', 'رفض بدون شرح ولا بديل («لا ما ينفع»)', '1.31 / أحمد 6 ديسمبر', 'لا اخت رانيا ما ينفع (الإيجار كاش، 6 ديسمبر 5:08)', '{}', 'block', '{sql_precheck,finalSendGuard}', 'أحمد قال 12 شيك وشيك ضمان والشهر الأول كاش عادي وتحجز بعربون، والرسالة طلعت «ما ينفع» بس'),
- ('ask_known_owner', 'نسأل مالك معروف عن شي مكتوب عندنا (الصافي، المفتاح)', '1.32 / أحمد 6 ديسمبر', 'الشاعر 6 ديسمبر 8:31 و9:19: «كم الصافي» و«وين المفتاح» لمالك صافيه ومفتاحه عندنا', '{}', 'block', '{sql_precheck,golden}', 'السبب كان رقم غلط والعميل مب مربوط بعقاراته؛ الفاحص يقرا عقاراته ورسائله 120 يوم قبل الإرسال')
+ ('ask_known_owner', 'نسأل مالك معروف عن شي مكتوب عندنا (الصافي، المفتاح)', '1.32 / أحمد 6 ديسمبر', 'الشاعر 6 ديسمبر 8:31 و9:19: «كم الصافي» و«وين المفتاح» لمالك صافيه ومفتاحه عندنا', '{}', 'block', '{sql_precheck,golden}', 'السبب كان رقم غلط والعميل مب مربوط بعقاراته؛ الفاحص يقرا عقاراته ورسائله 120 يوم قبل الإرسال'),
+ ('unglue_numbers', '«و» لازقة في رقم التلفون فالاتصال ما يشتغل', '1.33 / أحمد 6 ديسمبر', 'لوحات فلل الهرم 95112055 و99385584 و99797400 (تنبيه مرام 9:54)', '{}', 'auto_fix', '{sql_precheck,finalSendGuard,hot_alert}', 'فراغ بين «و» والرقم')
 ON CONFLICT DO NOTHING;
 -- check (6 Dec): reply_precheck('96892200083','وين المفتاح ؟') → ask_known block; ('96892519737','لا اخت رانيا ما ينفع') → bare_refusal block;
 -- over 14 days of real sends: bare_refusal 1 (Rania), ask_known blocks only on Al-Shaer, the rest are warnings.
