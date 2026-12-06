@@ -13,6 +13,9 @@
 
 ---
 
+## 6 Dec 2026 — Owner contract: broker card B-20214 printed, Ahmed is the signatory
+- Ahmed's Ministry of Housing broker card: registration B-20214, expires 2027-07-07. Printed in header + First Party representative (ar/en). Contract never names Maram/staff (she's an unlicensed trainee). Rulebook 4.21 updated.
+
 ## 6 Dec 2026 — Owner contract deposit clause (rulebook 4.21, 6.5ب, Maram guide)
 - Ahmed 8:50: no «Maram receives deposit»; deposits are bank transfer only to Ahmed's account, never cash; sometimes handed to owner, sometimes kept; commission deducted. Clause 7 rewritten (account holder/bank/no. blanks), 6.5ب + دليل-مرام 8ب annotated. Header field renamed «رقم ترخيص / قيد الوساطة (وزارة الإسكان)»; Ahmed will send his broker card photo to fill it.
 
