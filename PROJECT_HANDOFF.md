@@ -1325,3 +1325,4 @@ Ahmed decided not to link XXXX4469 (Meta holds the number in a portfolio we cann
 - `docs/ربط-التسعير-الآلي.md`: cloud pricing internal reports carry the bank section. `docs/دليل-مرام.md` 8ب: three buyer questions before booking.
 - Aziz Haram villas internal study v2 (`bank-valuation/aziz-haram-INTERNAL-bank-v2.pdf`): valuation ≈ price (66/68), loan 59.4/61.2, cash 6.6/6.8k, 🟡; at 64 full finance possible 🟢. Morning PDF kept.
 - Gap (asks Ahmed): no deal fields for bank valuation / bank / personal-loan consolidation.
+- (10:57 correction, rulebook 5.19ب) Ahmed: no buyer pays the 10%; valuers lift valuation ≥ price/0.9. Method now: comparable sale level → valuer reach ×1.11–1.14 → required valuation price/0.9 → max bank-supported price ≈ comparable sale level; buyer cash 0; Iskan 60k cap and personal-loan merge are the red flags. Aziz v3: inner 66 🟢 (needs 73.3, reach 76.5–80), corner 68 🟡 (on the edge + termites). v2 kept.
