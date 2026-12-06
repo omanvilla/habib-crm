@@ -54,7 +54,7 @@ BEGIN
     IF NOT FOUND THEN CONTINUE; END IF;
     PERFORM crm_repair_private.missed_call_notify(x.company_id, 'muscat',
       E'📵 تلفون المكتب ما يبلّغ عن المكالمات الفايتة\n' || x.detail
-      || E'\nيعني اللي يتصل وما نرد عليه ما توصله رسالة الواتساب\nالحل في التلفون اللي فيه شريحة بركاء: افتح MacroDroid وتأكد إن «مكالمة فايتة» شغال وفيه رابط بركاء، وبعدها اتصل عليه من جوالك ولا ترد',
+      || E'\nيعني اللي يتصل وما نرد عليه ما توصله رسالة الواتساب\nالحل في التلفون اللي فيه شريحة بركاء: افتح MacroDroid وتأكد إن الماكرو شغال والبطارية «غير مقيّد»، وجرّب «فحص يومي» بزر Test Macro',
       'missed_call_phone_silent:' || v_day);
     n := n + 1;
   END LOOP;
@@ -91,3 +91,10 @@ END $function$$add$);
 END $do$;
 
 SELECT cron.schedule('missed_call_phone_watch', '0 8 * * 0-4', $$SELECT crm_repair_private.missed_call_watch();$$);
+
+-- 6 Dec 02:00 Muscat (applied by hand, same thread): Ahmed confirmed the Barka SIM is now in the Muscat handset, whose MacroDroid
+-- uses the muscat key. The key is remapped to the Barka line so nothing on the phone has to change; the old Barka handset
+-- (no SIM since 3 Dec, still pinging) is retired so its pings cannot hide a dead phone. A call from Ahmed's or staff numbers
+-- is ignored by crm_missed_call_plan (our_number), so a test is the «فحص يومي» ping, not a call from his phone.
+UPDATE crm_repair_private.missed_call_devices SET line = 'barka', label = 'تلفون المكتب (شريحة بركاء، كان مسقط)' WHERE device = 'muscat';
+UPDATE crm_repair_private.missed_call_devices SET retired_at = now(), label = 'تلفون بركاء القديم (بدون شريحة من 3 ديسمبر)' WHERE device = 'barka' AND retired_at IS NULL;
