@@ -229,7 +229,7 @@ function fixtureDayTasks(d){
   wa_text:'السلام عليكم، يناسبك تلتقي فينا اليوم؟',results:R,property_label:'عقار اصطناعي',client_id:null,conversation_id:null,owner_note:'ملاحظة للمالك بس (اصطناعية)',
   status:'todo',result_key:null,result_label:null,result_note:null,done_at:null,done_by_name:null,started_at:null,est_minutes:kindEst(extra),...extra});
  return fixtureDayTaskStore[d]=[T(1,barka,{priority:'close'}),T(2,barka,{priority:'hot',status:'done',result_key:'think',result_label:'🤔 بيفكر ويرد',done_at:relative(0)+'T05:20:00Z',started_at:relative(0)+'T05:12:00Z',done_by_name:'موظفة بركاء التجريبية'}),
-  T(3,barka,{}),T(4,muscat,{priority:'close'}),T(5,muscat,{}),T(6,owner,{kind:'owner',title:'قرار المالك على عرض اصطناعي',goal:'تقرر: تقبل العرض الاصطناعي ولا لا.',if_then:[{if:'لو طلب أكثر',then:'اسأله عن آخر سعر يقبله.'}],say_text:null,wa_text:null,results:[{key:'done',label:'✅ قررت'}]})];
+  T(3,barka,{}),T(4,muscat,{priority:'close'}),T(5,muscat,{}),T(8,muscat,{kind:'owner',title:'مهمة بدون أزرار نتيجة (6 ديسمبر)',results:[]}),T(6,owner,{kind:'owner',title:'قرار المالك على عرض اصطناعي',goal:'تقرر: تقبل العرض الاصطناعي ولا لا.',if_then:[{if:'لو طلب أكثر',then:'اسأله عن آخر سعر يقبله.'}],say_text:null,wa_text:null,results:[{key:'done',label:'✅ قررت'}]})];
 }
 function fixtureExtraRpc(name,args){
  const ok=data=>({data,error:null}),isOwner=profile.role==='owner',staff=profile.role==='agent';
@@ -341,7 +341,7 @@ function fixtureExtraRpc(name,args){
   case 'crm_day_task_done':{
    const t=fixtureDayTasks(today).find(x=>x.id===args.p_id);if(!t)return {data:null,error:{message:'day_task_not_found'}};
    if(t.assignee!==profile.id&&!['owner','manager'].includes(profile.role))return {data:null,error:{message:'not_your_task',code:'42501'}};
-   const r=(t.results||[]).find(x=>x.key===args.p_result);if(!r)return {data:null,error:{message:'result_required'}};
+   const r=(t.results||[]).find(x=>x.key===args.p_result)||(args.p_result==='done'?{key:'done',label:'خلصت'}:null);if(!r)return {data:null,error:{message:'result_required'}};
    const meet=!!r.hot&&!(profile.role==='owner'&&t.assignee===profile.id);
    if(meet&&(!['office','property'].includes(args.p_place)||!(args.p_when||'').trim()))return {data:null,error:{message:'meet_details_required',code:'22023'}};
    Object.assign(t,{status:'done',result_key:r.key,result_label:r.label,result_note:args.p_note||null,done_at:new Date().toISOString(),done_by_name:profile.full_name,meet_place:meet?args.p_place:null,meet_when:meet?args.p_when:null});
