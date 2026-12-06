@@ -206,7 +206,7 @@ async function ownerReply(replyId: string) {
     : mediaFailed ? `⚠️ ${isClip ? "الفيديو" : "الملف"} ما انحفظ (ما قدرت أنزله من واتساب). أرسله مرة ثانية Reply على نفس الرسالة.` : "";
   if (x.linked_by === "follow_on") {
     // a video that joins a shoot message: he hears about it too, because a video is the whole point of that message
-    if (isClip || mediaWarn || heard) { const l = await ownerLine(x.company_id); if (l.open && l.to && l.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), l.phoneId, l.to, mediaWarn || (isClip ? `✅ انحفظ الفيديو${mb}.` : heardLine.trim())); }
+    if (isClip || mediaWarn || heard) await ackToClaude(x, mediaWarn || (isClip ? `✅ انحفظ الفيديو${mb}.` : heardLine.trim()));
     return { ok: true, media: upd.media_path || null, too_big: mediaTooBig, heard: heard || null };
   }
   let who = "";
@@ -229,9 +229,16 @@ async function ownerReply(replyId: string) {
     : x.conversation_id || x.property_id
     ? `✅ انحفظ ردك على ${[who, prop].filter(Boolean).join(" · ")}.${x.conversation_id && (x.message_type === "text" || x.message_type === "audio") ? " ما برسل للعميل شي الحين: براجع ردك مع المحادثة وأرسل لك قائمة وحدة فيها اللي فهمته والرد المقترح واللي مب واضح، وبعد ما تأكد نرسل لهم كلهم مرة وحدة (1.27)." : " العقل يشوفه قبل ما يرد عليه، ويبين في صفحته في الـ CRM."}${x.message_type === "image" || x.message_type === "video" ? " والصور اللي ترسلها بعدها خلال 10 دقايق تنحفظ معه." : ""}`
     : "⚠️ ما عرفت ردك عن أي عميل: هذي الرسالة فيها أكثر من عميل أو ما تخص عميل. سوّ Reply على رسالة العميل نفسه.";
-  const line = await ownerLine(x.company_id);
-  if (line.open && line.to && line.phoneId) await metaText(await routeTokens(x.company_id, ALERT_ROUTE), line.phoneId, line.to, ack + heardLine);
+  await ackToClaude(x, ack + heardLine);
   return { ok: true, media: upd.media_path || null, too_big: mediaTooBig, ack: ack + heardLine };
+}
+// Ahmed 6 Dec 2026 (rulebook 1.34): «حتى لو رسلت لك ريبلاي لا ترد علي، رد علي هنا بعدين». His Reply on WhatsApp is read and
+// acted on as before, but NOTHING goes back to him on WhatsApp (no «✅ انحفظ ردك»): the confirmation is kept as an event
+// (owner_reply_ack, reason claude_only) that the Claude threads and the morning report show him in Claude instead.
+async function ackToClaude(x: any, text: string) {
+  if (!String(text || "").trim()) return;
+  await db.from("whatsapp_automation_events").insert({ company_id: x.company_id, action_type: "owner_reply_ack", status: "applied", applied_at: new Date().toISOString(),
+    reason: "claude_only", payload: { reply_id: x.id, conversation_id: x.conversation_id || null, property_id: x.property_id || null, text: short(text, 1500) } });
 }
 const MAX_STORE_BYTES = 50 * 1024 * 1024;
 const normKey = (k: string) => String(k || "").replace(/:\d{4}-\d{2}-\d{2}( \d{2})?$/, "");

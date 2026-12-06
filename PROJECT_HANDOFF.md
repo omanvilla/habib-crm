@@ -15,6 +15,9 @@
 
 
 
+
+## 6 Dec 2026 — No WhatsApp replies to Ahmed (rulebook 1.34)
+- Ahmed 11:11: «حتى لو رسلت لك ريبلاي لا ترد علي، رد علي هنا». hot-alert: the «✅ انحفظ ردك» / video / voice acks after his Reply no longer go to WhatsApp; `ackToClaude` stores them as owner_reply_ack (reason claude_only). Reply handling unchanged. Keepalive «هلا» untouched (window for alerts). Test tests/hot-alert-no-wa-ack.test.cjs.
 ## 6 Dec 2026 — «سألنا صاحب الفيلا ونرد عليك» cancelled (R179, SQL231, ت7 closed)
 - Ahmed 10:34 Muscat: «نلغيها ويسأل بصمت وما يرد على العميل الا لما يوصل الجواب … بس اهم شيء ما يطول على العميل كثير».
 - Brain R179: ownerQuestionReply sends only known answers (+ visit question); nothing known = no message (`owner_q_silent`, draft skipped). finalSendGuard (i) drops any model «سألنا/بسأل المالك … ونرد» line; nothing left → «سؤال ما عندي جوابه:» → R138 route.
