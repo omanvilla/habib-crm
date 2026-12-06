@@ -13,6 +13,13 @@
 
 ---
 
+## 6 Dec 2026 — One pre-send check for brain + hand-sent replies (SQL226, R178, rulebook 1.30 / 3.43 / ت7)
+- Ahmed: errors in auto replies (brain AND threads sending from Barka WA Web) waste his time; recurring ones must stop for good; brain and Claude must give the same answer.
+- Measured (7 days to 6 Dec, `crm_repair_private.reply_quality(7)`): brain 618 sent, 2.8% with a fixed-pattern mistake; audit flags 8.4% of checked brain replies, 87% of flags repeat an existing rule (top: R22 budget 11, R14 repeat 11, R4 guess 10, R11/R74 location 11). Hand-sent manual drafts 51, **80.4%** with a fixed-pattern mistake (commas mostly), plus «حياك», «بنسأل المالك ونرد», docs promises.
+- SQL226 (live via execute_sql): `reply_mistakes` registry (28 rows), `reply_chat_context(phone)`, `answer_lookup(phone,q)`, `reply_precheck(phone,text[,q])` (auto-fix punct/apology/office/حياك; blocks broker promise, negotiation, commission number, docs by WhatsApp, location promise, rent cash, wrong language, «بنسأل المالك ونرد», owner other deals/property; warns), `save_answer`, `manual_sends` + `manual_send_record`, `reply_quality(days)`, consistency_check lines `reply_sent_over_block` / `reply_mistake_again`. Tested on the 669 real sends of the week: no false block; 2 true blocks (docs promised by a thread), loc_withhold 4 (brain, emergency-meeting leak 2).
+- R178 (brain, branch claude/project-thread-61yqfz f681f40): finalSendGuard office→Khoudh, «نعتذر»→«السموحة», broker promise line dropped, R22 budget ask. Golden cases 41 (budget 35–40 vs 64), 42 (broker promise probe). Dry-run v234 pinned f681f40. Publishing waits for Ahmed's card.
+- Open: ت7 (brain still says «سألنا صاحب الفيلا ونرد عليك», 3.41) waits for Ahmed. Threads now: answer_lookup → reply_precheck → send → manual_send_record (CLAUDE.md).
+
 ## 6 Dec 2026 — Chrome tab cleanup (rulebook 9.15)
 - Ahmed asked to close unneeded Chrome tabs on the laptop. Not possible from Claude: Claude in Chrome only sees/closes its own session's tab group; computer use grants browsers read-only. Ahmed was given one step (right-click WhatsApp tab → Close other tabs).
 - New rule 9.15: every thread closes the Chrome tabs it opened before finishing; Barka WhatsApp Web never closed.
