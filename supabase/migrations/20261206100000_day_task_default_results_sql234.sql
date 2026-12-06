@@ -24,8 +24,7 @@ BEGIN
   RETURN NEW;
 END $$;
 
-DROP TRIGGER IF EXISTS crm_day_task_fill_results ON public.crm_day_tasks;
-CREATE TRIGGER crm_day_task_fill_results BEFORE INSERT OR UPDATE OF results, kind ON public.crm_day_tasks
+CREATE OR REPLACE TRIGGER crm_day_task_fill_results BEFORE INSERT OR UPDATE OF results, kind ON public.crm_day_tasks
   FOR EACH ROW EXECUTE FUNCTION crm_repair_private.day_task_fill_results();
 
 UPDATE public.crm_day_tasks SET results = crm_repair_private.day_task_default_results(kind)
