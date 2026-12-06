@@ -45,3 +45,22 @@ test('R178 the SQL pre-send check (SQL226) and the brain list the same fixed mis
   for (const code of ['office_barka', 'natazir', 'broker_promise', 'afw_delay', 'punct', 'haya']) assert.ok(sql.includes(`'${code}'`), code);
   assert.ok(/agent_final_guard/.test(sql));
 });
+const run5 = (reply, newest, category = 'seller') => lib.finalSendGuard({ reply_messages: reply, action: 'none', category }, [], Date.parse('2026-12-06T08:00:00Z'), newest, newest);
+test('R178e «كيف ماشي زبائن» answered «الحمدلله» goes to us instead (الشاعر, 5 Dec)', () => {
+  const o = run5(['الحمدلله'], 'مساء الخير اختي\nكيف ماشي زبائن');
+  assert.deepStrictEqual(o.reply_messages, []);
+  assert.strictEqual(o.action, 'handoff');
+  assert.ok(o.final_guard.includes('filler_to_question') && o.handoff_reason.includes('كيف ماشي زبائن'));
+  assert.strictEqual(run5(['تمام'], 'متى تقدر تجي تشوف الفيلا').action, 'handoff');
+});
+test('R178e leaves alone: thanks, how-are-you, a statement, a real answer, a media action', () => {
+  for (const [r, n] of [[['العفو'], 'مشكور'], [['العفو'], 'طيب شكرا جزاك الله خير'], [['الحمدلله بخير'], 'السلام عليكم كيف حالك ؟'],
+    [['الحمدلله'], 'كيفك اخوي ؟'], [['تمام'], 'تم شيخ ف طريق حالياً'], [['تمام'], 'الحين رايح اشوف البيت'],
+    [['الحمدلله الطلب زين على الفلل'], 'كيف ماشي زبائن']]) {
+    const o = run5(r, n);
+    assert.notStrictEqual(o.action, 'handoff', `${r} / ${n}`);
+    assert.deepStrictEqual(o.reply_messages, r);
+  }
+  const loc = lib.finalSendGuard({ reply_messages: ['تمام'], action: 'send_location' }, [], 0, 'وين الموقع ؟', 'وين الموقع ؟');
+  assert.strictEqual(loc.action, 'send_location');
+});

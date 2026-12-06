@@ -179,7 +179,7 @@ const FG_INSHA = "ان\\s*شاء\\s*الله|إن\\s*شاء\\s*الله|انشا
 // customer's message, so a reply sent after it to an earlier message of the same burst is not in it: 74774769)
 //  4. an hour the client never said: «اليوم العصر» got «تقدر تشوفه اليوم الساعة 4» (dry run 96930764); «الساعة N» stays only when
 //     he wrote a number himself (said = his last messages)
-export function finalSendGuard(out: any, recent: any[], nowMs: number, said = "") {
+export function finalSendGuard(out: any, recent: any[], nowMs: number, said = "", newest = "") {
   const fixes: string[] = [];
   const norm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   let t: string[] = (out.reply_messages || []).map((x: any) => String(x || ""));
@@ -258,8 +258,32 @@ export function finalSendGuard(out: any, recent: any[], nowMs: number, said = ""
       fixes.push("r178_budget");
     }
   }
+  //    e. a real question answered with small talk only (Ahmed 6 Dec 2026: the developer الشاعر asked «كيف ماشي زبائن» on 5 Dec
+  //       and got «الحمدلله»): when every line is a courtesy («الحمدلله» / «تمام» / «العفو» …) and his newest messages still ask
+  //       something beyond greetings, nothing goes out and the chat is handed to us with his words
+  if (newest && t.length && ["none", "", "undefined"].includes(String(out.action || "none")) && fgOnlyCourtesy(t.join(" ")) && fgRealQuestion(newest)) {
+    t = [];
+    out.action = "handoff";
+    out.handoff_reason = `ما انرد: سؤاله كان بيروح له رد مجاملة بس. آخر كلامه: «${String(newest).trim().slice(-160)}»`;
+    fixes.push("filler_to_question");
+  }
   if (fixes.length) { out.reply_messages = t.slice(0, 3); out.final_guard = [...new Set(fixes)]; }
   return out;
+}
+const fgNorm = (s: any) => String(s || "").replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+const FG_COURTESY = /الحمد\s*لله|الحمدالله|بخير|تمام|طيب|زين|الله\s*يسلمك|يسلمك|حياك(م)?(\s*الله)?|العفو|هلا|اهلا(\s*وسهلا)?|مساء\s*النور|صباح\s*النور|وعليكم\s*السلام(\s*ورحمه\s*الله(\s*وبركاته)?)?|وانت(ي)?\s*بخير|الله\s*يعافيك|ان\s*شاء\s*الله|وياك|ويسلمك|مشكور|شكرا|و\s*/g;
+export function fgOnlyCourtesy(reply: string) {
+  const r = fgNorm(reply).replace(/[^\p{L}\s]/gu, " ").trim();
+  return r.length > 0 && r.replace(FG_COURTESY, " ").trim().length === 0;
+}
+const FG_GREET = /السلام\s*عليكم(\s*ورحمه\s*الله(\s*وبركاته)?)?|(مساء|صباح|مسا)\s*(الخير|النور|الورد)|كيف\s*(ال)?(حال|احوال)(ك|كم|ج)?|كيفك|كيفكم|شخبارك|شخباركم|شلونك|علومك|اخبارك|عساك(م)?\s*(طيب|بخير)|ان\s*شاء\s*الله\s*(طيب|بخير)|جزاك(م)?\s*الله\s*خير(ا)?|شكرا(\s*لك)?|مشكور|يعطيك\s*العافيه|(^|\s)(يا\s*)?(اختي|اخوي|اخي|اخت|الغالي|عزيزي|شيخ)(?=\s|$)/g;
+const FG_Q_WORD = /(^|\s)(كيف|وش|ايش|شو|متي|كم|هل|وين|ليش|ليه|منو|مين|شنو)(\s|$)/;
+// his newest messages still ask something once greetings, how-are-you and thanks are taken out
+export function fgRealQuestion(newest: string) {
+  const r = fgNorm(newest).replace(FG_GREET, " ").replace(/[^\p{L}\s؟?]/gu, " ").replace(/\s+/g, " ").trim();
+  if (!/[؟?]/.test(r) && !FG_Q_WORD.test(r)) return false;
+  const words = r.replace(/[؟?]/g, " ").split(" ").filter((w) => w.length >= 3 && !/^(كيف|وش|ايش|متي|هل|وين|ليش|ليه|منو|مين|شنو|انت|انتي|الله|عندك|عندكم)$/.test(w));
+  return words.length >= 1;
 }
 const FG_BROKER_PROMISE = /حق(ك|كم)\s*محفوظ|(لك|لكم)\s*نصيب|نعطي(ك|كم)\s*(نسب|حص)/;
 export const FG_MORE_LINE = "السعر فوق الميزانية اللي ذكرتها شوي تقدر تزيد ؟";
@@ -4425,10 +4449,13 @@ Deno.serve(async (req) => {
       }
       if (out.serious_invite) actionMsgs.length = 0;
     } catch (e) { console.error("[reply-agent] serious invite", String((e as any)?.message || e)); }
+    // R178e: his messages after our last one (the question that is still open)
+    const loFG = history.map((h: any) => h.direction).lastIndexOf("outbound");
+    const newestInFG = history.slice(loFG + 1).filter((h: any) => h.direction === "inbound").map((h: any) => String(h.transcript || h.body || "")).join("\n");
     try {
       const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const ro = await db.from("whatsapp_messages").select("direction,body,message_timestamp,created_at").eq("conversation_id", conv.id).eq("direction", "outbound").gte("created_at", since).limit(20);
-      finalSendGuard(out, ro.data || [], Date.now(), saidRecent);
+      finalSendGuard(out, ro.data || [], Date.now(), saidRecent, newestInFG);
       // R154: no handoff when something already went out after his newest message (a parallel run answered), or the chat is
       //    already waiting on a handoff (its reason stays as it is)
       if ((out.final_guard || []).includes("empty_after_repeat")) {
@@ -4436,7 +4463,7 @@ Deno.serve(async (req) => {
         const answered = (ro.data || []).some((h: any) => new Date(h.message_timestamp || h.created_at || 0).getTime() > lastIn);
         if (answered || conv.human_handoff_required) { out.action = "none"; out.handoff_reason = null; out.final_guard = out.final_guard.filter((x: string) => x !== "empty_after_repeat").concat(answered ? ["repeat_already_answered"] : ["repeat_handoff_open"]); }
       }
-    } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent); }
+    } catch (_) { finalSendGuard(out, history, Date.now(), saidRecent, newestInFG); }
     // R141: the «20 ألف» video of another broker gets one line and then silence; R15b: a man's typed name gets the masculine
     if (!redo) try { video20kGuard(out, history); if (out.video20k && !(out.reply_messages || []).length) actionMsgs.length = 0; } catch (e) { console.error("[reply-agent] video20k", String((e as any)?.message || e)); }
     // R15b: only a name he typed (stated now, or saved earlier and different from the WhatsApp name)
